@@ -36,9 +36,10 @@ const P = {
   hopperFrac: 0.05,     // share of grains that keep hopping in the antinodes
   hopperForce: 0.18,    // hoppers feel only this fraction of the nodal pull
   hopperWalk: 0.28,     // extra walk (plate-widths/s) for hoppers
-  // During a blend: walk x0.4, force x2, mix weight via smoothstep. No mid-blend travel walk.
+  // During a blend, walk is eased so grains stay on the sliding ridge. Force comes
+  // from the amplitude-normalized mixed field (constant gradient strength).
   blendWalk: 0.4,
-  blendForce: 2,
+  blendForce: 1,
   glow: 0.10,           // soft #E8E6E1 glow from a ~6px downsampled density
   glowPx: 6,
   plateWidth: 2,        // coordinate span of the plate
@@ -63,7 +64,7 @@ const P = {
   idleSnap: 0.12,       // seconds without motion before snapping to the nearest mode
   idleAuto: 3.0,        // seconds before auto play resumes
   hold: 2.4,
-  blend: 1.6,
+  blend: 1.2,          // live auto switch; first 0.4s slide, last 0.8s fill
   enter: 1.2,
   knockDur: 0.3,
   knockPeak: 2.2,
@@ -85,6 +86,39 @@ const FREQ_DEN = Math.sqrt(5);
 
 function freqOf(n, m) {
   return P.freqRef * Math.sqrt(n * n + m * m) / FREQ_DEN;
+}
+
+// Mean of uA*uB over the plate x,y in [-1,1]. Modes are integer (n,m).
+function meanPair(n0, m0, s0, n1, m1, s1) {
+  const I = (a, b) => (a === b ? (a === 0 ? 2 : 1) : 0);
+  return 0.25 * (
+    I(n0, n1) * I(m0, m1)
+    + s1 * I(n0, m1) * I(m0, n1)
+    + s0 * I(m0, n1) * I(n0, m1)
+    + s0 * s1 * I(m0, m1) * I(n0, n1)
+  );
+}
+
+function mixRms(n0, m0, s0, n1, m1, s1, t) {
+  const a2 = meanPair(n0, m0, s0, n0, m0, s0);
+  const b2 = meanPair(n1, m1, s1, n1, m1, s1);
+  const ab = meanPair(n0, m0, s0, n1, m1, s1);
+  const u = 1 - t;
+  const mix2 = Math.max(0, u * u * a2 + t * t * b2 + 2 * t * u * ab);
+  const rmsMix = Math.sqrt(mix2);
+  const rmsA = Math.sqrt(Math.max(a2, 1e-8));
+  // Designer divisor is max(rms(mix), 0.35*rms(uA)). Multiply by rms(uA) so
+  // a settled mode keeps the accepted force and ridge width (scale=1 at t=0).
+  const scale = rmsA / Math.max(rmsMix, 0.35 * rmsA);
+  return { rmsMix, rmsA, scale };
+}
+
+// s in [0,1] over the 1.2s switch. Ease-out quad: at 0.4s (s=1/3) t=5/9,
+// old ridges have slid; the last 0.8s eases into the new figure so it can fill.
+function switchWeight(s) {
+  if (s <= 0) return 0;
+  if (s >= 1) return 1;
+  return 1 - (1 - s) * (1 - s);
 }
 
 function mulberry32(a) {
@@ -140,7 +174,8 @@ uniform float uHopperForce;
 uniform float uHopperWalk;
 uniform float uKnockLift;
 uniform vec2 uSign;        // ±1 for each of the two modes
-uniform float uFlow;       // 1 during a blend: walk x0.4, force x2
+uniform float uFlow;       // 1 during a blend: walk x0.4
+uniform float uNorm;       // 1 / max(rms(mix), 0.35*rms(uA)) * rms(uA)
 uniform float uPlateW;
 uniform float uSeed;
 uniform float uStep;
@@ -179,21 +214,21 @@ void main(){
   float u1 = field(p, n1, m1, s1);
   vec2 g0 = gradU(p, n0, m0, s0);
   vec2 g1 = gradU(p, n1, m1, s1);
-  // Mix the two forces with a smoothstep weight. During a blend the gradient
-  // is doubled and the walk is cut to 0.4, so grains slide in streams.
-  float pull0 = smoothstep(0.0, uBand, abs(u0));
-  float pull1 = smoothstep(0.0, uBand, abs(u1));
+  // Mix the scalar field, then normalize so gradient strength stays constant.
+  // Forces are derived from the normalized u: vel = -force * grad(u^2).
+  float uMix = mix(u0, u1, uBlend);
+  vec2 gMix = mix(g0, g1, uBlend);
+  float u = uMix * uNorm;
+  vec2 g = gMix * uNorm;
+  float pull = smoothstep(0.0, uBand, abs(u));
   float hopper = step(1.0 - uHopperFrac, s.w);
   float pullK = mix(1.0, uHopperForce, hopper);
-  float forceK = mix(1.0, 2.0, uFlow);
   float walkK = mix(1.0, 0.4, uFlow);
-  vec2 f0 = -uForce * forceK * (2.0 * u0 * g0) * pull0 * pullK;
-  vec2 f1 = -uForce * forceK * (2.0 * u1 * g1) * pull1 * pullK;
-  vec2 vel = mix(f0, f1, uBlend);
+  vec2 vel = -uForce * (2.0 * u * g) * pull * pullK;
 
   uint rng = pcg(uint(id + 1.0) ^ pcg(uint(uSeed) ^ pcg(uint(uStep + 1.0))));
   float ang = (float(rng) / 4294967295.0) * 6.28318530718;
-  float Uabs = abs(mix(u0, u1, uBlend));
+  float Uabs = abs(u);
   float amp = (uWalk * Uabs + uWalkFloor) * walkK * uKnock * uPlateW;
   amp += hopper * uHopperWalk * walkK * uPlateW;
   // Knock keeps its original scatter (not scaled by walkK).
@@ -537,27 +572,22 @@ export function mountResonance(root, opts = {}) {
   let sideCss = 0;
   let audio = null;
 
-  function smooth01(t) {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    return t * t * (3 - 2 * t);
-  }
-
   function lerpMode() {
     const a = modes[modeA], b = modes[modeB];
     const t = blend;
-    const w = smooth01(t);
+    const w = t;
     const flow = (modeA !== modeB && t > 0 && t < 1) ? 1 : 0;
+    const rms = mixRms(a[0], a[1], P.signs[modeA], b[0], b[1], P.signs[modeB], w);
     return {
       n0: a[0], m0: a[1], s0: P.signs[modeA],
       n1: b[0], m1: b[1], s1: P.signs[modeB],
-      t, w, flow
+      t, w, flow, scale: rms.scale, rmsMix: rms.rmsMix, rmsA: rms.rmsA
     };
   }
 
   function freqNow() {
     const a = modes[modeA], b = modes[modeB];
-    const w = smooth01(blend);
+    const w = blend;
     return freqOf(a[0], a[1]) * (1 - w) + freqOf(b[0], b[1]) * w;
   }
 
@@ -619,6 +649,7 @@ export function mountResonance(root, opts = {}) {
       gl.uniform2f(progUp.loc('uSign'), mix.s0, mix.s1);
       gl.uniform1f(progUp.loc('uBlend'), mix.w);
       gl.uniform1f(progUp.loc('uFlow'), mix.flow);
+      gl.uniform1f(progUp.loc('uNorm'), mix.scale);
       gl.uniform1f(progUp.loc('uDt'), P.dt);
       gl.uniform1f(progUp.loc('uKnock'), kn);
       gl.uniform1f(progUp.loc('uForce'), P.force);
@@ -640,28 +671,29 @@ export function mountResonance(root, opts = {}) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       const tmp = readT; readT = writeT; writeT = tmp;
     } else {
-      const { n0, m0, s0, n1, m1, s1, w, flow } = mix;
-      const forceK = flow ? P.blendForce : 1;
+      const { n0, m0, s0, n1, m1, s1, w, flow, scale } = mix;
       const walkK = flow ? P.blendWalk : 1;
       for (let i = 0; i < count; i++) {
         const p = [cpu.pos[i * 2], cpu.pos[i * 2 + 1]];
         const u0 = fieldCpu(p, n0, m0, s0), u1 = fieldCpu(p, n1, m1, s1);
         const g0 = gradCpu(p, n0, m0, s0), g1 = gradCpu(p, n1, m1, s1);
+        const u = (u0 * (1 - w) + u1 * w) * scale;
+        const gx = (g0[0] * (1 - w) + g1[0] * w) * scale;
+        const gy = (g0[1] * (1 - w) + g1[1] * w) * scale;
         const hopper = cpu.seed[i] >= 1 - P.hopperFrac ? 1 : 0;
         const pullK = hopper ? P.hopperForce : 1;
-        const sm = (u) => {
-          const x = Math.abs(u) / P.uBand;
+        const sm = (uu) => {
+          const x = Math.abs(uu) / P.uBand;
           if (x <= 0) return 0;
           if (x >= 1) return 1;
           return x * x * (3 - 2 * x);
         };
-        const f0s = -P.force * forceK * 2 * u0 * pullK * sm(u0);
-        const f1s = -P.force * forceK * 2 * u1 * pullK * sm(u1);
-        let vx = f0s * g0[0] * (1 - w) + f1s * g1[0] * w;
-        let vy = f0s * g0[1] * (1 - w) + f1s * g1[1] * w;
+        const fs = -P.force * 2 * u * pullK * sm(u);
+        let vx = fs * gx;
+        let vy = fs * gy;
         let rng = pcg((i + 1) ^ pcg(seed ^ pcg(stepCount + 1)));
         const ang = rng / 4294967295 * TAU;
-        const Uabs = Math.abs(u0 * (1 - w) + u1 * w);
+        const Uabs = Math.abs(u);
         let amp = (P.walk * Uabs + P.walkFloor) * walkK * kn * P.plateWidth;
         amp += hopper * P.hopperWalk * walkK * P.plateWidth;
         amp += Math.max(kn - 1, 0) * P.knockLift * P.plateWidth;
@@ -690,7 +722,9 @@ export function mountResonance(root, opts = {}) {
   }
 
   function advanceControl(dt) {
-    if (reduced && !rec && !og) {
+    // In ?rec / ?og the mix is driven directly (setMix / setIndex / move). No spring lag.
+    if (rec || og) return;
+    if (reduced) {
       // Discrete snaps only; physics is frozen except during a fade settle.
       return;
     }
@@ -746,7 +780,7 @@ export function mountResonance(root, opts = {}) {
       }
     }
     if (autoBlending) {
-      const t = Math.min(1, autoPhase / P.blend);
+      const t = switchWeight(Math.min(1, autoPhase / P.blend));
       index = Math.round(index) + (snapTarget - Math.round(index)) * t;
       setMixFromIndex(index);
       if (t >= 1) {
@@ -1169,29 +1203,80 @@ export function mountResonance(root, opts = {}) {
       render();
       return frame;
     },
-    move(u, v) { applyPointer(u, v, true); },
+    move(u, v) {
+      if (rec || og) {
+        pointerU = Math.max(0, Math.min(1, u));
+        index = pointerU * (modes.length - 1);
+        indexV = 0;
+        hasPointer = false;
+        snapping = false;
+        setMixFromIndex(index);
+        return;
+      }
+      applyPointer(u, v, true);
+    },
     press(u, v) { pressAt(u, v); },
     release() { lastMoveT = simT - P.idleSnap; },
     setIndex(i) { index = i; indexV = 0; hasPointer = false; snapping = false; setMixFromIndex(i); },
     setMix(a, b, t) {
       modeA = a; modeB = b; blend = t;
+      index = a + (b - a) * t;
+      indexV = 0;
       hasPointer = false; snapping = false;
     },
-    // 8s rec loop: (2,3) minus hold 2.4, blend 1.6 to (3,4) minus, hold 2.4, blend back, last 0.4s fade.
+    // 8s rec loop kept at hold 2.4 / blend 1.6 (later work). Live auto uses P.blend=1.2.
     // Under sign alternation both ends are minus; a later pass may pick a plus partner.
     setLoopTime(t) {
+      const hold = 2.4, blendDur = 1.6;
       const T = ((t % P.recLoop) + P.recLoop) % P.recLoop;
       const a = P.startMode, b = P.recModeB;
       hasPointer = false; snapping = false;
-      if (T < P.hold) { modeA = a; modeB = a; blend = 0; recFade = 0; }
-      else if (T < P.hold + P.blend) { modeA = a; modeB = b; blend = (T - P.hold) / P.blend; recFade = 0; }
-      else if (T < P.hold * 2 + P.blend) { modeA = b; modeB = b; blend = 0; recFade = 0; }
+      if (T < hold) { modeA = a; modeB = a; blend = 0; recFade = 0; }
+      else if (T < hold + blendDur) { modeA = a; modeB = b; blend = (T - hold) / blendDur; recFade = 0; }
+      else if (T < hold * 2 + blendDur) { modeA = b; modeB = b; blend = 0; recFade = 0; }
       else {
         modeA = b; modeB = a;
-        blend = (T - (P.hold * 2 + P.blend)) / P.blend;
+        blend = (T - (hold * 2 + blendDur)) / blendDur;
         recFade = T >= P.recLoop - P.recFade ? (T - (P.recLoop - P.recFade)) / P.recFade : 0;
       }
       index = modeA + (modeB - modeA) * blend;
+    },
+    ridgeMetric(bins = 96) {
+      const nBins = Math.max(8, bins | 0);
+      const hist = new Uint32Array(nBins * nBins);
+      const cellOf = new Int32Array(count);
+      let used = 0;
+      const take = (x, y, i) => {
+        if (Math.abs(x) > 1 || Math.abs(y) > 1) { cellOf[i] = -1; return; }
+        const ix = Math.min(nBins - 1, Math.max(0, Math.floor((x + 1) * 0.5 * nBins)));
+        const iy = Math.min(nBins - 1, Math.max(0, Math.floor((y + 1) * 0.5 * nBins)));
+        const c = iy * nBins + ix;
+        hist[c]++;
+        cellOf[i] = c;
+        used++;
+      };
+      if (ok) {
+        const pix = new Float32Array(texW * texH * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, readT.fb);
+        gl.readPixels(0, 0, texW, texH, gl.RGBA, gl.FLOAT, pix);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        for (let i = 0; i < count; i++) take(pix[i * 4], pix[i * 4 + 1], i);
+      } else {
+        for (let i = 0; i < count; i++) take(cpu.pos[i * 2], cpu.pos[i * 2 + 1], i);
+      }
+      const uniform = used / (nBins * nBins);
+      const thresh = 4 * uniform;
+      let on = 0;
+      for (let i = 0; i < count; i++) {
+        const c = cellOf[i];
+        if (c >= 0 && hist[c] > thresh) on++;
+      }
+      let cellsOver = 0;
+      for (let i = 0; i < hist.length; i++) if (hist[i] > thresh) cellsOver++;
+      return {
+        bins: nBins, count: used, uniform, thresh,
+        onRidge: on, frac: used ? on / used : 0, cellsOver
+      };
     },
     captureFirst,
     setRecFade(a) { recFade = a; },
