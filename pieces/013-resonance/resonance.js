@@ -24,19 +24,24 @@ const P = {
 
   countDesk: 60000,
   countMobile: 30000,
-  sizeMin: 1.6,
-  sizeMax: 2.6,
+  sizeMin: 2.0,
+  sizeMax: 3.2,
+  shadowPx: 1.2,        // contact shadow, slightly past 1px so a thicker ridge still has depth
 
   force: 0.35,          // vel = -force * grad(u^2)
   walk: 0.9,            // random-walk amplitude, plate-widths / s
+  walkFloor: 0.10,      // walk never fully dies near a node (band, not a hairline)
+  uBand: 0.085,         // |u| inside which the restoring force fades (ridge width)
+  hopperFrac: 0.05,     // share of grains that keep hopping in the antinodes
+  hopperForce: 0.18,    // hoppers feel only this fraction of the nodal pull
+  hopperWalk: 0.28,     // extra walk (plate-widths/s) for hoppers
+  travelWalk: 0.42,     // extra mid-blend walk so grains leave a ridge and stream
   plateWidth: 2,        // coordinate span of the plate
   dt: 1 / 120,          // physics substep
   frameDt: 1 / 60,      // one display frame
   substeps: 2,
-  // Mild pull along grad u toward u=0 (fraction of a Newton step per substep).
-  // Tightens nodal lines if the base model leaves them looking thin or grey.
-  // 0 follows the written model only; set after review if needed.
-  nodePull: 0.08,
+  // nodePull removed: it collapsed every grain onto a hairline. The band is uBand + walkFloor.
+  nodePull: 0,
 
   modes: [
     [1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 5], [3, 5], [1, 5]
@@ -55,6 +60,7 @@ const P = {
   knockDur: 0.3,
   knockPeak: 2.2,
   knockLift: 0.5,     // extra walk (plate-widths/s) added while knocking, so settled grains can open
+  labelGap: 14,         // labels sit outside the plate, this many CSS pixels away
   soundGain: 0.08,
   soundRamp: 0.04,
   fadeDur: 0.3,         // reduced-motion crossfade
@@ -119,8 +125,14 @@ uniform float uDt;
 uniform float uKnock;
 uniform float uForce;
 uniform float uWalk;
+uniform float uWalkFloor;
+uniform float uBand;
+uniform float uTravel;
+uniform float uHopperFrac;
+uniform float uHopperForce;
+uniform float uHopperWalk;
+uniform float uKnockLift;
 uniform float uPlateW;
-uniform float uNodePull;
 uniform float uSeed;
 uniform float uStep;
 uniform float uCount;
@@ -155,28 +167,29 @@ void main(){
   float n0 = uAB.x, m0 = uAB.y, n1 = uAB.z, m1 = uAB.w;
   float u0 = field(p, n0, m0);
   float u1 = field(p, n1, m1);
-  float U = mix(u0, u1, uBlend);
-  vec2 g = mix(gradU(p, n0, m0), gradU(p, n1, m1), uBlend);
-  vec2 vel = -uForce * (2.0 * U * g);
+  vec2 g0 = gradU(p, n0, m0);
+  vec2 g1 = gradU(p, n1, m1);
+  // Mix the two forces, not the scalar field, so mid-blend grains stream
+  // from one ridge to the next instead of riding a morphing contour.
+  float pull0 = smoothstep(0.0, uBand, abs(u0));
+  float pull1 = smoothstep(0.0, uBand, abs(u1));
+  float hopper = step(1.0 - uHopperFrac, s.w);
+  float pullK = mix(1.0, uHopperForce, hopper);
+  vec2 f0 = -uForce * (2.0 * u0 * g0) * pull0 * pullK;
+  vec2 f1 = -uForce * (2.0 * u1 * g1) * pull1 * pullK;
+  vec2 vel = mix(f0, f1, uBlend);
 
   uint rng = pcg(uint(id + 1.0) ^ pcg(uint(uSeed) ^ pcg(uint(uStep + 1.0))));
   float ang = (float(rng) / 4294967295.0) * 6.28318530718;
-  float amp = uWalk * abs(U) * uKnock * uPlateW;
-  // Knock has to lift grains already on a node, where |u| is ~0, or the figure never opens.
-  amp += max(uKnock - 1.0, 0.0) * 0.5 * uPlateW;
+  float Uabs = abs(mix(u0, u1, uBlend));
+  float amp = (uWalk * Uabs + uWalkFloor) * uKnock * uPlateW;
+  amp += hopper * uHopperWalk * uPlateW;
+  amp += 4.0 * uBlend * (1.0 - uBlend) * uTravel * uPlateW;
+  // Knock has to lift grains already in a ridge, or the figure never opens.
+  amp += max(uKnock - 1.0, 0.0) * uKnockLift * uPlateW;
   vel += amp * vec2(cos(ang), sin(ang));
 
   p += vel * uDt;
-
-  // Optional Newton-style pull toward the nodal set (u = 0).
-  if (uNodePull > 0.0){
-    float u0b = field(p, n0, m0);
-    float u1b = field(p, n1, m1);
-    float Ub = mix(u0b, u1b, uBlend);
-    vec2 gb = mix(gradU(p, n0, m0), gradU(p, n1, m1), uBlend);
-    float g2 = dot(gb, gb) + 0.25;
-    p -= uNodePull * Ub * gb / g2;
-  }
 
   // Particles that leave the plate are reborn at a fresh interior point.
   if (abs(p.x) > 1.0 || abs(p.y) > 1.0){
@@ -199,17 +212,19 @@ uniform float uShadow;
 uniform float uDpr;
 uniform float uSizeMin;
 uniform float uSizeMax;
+uniform float uShadowPx;
 out float vSize;
+out float vShade;
+out float vLit;
 void main(){
   float w = uTexSize.x;
   vec2 uv = (vec2(mod(aIndex, w), floor(aIndex / w)) + 0.5) / uTexSize;
   vec4 s = texture(uPos, uv);
   vec2 p = s.xy;
   vSize = mix(uSizeMin, uSizeMax, s.z);
-  vec2 off = uShadow * vec2(2.0 / uRes.x, -2.0 / uRes.y);
-  // Stable sub-pixel scatter so packed grains read as sand, not a hairline plot.
-  vec2 jit = vec2(fract(s.w * 17.13), fract(s.w * 31.71)) * 2.0 - 1.0;
-  p += jit * 0.8 * 2.0 / uRes;
+  vShade = s.z;
+  vLit = 1.0 - uShadow;
+  vec2 off = uShadow * uShadowPx * vec2(2.0 / uRes.x, -2.0 / uRes.y);
   gl_Position = vec4(p + off, 0.0, 1.0);
   gl_PointSize = max(vSize * uDpr, 1.0);
 }`;
@@ -217,16 +232,27 @@ void main(){
 const FS_POINT = `#version 300 es
 precision highp float;
 in float vSize;
+in float vShade;
+in float vLit;
 uniform vec4 uColor;
 out vec4 o;
 void main(){
   vec2 c = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(c, c);
   if (r2 > 1.0) discard;
-  // Tight AA so 1–1.6 device-pixel grains stay bright, not grey.
-  float edge = min(1.0, 1.2 / max(vSize, 1.0));
-  float a = uColor.a * (1.0 - smoothstep(1.0 - edge, 1.0, sqrt(r2)));
-  o = vec4(uColor.rgb * a, a);
+  float r = sqrt(r2);
+  float edge = min(1.0, 1.4 / max(vSize, 1.0));
+  float a = uColor.a * (1.0 - smoothstep(1.0 - edge, 1.0, r));
+  // Tiny sphere lighting from a fixed top-left key. Spec keeps the sand colour, no amber.
+  float z = sqrt(max(0.0, 1.0 - r2));
+  vec3 N = normalize(vec3(c.x, -c.y, z));
+  vec3 L = normalize(vec3(-0.46, 0.62, 0.64));
+  float diff = 0.78 + 0.22 * max(dot(N, L), 0.0);
+  float spec = pow(max(dot(N, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 28.0) * 0.20;
+  float vary = 0.86 + 0.28 * vShade;
+  float lit = mix(1.0, (diff + spec) * vary, vLit);
+  vec3 col = uColor.rgb * lit;
+  o = vec4(col * a, a);
 }`;
 
 function compile(gl, type, src) {
@@ -271,8 +297,8 @@ function addStyle() {
   radial-gradient(circle at 50% 38%, ${P.plateHi} 0%, ${P.plate} 70%)}
 .rs-plate canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 .rs-grain{position:absolute;inset:0;background-image:url(${grainUrl});background-size:256px 256px;opacity:${P.grainA};pointer-events:none;mix-blend-mode:overlay}
-.rs-label{position:absolute;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:${P.labelSize}px;line-height:1;letter-spacing:${P.labelTracking}em;color:${P.label};white-space:nowrap;pointer-events:none;text-shadow:0 0 8px ${P.plate},0 0 3px ${P.plate}}
-.rs-sound{position:absolute;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:${P.labelSize}px;line-height:1;letter-spacing:${P.labelTracking}em;color:${P.label};background:none;border:0;padding:4px;margin:0;appearance:none;-webkit-appearance:none;text-shadow:0 0 8px ${P.plate}}
+.rs-label{position:absolute;z-index:3;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:${P.labelSize}px;line-height:1;letter-spacing:${P.labelTracking}em;color:${P.label};white-space:nowrap;pointer-events:none;text-shadow:0 0 8px ${P.bg},0 0 3px ${P.bg}}
+.rs-sound{position:absolute;z-index:3;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:${P.labelSize}px;line-height:1;letter-spacing:${P.labelTracking}em;color:${P.label};background:none;border:0;padding:4px;margin:0;appearance:none;-webkit-appearance:none;text-shadow:0 0 8px ${P.bg}}
 .rs-sound:focus-visible{outline:1px solid #8A8A8A;outline-offset:4px}
 .rs-sound[aria-checked="true"]{color:#E8E6E1}
 .rs-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${P.label};font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;letter-spacing:0.06em;text-align:center;padding:24px}
@@ -360,10 +386,10 @@ export function mountResonance(root, opts = {}) {
   el('rs-grain', plate);
   plate.appendChild(canvas);
 
-  const lumen = el('rs-label', plate); lumen.textContent = 'LUMEN';
-  const title = el('rs-label', plate); title.textContent = 'Resonance';
-  const hz = el('rs-label', plate); hz.textContent = '0 Hz';
-  const soundBtn = el('rs-sound', plate, 'button');
+  const lumen = el('rs-label', stage); lumen.textContent = 'LUMEN';
+  const title = el('rs-label', stage); title.textContent = 'Resonance';
+  const hz = el('rs-label', stage); hz.textContent = '0 Hz';
+  const soundBtn = el('rs-sound', stage, 'button');
   soundBtn.type = 'button';
   soundBtn.textContent = 'Sound';
   soundBtn.setAttribute('role', 'switch');
@@ -550,8 +576,14 @@ export function mountResonance(root, opts = {}) {
       gl.uniform1f(progUp.loc('uKnock'), kn);
       gl.uniform1f(progUp.loc('uForce'), P.force);
       gl.uniform1f(progUp.loc('uWalk'), P.walk);
+      gl.uniform1f(progUp.loc('uWalkFloor'), P.walkFloor);
+      gl.uniform1f(progUp.loc('uBand'), P.uBand);
+      gl.uniform1f(progUp.loc('uTravel'), P.travelWalk);
+      gl.uniform1f(progUp.loc('uHopperFrac'), P.hopperFrac);
+      gl.uniform1f(progUp.loc('uHopperForce'), P.hopperForce);
+      gl.uniform1f(progUp.loc('uHopperWalk'), P.hopperWalk);
+      gl.uniform1f(progUp.loc('uKnockLift'), P.knockLift);
       gl.uniform1f(progUp.loc('uPlateW'), P.plateWidth);
-      gl.uniform1f(progUp.loc('uNodePull'), P.nodePull);
       gl.uniform1f(progUp.loc('uSeed'), seed);
       gl.uniform1f(progUp.loc('uStep'), stepCount);
       gl.uniform1f(progUp.loc('uCount'), count);
@@ -566,29 +598,30 @@ export function mountResonance(root, opts = {}) {
       for (let i = 0; i < count; i++) {
         const p = [cpu.pos[i * 2], cpu.pos[i * 2 + 1]];
         const u0 = fieldCpu(p, n0, m0), u1 = fieldCpu(p, n1, m1);
-        const U = u0 * (1 - t) + u1 * t;
         const g0 = gradCpu(p, n0, m0), g1 = gradCpu(p, n1, m1);
-        const gx = g0[0] * (1 - t) + g1[0] * t;
-        const gy = g0[1] * (1 - t) + g1[1] * t;
-        let vx = -P.force * (2 * U * gx);
-        let vy = -P.force * (2 * U * gy);
+        const hopper = cpu.seed[i] >= 1 - P.hopperFrac ? 1 : 0;
+        const pullK = hopper ? P.hopperForce : 1;
+        const sm = (u) => {
+          const x = Math.abs(u) / P.uBand;
+          if (x <= 0) return 0;
+          if (x >= 1) return 1;
+          return x * x * (3 - 2 * x);
+        };
+        const f0s = -P.force * 2 * u0 * pullK * sm(u0);
+        const f1s = -P.force * 2 * u1 * pullK * sm(u1);
+        let vx = f0s * g0[0] * (1 - t) + f1s * g1[0] * t;
+        let vy = f0s * g0[1] * (1 - t) + f1s * g1[1] * t;
         let rng = pcg((i + 1) ^ pcg(seed ^ pcg(stepCount + 1)));
         const ang = rng / 4294967295 * TAU;
-        let amp = P.walk * Math.abs(U) * kn * P.plateWidth;
-        amp += Math.max(kn - 1, 0) * 0.5 * P.plateWidth;
+        const Uabs = Math.abs(u0 * (1 - t) + u1 * t);
+        let amp = (P.walk * Uabs + P.walkFloor) * kn * P.plateWidth;
+        amp += hopper * P.hopperWalk * P.plateWidth;
+        amp += 4 * t * (1 - t) * P.travelWalk * P.plateWidth;
+        amp += Math.max(kn - 1, 0) * P.knockLift * P.plateWidth;
         vx += amp * Math.cos(ang);
         vy += amp * Math.sin(ang);
         p[0] += vx * P.dt;
         p[1] += vy * P.dt;
-        if (P.nodePull > 0) {
-          const Ub = fieldCpu(p, n0, m0) * (1 - t) + fieldCpu(p, n1, m1) * t;
-          const gb0 = gradCpu(p, n0, m0), gb1 = gradCpu(p, n1, m1);
-          const gbx = gb0[0] * (1 - t) + gb1[0] * t;
-          const gby = gb0[1] * (1 - t) + gb1[1] * t;
-          const g2 = gbx * gbx + gby * gby + 0.25;
-          p[0] -= P.nodePull * Ub * gbx / g2;
-          p[1] -= P.nodePull * Ub * gby / g2;
-        }
         if (Math.abs(p[0]) > 1 || Math.abs(p[1]) > 1) {
           rng = pcg(rng + 17);
           const ry = pcg(rng);
@@ -614,25 +647,19 @@ export function mountResonance(root, opts = {}) {
       // Discrete snaps only; physics is frozen except during a fade settle.
       return;
     }
-    if (hasPointer) {
+    if (hasPointer || snapping) {
       const n = modes.length;
-      const target = pointerU * (n - 1);
-      if (simT - lastMoveT >= P.idleSnap) {
+      const raw = pointerU * (n - 1);
+      if (hasPointer && simT - lastMoveT >= P.idleSnap) {
         snapping = true;
-        snapTarget = Math.round(target);
+        snapTarget = Math.round(raw);
         hasPointer = false;
-      } else {
-        index = target;
-        indexV = 0;
-        setMixFromIndex(index);
-        return;
       }
-    }
-    if (snapping) {
-      const acc = -P.springK * (index - snapTarget) - P.springD * indexV;
+      const target = hasPointer ? raw : snapTarget;
+      const acc = -P.springK * (index - target) - P.springD * indexV;
       indexV += acc * dt;
       index += indexV * dt;
-      if (Math.abs(index - snapTarget) < 0.001 && Math.abs(indexV) < 0.001) {
+      if (!hasPointer && Math.abs(index - snapTarget) < 0.001 && Math.abs(indexV) < 0.001) {
         index = snapTarget;
         indexV = 0;
         snapping = false;
@@ -694,6 +721,7 @@ export function mountResonance(root, opts = {}) {
     gl.uniform2f(progPt.loc('uTexSize'), texW, texH);
     gl.uniform2f(progPt.loc('uRes'), canvas.width, canvas.height);
     gl.uniform1f(progPt.loc('uShadow'), shadow ? 1 : 0);
+    gl.uniform1f(progPt.loc('uShadowPx'), P.shadowPx);
     gl.uniform1f(progPt.loc('uDpr'), 1); // gl_PointSize is already in device pixels; sizes are in device px
     gl.uniform1f(progPt.loc('uSizeMin'), P.sizeMin);
     gl.uniform1f(progPt.loc('uSizeMax'), P.sizeMax);
@@ -746,7 +774,7 @@ export function mountResonance(root, opts = {}) {
 
   const overlay = document.createElement('canvas');
   overlay.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none';
-  plate.insertBefore(overlay, lumen);
+  plate.appendChild(overlay);
   const octx = overlay.getContext('2d');
 
   function render() {
@@ -853,11 +881,21 @@ export function mountResonance(root, opts = {}) {
     if (canvas.width !== px || canvas.height !== px) {
       canvas.width = px; canvas.height = px;
     }
-    const inset = Math.round(P.insetR * sideCss);
-    lumen.style.left = `${inset}px`; lumen.style.top = `${inset}px`;
-    title.style.left = `${inset}px`; title.style.bottom = `${inset}px`;
-    hz.style.right = `${inset}px`; hz.style.bottom = `${inset}px`;
-    soundBtn.style.right = `${inset}px`; soundBtn.style.top = `${inset}px`;
+    const r = plate.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
+    const gap = P.labelGap;
+    const lx = r.left - sr.left;
+    const ly = r.top - sr.top;
+    lumen.style.left = `${lx}px`;
+    lumen.style.top = `${ly - gap - P.labelSize}px`;
+    title.style.left = `${lx}px`;
+    title.style.top = `${ly + r.height + gap}px`;
+    hz.style.left = '0px'; hz.style.top = `${ly + r.height + gap}px`;
+    soundBtn.style.left = '0px'; soundBtn.style.top = `${ly - gap - P.labelSize}px`;
+    const hzW = hz.offsetWidth || 48;
+    const sndW = soundBtn.offsetWidth || 44;
+    hz.style.left = `${lx + r.width - hzW}px`;
+    soundBtn.style.left = `${lx + r.width - sndW}px`;
   }
 
   function local(e) {
