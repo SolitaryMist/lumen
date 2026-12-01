@@ -262,6 +262,38 @@ kernel void blitGlow(
         dst.write(c, gid);
     }
 }
+
+// Full-screen triangle. glow.w > 0: density glow; = 0: copy; < 0: raking plate.
+struct BlitOut { float4 pos [[position]]; float2 uv; };
+vertex BlitOut blitVertex(uint vid [[vertex_id]]) {
+    float2 uv = float2((vid << 1) & 2, vid & 2);
+    BlitOut o;
+    o.pos = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    o.uv = uv;
+    return o;
+}
+fragment float4 blitFragment(
+    BlitOut in [[stage_in]],
+    texture2d<float> src [[texture(0)]],
+    constant float4 &glow [[buffer(0)]]
+){
+    constexpr sampler smp(address::clamp_to_edge, filter::linear);
+    if (glow.w < 0.0){
+        // Top-left +6% (#262629), mid #17171A, bottom-right -2% (#121215).
+        float t = clamp((in.uv.x + in.uv.y) * 0.5, 0.0, 1.0);
+        float3 hi  = float3(0x26, 0x26, 0x29) / 255.0;
+        float3 mid = float3(0x17, 0x17, 0x1A) / 255.0;
+        float3 lo  = float3(0x12, 0x12, 0x15) / 255.0;
+        float3 rgb = t < 0.5 ? mix(hi, mid, t * 2.0) : mix(mid, lo, (t - 0.5) * 2.0);
+        return float4(rgb, 1.0);
+    }
+    float4 c = src.sample(smp, in.uv);
+    if (glow.w > 0.0){
+        float d = c.a;
+        return float4(glow.xyz * (glow.w * d), glow.w * d);
+    }
+    return c;
+}
 """
 
 // MARK: - Sine (AVAudioEngine)
@@ -328,6 +360,7 @@ final class ResonanceRenderer: NSObject, MTKViewDelegate {
     var updatePSO: MTLComputePipelineState!
     var glowPSO: MTLComputePipelineState!
     var renderPSO: MTLRenderPipelineState!
+    var blitPSO: MTLRenderPipelineState!
     var bufA: MTLBuffer!
     var bufB: MTLBuffer!
     var sceneTex: MTLTexture!
@@ -373,16 +406,24 @@ final class ResonanceRenderer: NSObject, MTKViewDelegate {
             let lib = try dev.makeLibrary(source: resonanceMSL, options: nil)
             updatePSO = try dev.makeComputePipelineState(function: lib.makeFunction(name: "updateGrains")!)
             glowPSO = try dev.makeComputePipelineState(function: lib.makeFunction(name: "blitGlow")!)
+            func premul(_ d: MTLRenderPipelineDescriptor) {
+                d.colorAttachments[0].pixelFormat = .bgra8Unorm
+                d.colorAttachments[0].isBlendingEnabled = true
+                d.colorAttachments[0].sourceRGBBlendFactor = .one
+                d.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+                d.colorAttachments[0].sourceAlphaBlendFactor = .one
+                d.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
             let vd = MTLRenderPipelineDescriptor()
             vd.vertexFunction = lib.makeFunction(name: "grainVertex")
             vd.fragmentFunction = lib.makeFunction(name: "grainFragment")
-            vd.colorAttachments[0].pixelFormat = .bgra8Unorm
-            vd.colorAttachments[0].isBlendingEnabled = true
-            vd.colorAttachments[0].sourceRGBBlendFactor = .one
-            vd.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-            vd.colorAttachments[0].sourceAlphaBlendFactor = .one
-            vd.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            premul(vd)
             renderPSO = try dev.makeRenderPipelineState(descriptor: vd)
+            let bd = MTLRenderPipelineDescriptor()
+            bd.vertexFunction = lib.makeFunction(name: "blitVertex")
+            bd.fragmentFunction = lib.makeFunction(name: "blitFragment")
+            premul(bd)
+            blitPSO = try dev.makeRenderPipelineState(descriptor: bd)
         } catch { return nil }
         allocParticles()
         if reduced {
@@ -564,10 +605,7 @@ final class ResonanceRenderer: NSObject, MTKViewDelegate {
         ensureTargets(w, h)
         guard let cmd = queue.makeCommandBuffer() else { return }
 
-        // sand + shadow into sceneTex
-        if let rpd = view.currentRenderPassDescriptor {
-            // first draw into scene
-        }
+        // Sand + contact shadow into sceneTex (premultiplied).
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = sceneTex
         pass.colorAttachments[0].loadAction = .clear
@@ -601,38 +639,29 @@ final class ResonanceRenderer: NSObject, MTKViewDelegate {
                                 threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
             enc.endEncoding()
         }
-        guard let drawable = view.currentDrawable else { cmd.commit(); return }
-        if let rpd = view.currentRenderPassDescriptor {
-            rpd.colorAttachments[0].loadAction = .clear
-            rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            // Draw glow then sharp sand with a fullscreen blit using the same kernel into the drawable is awkward
-            // in a render pass, so we copy via a small texture-sample pass reused as compute-to-drawable through
-            // a temporary: write glow then scene into the drawable with a render overlay.
-        }
-        // Compute glow into a full-size texture is skipped; we sample glowTex and sceneTex in a cheap screen pass
-        // implemented here as two compute writes is not possible on a drawable. Use a render encoder + blit.
-        if let rpd = view.currentRenderPassDescriptor, let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) {
-            enc.setRenderPipelineState(renderPSO)
-            // The drawable already cleared. Composite: draw the grain buffer again (sharp) after a
-            // textured glow would need a blit shader in the render pipeline. Draw grains directly
-            // for a correct plate; the glow compute result is sampled by issuing a second grain
-            // pass only if needed. We draw glow as a stretched point-less texture via compute
-            // already sitting in glowTex; without a screen blit PSO we fall back to drawing grains
-            // (shadow + sand) straight to the drawable, matching the web's sharp layer. A host
-            // can hook glowTex as an underlay. Direct drawable grains:
-            enc.setVertexBuffer(readA ? bufA : bufB, offset: 0, index: 0)
-            var shadow: SIMD4<Float> = [Float(w), Float(h), 1, Float(view.contentScaleFactor)]
-            var shadowCol = SIMD4<Float>(0, 0, 0, ResonanceP.shadowA)
-            enc.setVertexBytes(&shadow, length: 16, index: 1)
-            enc.setFragmentBytes(&shadowCol, length: 16, index: 2)
-            enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
-            var sand: SIMD4<Float> = [Float(w), Float(h), 0, Float(view.contentScaleFactor)]
-            var sandCol = SIMD4<Float>(ResonanceP.sand.x, ResonanceP.sand.y, ResonanceP.sand.z, ResonanceP.sandA)
-            enc.setVertexBytes(&sand, length: 16, index: 1)
-            enc.setFragmentBytes(&sandCol, length: 16, index: 2)
-            enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
-            enc.endEncoding()
-        }
+        // Composite onto the drawable, same order as the web canvas over the plate:
+        // raking gradient, then #E8E6E1 glow at 0.10 from the ~6px density, then the
+        // sharp scene (contact shadow + grains).
+        guard let drawable = view.currentDrawable,
+              let rpd = view.currentRenderPassDescriptor else { cmd.commit(); return }
+        rpd.colorAttachments[0].loadAction = .clear
+        rpd.colorAttachments[0].storeAction = .store
+        rpd.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        guard let enc = cmd.makeRenderCommandEncoder(descriptor: rpd) else { cmd.commit(); return }
+        enc.setRenderPipelineState(blitPSO)
+        enc.setFragmentTexture(sceneTex, index: 0)
+        var plateFlag = SIMD4<Float>(0, 0, 0, -1)
+        enc.setFragmentBytes(&plateFlag, length: 16, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.setFragmentTexture(glowTex, index: 0)
+        var glowCol = SIMD4<Float>(ResonanceP.sand.x, ResonanceP.sand.y, ResonanceP.sand.z, ResonanceP.glow)
+        enc.setFragmentBytes(&glowCol, length: 16, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.setFragmentTexture(sceneTex, index: 0)
+        var copy = SIMD4<Float>(1, 1, 1, 0)
+        enc.setFragmentBytes(&copy, length: 16, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.endEncoding()
         cmd.present(drawable)
         cmd.commit()
     }

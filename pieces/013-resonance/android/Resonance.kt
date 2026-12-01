@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -602,7 +603,14 @@ private fun DrawScope.drawPlate(sim: ResonanceSim) {
     val cx = w * 0.5f
     val cy = h * 0.5f
     val scale = w * 0.5f
-    // Cheap downsampled density (~6 px) as a faint glow under the grains.
+    // Raking plate, then ~6 px density glow, then contact shadow, then sharp grains.
+    drawRect(
+        brush = Brush.linearGradient(
+            listOf(RP.plateHi, RP.plateMid, RP.plateLo),
+            start = Offset.Zero,
+            end = Offset(w, h)
+        )
+    )
     val gw = max(1, (w / RP.glowPx).roundToInt())
     val gh = max(1, (h / RP.glowPx).roundToInt())
     val dens = IntArray(gw * gh)
@@ -618,7 +626,11 @@ private fun DrawScope.drawPlate(sim: ResonanceSim) {
         val a = (RP.glow * (dens[i] / cap).coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
         bmp.setPixel(i % gw, i / gw, (a shl 24) or sand)
     }
-    drawImage(bmp.asImageBitmap(), dstSize = androidx.compose.ui.unit.IntSize(w.roundToInt(), h.roundToInt()))
+    drawImage(
+        bmp.asImageBitmap(),
+        dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+        filterQuality = FilterQuality.Linear
+    )
 
     val shadowPts = ArrayList<Offset>(sim.count)
     val sandPts = ArrayList<Offset>(sim.count)
