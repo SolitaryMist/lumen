@@ -56,14 +56,14 @@ const P = {
   // (index 2) stays the minus form, and (1,4) (index 3) is the plus form.
   signs: [-1, 1, -1, 1, -1, 1, -1, 1],
   startMode: 2,         // (2, 3) minus
-  recModeB: 4,          // (3, 4) for the 8s loop (also minus under this alternation)
+  recModeB: 3,          // (1, 4) plus — 8s rec loop partner
   freqRef: 220,         // 220 * sqrt(n^2+m^2) / sqrt(5)
 
   springK: 120,
   springD: 20,
   idleSnap: 0.12,       // seconds without motion before snapping to the nearest mode
   idleAuto: 3.0,        // seconds before auto play resumes
-  hold: 2.4,
+  hold: 2.8,           // live idle and 8s rec loop
   blend: 1.2,          // live auto switch; first 0.4s slide, last 0.8s fill
   enter: 1.2,
   knockDur: 0.3,
@@ -1224,19 +1224,22 @@ export function mountResonance(root, opts = {}) {
       indexV = 0;
       hasPointer = false; snapping = false;
     },
-    // 8s rec loop kept at hold 2.4 / blend 1.6 (later work). Live auto uses P.blend=1.2.
-    // Under sign alternation both ends are minus; a later pass may pick a plus partner.
+    // 8s rec loop: (2,3) minus hold 2.8, 1.2s ease-out switch to (1,4) plus,
+    // hold 2.8, 1.2s switch back, last 0.4s cross-fade to the first frame.
     setLoopTime(t) {
-      const hold = 2.4, blendDur = 1.6;
+      const hold = P.hold, blendDur = P.blend;
       const T = ((t % P.recLoop) + P.recLoop) % P.recLoop;
       const a = P.startMode, b = P.recModeB;
       hasPointer = false; snapping = false;
       if (T < hold) { modeA = a; modeB = a; blend = 0; recFade = 0; }
-      else if (T < hold + blendDur) { modeA = a; modeB = b; blend = (T - hold) / blendDur; recFade = 0; }
-      else if (T < hold * 2 + blendDur) { modeA = b; modeB = b; blend = 0; recFade = 0; }
+      else if (T < hold + blendDur) {
+        modeA = a; modeB = b;
+        blend = switchWeight((T - hold) / blendDur);
+        recFade = 0;
+      } else if (T < hold * 2 + blendDur) { modeA = b; modeB = b; blend = 0; recFade = 0; }
       else {
         modeA = b; modeB = a;
-        blend = (T - (hold * 2 + blendDur)) / blendDur;
+        blend = switchWeight((T - (hold * 2 + blendDur)) / blendDur);
         recFade = T >= P.recLoop - P.recFade ? (T - (P.recLoop - P.recFade)) / P.recFade : 0;
       }
       index = modeA + (modeB - modeA) * blend;
