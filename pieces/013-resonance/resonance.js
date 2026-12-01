@@ -1094,11 +1094,12 @@ export function mountResonance(root, opts = {}) {
   stage.addEventListener('pointerup', onUp);
   stage.addEventListener('pointercancel', onUp);
 
-  function prerun(seconds) {
+  function prerun(seconds, modeIndex) {
+    const m = modeIndex == null ? P.startMode : modeIndex;
     const n = Math.round(seconds / P.dt);
-    modeA = modeB = P.startMode;
+    modeA = modeB = m;
     blend = 0;
-    index = P.startMode;
+    index = m;
     for (let i = 0; i < n; i++) substep();
   }
 
@@ -1135,7 +1136,8 @@ export function mountResonance(root, opts = {}) {
   }
 
   layout();
-  if (rec || og || reduced) prerun(P.prerun);
+  if (rec || og) prerun(P.prerun, P.recModeB);
+  else if (reduced) prerun(P.prerun);
   else {
     // Live entrance: brief settle so the first paint is not an empty plate,
     // then the remaining gather happens over P.enter seconds.
@@ -1224,22 +1226,27 @@ export function mountResonance(root, opts = {}) {
       indexV = 0;
       hasPointer = false; snapping = false;
     },
-    // 8s rec loop: (2,3) minus hold 2.8, 1.2s ease-out switch to (1,4) plus,
-    // hold 2.8, 1.2s switch back, last 0.4s cross-fade to the first frame.
+    // 8s rec loop opens on filled (1,4) plus: hold 1.2, 1.2s ease-out switch to
+    // (2,3) minus, hold 2.8, 1.2s switch back, hold (1,4) 1.6; last 0.4s fades
+    // to frame 0. Live idle is unchanged (startMode, hold 2.8 / blend 1.2).
     setLoopTime(t) {
-      const hold = P.hold, blendDur = P.blend;
       const T = ((t % P.recLoop) + P.recLoop) % P.recLoop;
-      const a = P.startMode, b = P.recModeB;
+      const a = P.recModeB, b = P.startMode; // (1,4) plus, (2,3) minus
+      const openHold = 1.2, switchDur = 1.2, midHold = 2.8;
       hasPointer = false; snapping = false;
-      if (T < hold) { modeA = a; modeB = a; blend = 0; recFade = 0; }
-      else if (T < hold + blendDur) {
+      recFade = 0;
+      if (T < openHold) {
+        modeA = a; modeB = a; blend = 0;
+      } else if (T < openHold + switchDur) {
         modeA = a; modeB = b;
-        blend = switchWeight((T - hold) / blendDur);
-        recFade = 0;
-      } else if (T < hold * 2 + blendDur) { modeA = b; modeB = b; blend = 0; recFade = 0; }
-      else {
+        blend = switchWeight((T - openHold) / switchDur);
+      } else if (T < openHold + switchDur + midHold) {
+        modeA = b; modeB = b; blend = 0;
+      } else if (T < openHold + switchDur + midHold + switchDur) {
         modeA = b; modeB = a;
-        blend = switchWeight((T - (hold * 2 + blendDur)) / blendDur);
+        blend = switchWeight((T - (openHold + switchDur + midHold)) / switchDur);
+      } else {
+        modeA = a; modeB = a; blend = 0;
         recFade = T >= P.recLoop - P.recFade ? (T - (P.recLoop - P.recFade)) / P.recFade : 0;
       }
       index = modeA + (modeB - modeA) * blend;
@@ -1303,13 +1310,15 @@ export function mountResonance(root, opts = {}) {
       const data = allocData(rand);
       stepCount = 0; simT = 0; frame = 0;
       knockT = -1e9; hasPointer = false; snapping = false;
-      index = P.startMode; indexV = 0; recFade = 0;
-      setMixFromIndex(P.startMode);
+      index = (rec || og) ? P.recModeB : P.startMode;
+      indexV = 0; recFade = 0;
+      setMixFromIndex(index);
       if (ok) {
         gl.bindTexture(gl.TEXTURE_2D, readT.tex);
         gl.texImage2D(gl.TEXTURE_2D, 0, fmt.internal, texW, texH, 0, gl.RGBA, gl.FLOAT, data);
       } else initCpu(data);
-      if (rec || og || reduced) prerun(P.prerun);
+      if (rec || og) prerun(P.prerun, P.recModeB);
+      else if (reduced) prerun(P.prerun);
       render();
       if (rec || og) captureFirst();
     },
