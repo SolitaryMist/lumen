@@ -343,6 +343,10 @@ function makeDrumGL(canvas) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.uniform1i(u.atlas, 0);
     },
+    release() {
+      gl.deleteTexture(tex); gl.deleteBuffer(vb); gl.deleteProgram(pr);
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    },
     draw(samples, weights, fade, lamp, interp) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(u.res, canvas.width, canvas.height);
@@ -363,26 +367,151 @@ function grainTile(alpha) {
   g.putImageData(im, 0, 0); return c.toDataURL();
 }
 
+
+// ---------- markup and styles (prefixed so a host page is left alone) ----------
+const FONT_URL = new URL('./inter-var.woff2', import.meta.url).href;
+const STYLE = `
+@font-face { font-family: "Inter Var"; src: url("${FONT_URL}") format("woff2"); font-weight: 100 900; font-display: block; }
+.tp-root { --u: 1; --bw: 720; --bh: 432; --br: 28; --lx: 360; --ly: 62; --wl: 196; --wt: 108; --by: 346; --edge: 28;
+  position: relative; overflow: hidden; background: #0B0B0C; color: #E8E6E1;
+  font-family: "Inter Var", ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.tp-root.tp-portrait { --bw: 360; --bh: 400; --br: 24; --lx: 180; --ly: 58; --wl: 16; --wt: 100; --by: 340; --edge: 24; }
+.tp-stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; visibility: hidden; }
+.tp-stage.tp-ready { visibility: visible; }
+.tp-device { position: relative; }
+.tp-body { position: relative; width: calc(var(--bw) * var(--u) * 1px); height: calc(var(--bh) * var(--u) * 1px);
+  border-radius: calc(var(--br) * var(--u) * 1px);
+  background:
+    linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.035) 34%, transparent 48%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 42%),
+    radial-gradient(120% 120% at 100% 100%, rgba(0, 0, 0, 0.25), transparent 60%),
+    #151517;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none;
+  opacity: 0; transition: opacity 160ms linear; }
+.tp-ready .tp-body { opacity: 1; }
+.tp-still .tp-body, .tp-still .tp-label { transition: none; }
+.tp-grain { position: absolute; inset: 0; border-radius: inherit; background-image: var(--tp-grain); background-size: 128px 128px; opacity: 0.03; pointer-events: none; z-index: 0; }
+.tp-body::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 40%, rgba(255, 255, 255, 0.02));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; z-index: 3; }
+.tp-shadow { position: absolute; left: 11%; width: 78%; height: calc(22 * var(--u) * 1px);
+  top: calc(100% - 11 * var(--u) * 1px + 6 * var(--u) * 1px);
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.75), transparent); filter: blur(14px); pointer-events: none; }
+.tp-win { position: absolute; left: calc(var(--wl) * var(--u) * 1px); top: calc(var(--wt) * var(--u) * 1px);
+  width: calc(328 * var(--u) * 1px); height: calc(208 * var(--u) * 1px); border-radius: calc(14 * var(--u) * 1px);
+  background: #0A0A0B; overflow: hidden; z-index: 1; outline: none; }
+.tp-win canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.tp-ao { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) calc(28 * var(--u) * 1px)),
+    linear-gradient(to top, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) calc(20 * var(--u) * 1px));
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(255, 255, 255, 0.06); }
+.tp-win:focus-visible { box-shadow: 0 0 0 4px #151517, 0 0 0 6px rgba(232, 230, 225, 0.6); }
+.tp-lamp { position: absolute; left: calc(var(--lx) * var(--u) * 1px); top: calc(var(--ly) * var(--u) * 1px); width: 0; height: 0;
+  --l: 0.06; --spill: 0.06; --bead: rgb(52, 39, 19); }
+.tp-lamp > i { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.tp-spill { width: calc(280 * var(--u) * 1px); height: calc(280 * var(--u) * 1px);
+  background: radial-gradient(closest-side, rgba(255, 181, 71, 0.05), rgba(255, 181, 71, 0)); opacity: var(--spill); z-index: 0; }
+.tp-glow { width: calc(92 * var(--u) * 1px); height: calc(92 * var(--u) * 1px);
+  background: radial-gradient(closest-side, rgba(255, 181, 71, 0.22), rgba(255, 181, 71, 0.08) 60%, rgba(255, 181, 71, 0)); opacity: var(--l); z-index: 0; }
+.tp-ring { width: calc(30 * var(--u) * 1px); height: calc(30 * var(--u) * 1px);
+  background: radial-gradient(circle at 35% 30%, #3A3A3E, #1A1A1D 75%);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.6); z-index: 2; }
+.tp-bead { width: calc(18 * var(--u) * 1px); height: calc(18 * var(--u) * 1px); background: var(--bead);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.4); z-index: 2; }
+.tp-bead::after { content: ""; position: absolute; left: 22%; top: 18%; width: calc(4 * var(--u) * 1px); height: calc(4 * var(--u) * 1px);
+  border-radius: 50%; background: rgba(255, 255, 255, 0.25); }
+.tp-label { position: absolute; z-index: 1; line-height: 1; white-space: nowrap; opacity: 0; transform: translateY(4px);
+  transition: opacity 300ms ease-out, transform 300ms ease-out; pointer-events: none; }
+.tp-settled .tp-label { opacity: 1; transform: none; }
+.tp-brand { left: calc(var(--edge) * var(--u) * 1px); top: calc(var(--edge) * var(--u) * 1px - 1.8px);
+  font-size: 13px; font-weight: 600; letter-spacing: 0.12em; color: #8A8A8A; }
+.tp-unit { left: 50%; top: calc(var(--by) * var(--u) * 1px - 6.5px); font-size: 13px; font-weight: 600; letter-spacing: 0.12em;
+  color: #8A8A8A; translate: -50% 0; margin-left: 0.06em; }
+.tp-name { left: calc(var(--edge) * var(--u) * 1px); --fs: clamp(22px, calc(32px * var(--u)), 32px); font-size: var(--fs);
+  bottom: calc(var(--edge) * var(--u) * 1px - 0.136 * var(--fs)); font-weight: 500; letter-spacing: -0.03em; color: #E8E6E1; }
+.tp-no { right: calc(var(--edge) * var(--u) * 1px); bottom: calc(var(--edge) * var(--u) * 1px - 1.8px);
+  font-size: 13px; font-variant-numeric: tabular-nums; color: #8A8A8A; }
+.tp-hint { margin: 24px 0 0; font-size: 13px; line-height: 1; color: #8A8A8A; opacity: 0; transition: opacity 300ms ease-out; }
+.tp-settled .tp-hint { opacity: 1; }
+.tp-sound { position: absolute; top: 20px; right: 24px; z-index: 5; font: inherit; font-size: 13px; line-height: 1;
+  color: #8A8A8A; background: none; border: 0; padding: 0; transition: color 0.15s ease; }
+.tp-sound b { font-weight: 500; color: #E8E6E1; }
+.tp-sound:hover, .tp-sound:focus-visible { color: #E8E6E1; }
+.tp-sound:focus-visible { outline: 2px solid rgba(232, 230, 225, 0.6); outline-offset: 4px; }
+.tp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tp-og .tp-hint, .tp-og .tp-sound { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tp-body, .tp-label, .tp-hint { transition: none; }
+  .tp-label { transform: none; }
+}
+`;
+const TEMPLATE = `
+<div class="tp-stage">
+  <div class="tp-device">
+    <div class="tp-shadow"></div>
+    <div class="tp-body">
+      <div class="tp-grain"></div>
+      <span class="tp-label tp-brand">LUMEN</span>
+      <div class="tp-lamp" aria-hidden="true"><i class="tp-spill"></i><i class="tp-glow"></i><i class="tp-ring"></i><i class="tp-bead"></i></div>
+      <div class="tp-win" role="spinbutton" tabindex="0" aria-label="Tempo in beats per minute"
+           aria-valuemin="40" aria-valuemax="240" aria-valuenow="128" aria-valuetext="128 BPM">
+        <canvas aria-hidden="true"></canvas>
+        <div class="tp-ao"></div>
+      </div>
+      <span class="tp-label tp-unit">BPM</span>
+      <span class="tp-label tp-name">Tempo</span>
+      <span class="tp-label tp-no">Nº 014</span>
+    </div>
+  </div>
+  <p class="tp-hint">Press to start · drag, scroll or use ↑ ↓</p>
+  <button class="tp-sr tp-run" type="button" aria-pressed="false">Metronome</button>
+  <span class="tp-sr tp-live" aria-live="polite"></span>
+</div>
+<button class="tp-sound" type="button" aria-pressed="true">Sound <b>On</b></button>`;
+function injectStyle() {
+  if (document.getElementById('tp-style')) return;
+  const el = document.createElement('style'); el.id = 'tp-style'; el.textContent = STYLE; document.head.appendChild(el);
+}
+
 export function mountTempo(root, opts = {}) {
+  // opts: rec (deterministic loop), og (still card), soundEl (use the host's Sound button instead of the built-in one)
   const rec = !!opts.rec, og = !!opts.og;
-  const reduced = !rec && !og && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const $ = s => root.querySelector(s) || document.querySelector(s);
-  const stage = $('.stage'), dial = $('.dial'), face = $('.body'), canvas = $('.win canvas'), lampEl = $('.lamp');
-  const live = $('.sr-value'), runBtn = $('.run'), soundBtn = $('.sound'), hint = $('.hint');
-  const grain = grainTile(1);
-  document.documentElement.style.setProperty('--grain', `url(${grain})`);
+  injectStyle();
+  const host = document.createElement('div');
+  host.className = 'tp-root' + (rec || og ? ' tp-og' : '');
+  host.style.cssText = 'position:absolute;inset:0;';
+  host.innerHTML = TEMPLATE;
+  if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
+  root.appendChild(host);
+  const mqReduce = matchMedia('(prefers-reduced-motion: reduce)'), mqFine = matchMedia('(hover: hover) and (pointer: fine)');
+  let reduced = !rec && !og && mqReduce.matches;
+  const fine = mqFine.matches;
+  const $ = s => host.querySelector(s);
+  const stage = $('.tp-stage'), dial = $('.tp-win'), face = $('.tp-body'), canvas = $('.tp-win canvas'), lampEl = $('.tp-lamp');
+  const live = $('.tp-live'), runBtn = $('.tp-run'), hint = $('.tp-hint');
+  let soundBtn = $('.tp-sound');
+  if (opts.soundEl) { soundBtn.remove(); soundBtn = opts.soundEl; }
+  host.style.setProperty('--tp-grain', `url(${grainTile(1)})`);
+  if (opts.pageGrain) document.documentElement.style.setProperty('--tp-grain', `url(${grainTile(1)})`);
   if (!fine && hint) hint.textContent = 'Press to start';
+  // every listener goes through on(), so destroy() can take all of them off
+  const offs = [];
+  const on = (el, type, fn, o) => { el.addEventListener(type, fn, o); offs.push(() => el.removeEventListener(type, fn, o)); };
+  let raf = 0, destroyed = false;
+  const frame = fn => { if (!destroyed) raf = requestAnimationFrame(fn); };
 
   let u = 1, dpr = 1, gl = null, atlasScale = 0;
   function layout() {
-    const vw = innerWidth, vh = innerHeight;
+    const vw = host.clientWidth || innerWidth, vh = host.clientHeight || innerHeight;
     const portrait = !rec && !og && vw < 600 && vh > vw;
-    root.classList.toggle('portrait', portrait);
+    host.classList.toggle('tp-portrait', portrait);
     const W = Math.min(720, vw * 0.92);
     u = portrait ? W / 360 : W / 720;
     if (!portrait) u = Math.min(u, (vh * 0.86) / 432);
-    document.documentElement.style.setProperty('--u', u.toFixed(4));
+    host.style.setProperty('--u', u.toFixed(4));
     dpr = Math.min(2, devicePixelRatio || 1);
     canvas.width = Math.round(WIN_W * u * dpr); canvas.height = Math.round(WIN_H * u * dpr);
     const sc = u * dpr;
@@ -465,13 +594,13 @@ export function mountTempo(root, opts = {}) {
     if (!ensureAudio()) return;
     S.running = true; beatNo = 0; nextBeat = ctx.currentTime + LOOKAHEAD.first;
     schedule(); schedTimer = setInterval(schedule, LOOKAHEAD.interval);
-    runBtn.setAttribute('aria-pressed', 'true'); root.classList.add('running');
+    runBtn.setAttribute('aria-pressed', 'true'); host.classList.add('tp-running');
   }
   function stop() {
     S.running = false; clearInterval(schedTimer);
     if (ctx) for (const s of scheduled) if (s.when > ctx.currentTime) s.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} });
     scheduled = []; if (ctx) audioBeats = audioBeats.filter(b => b.t <= ctx.currentTime * 1000);
-    runBtn.setAttribute('aria-pressed', 'false'); root.classList.remove('running');
+    runBtn.setAttribute('aria-pressed', 'false'); host.classList.remove('tp-running');
   }
   const toggle = () => (S.running ? stop() : start());
 
@@ -516,7 +645,7 @@ export function mountTempo(root, opts = {}) {
   let drag = null, wheelAcc = 0, wheelTimer = 0;
   const unlock = () => ensureAudio();
   const endDemo = () => { if (S.mode === 'demo') { S.demo = null; visBeats = []; springTo(S.x, 0); } };
-  face.addEventListener('pointerdown', e => {
+  on(face, 'pointerdown', e => {
     if (e.button !== 0) return;
     unlock(); endDemo();
     if (S.entry) return;
@@ -525,7 +654,7 @@ export function mountTempo(root, opts = {}) {
     if (!reduced) { S.x = clamp(S.x, BPM_MIN - RUBBER_MAX, BPM_MAX + RUBBER_MAX); drag.x0 = S.x; }
     S.mode = 'drag'; S.v = 0;
   });
-  face.addEventListener('pointermove', e => {
+  on(face, 'pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const dy = (drag.y0 - e.clientY) / u;
     drag.moved = Math.max(drag.moved, Math.abs(e.clientY - drag.y0));
@@ -550,16 +679,16 @@ export function mountTempo(root, opts = {}) {
     if (S.x > BPM_MAX || S.x < BPM_MIN || v === 0) springTo(clamp(S.x, BPM_MIN, BPM_MAX), 0);
     else { S.v = v; S.mode = 'inertia'; }
   };
-  face.addEventListener('pointerup', release); face.addEventListener('pointercancel', release);
-  face.addEventListener('wheel', e => {
+  on(face, 'pointerup', release); on(face, 'pointercancel', release);
+  on(face, 'wheel', e => {
     e.preventDefault(); unlock(); endDemo(); if (S.entry) return;
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
     const dy = (e.deltaY || e.deltaX) * k, unit = e.shiftKey ? WHEEL_UNITS_SHIFT : WHEEL_UNITS, mult = e.shiftKey ? 10 : 1;
     wheelAcc += -dy;
     while (Math.abs(wheelAcc) >= unit) { const s = Math.sign(wheelAcc); wheelAcc -= s * unit; jump(s * mult); }
-    clearTimeout(wheelTimer); wheelTimer = setTimeout(() => { wheelAcc = 0; if (S.mode !== 'tween') springTo(S.mode === 'spring' ? S.target : S.x); }, WHEEL_SETTLE_MS);
+    clearTimeout(wheelTimer); if (destroyed) return; wheelTimer = setTimeout(() => { wheelAcc = 0; if (S.mode !== 'tween') springTo(S.mode === 'spring' ? S.target : S.x); }, WHEEL_SETTLE_MS);
   }, { passive: false });
-  dial.addEventListener('keydown', e => {
+  on(dial, 'keydown', e => {
     unlock(); endDemo(); if (S.entry) return;
     const big = e.shiftKey ? 10 : 1; let d = null;
     switch (e.key) {
@@ -572,13 +701,14 @@ export function mountTempo(root, opts = {}) {
     }
     if (d !== null) { e.preventDefault(); jump(d); }
   });
-  runBtn.addEventListener('click', () => { unlock(); endDemo(); toggle(); });
-  soundBtn.addEventListener('click', () => {
+  on(runBtn, 'click', () => { unlock(); endDemo(); toggle(); });
+  on(soundBtn, 'click', () => {
     soundOn = !soundOn; soundBtn.setAttribute('aria-pressed', String(soundOn));
     soundBtn.querySelector('b').textContent = soundOn ? 'On' : 'Off';
     if (ctx) { const g = chain.master.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(soundOn ? 1 : 0, t + 0.02); }
   });
-  addEventListener('keydown', () => unlock(), { once: true });
+  on(window, 'keydown', () => unlock(), { once: true });
+  on(mqReduce, 'change', e => { if (!rec && !og) { reduced = e.matches; fadeFrom = null; } });
 
   // ---------- live frame ----------
   let lastNow = 0, ariaAt = 0, ariaVal = -1;
@@ -590,7 +720,7 @@ export function mountTempo(root, opts = {}) {
       dr = e.from.map((f, i) => { const p = clamp((t - ENTRY.stagger[i]) / ENTRY.ms, 0, 1); return f + (e.to[i] - f) * easeEntry(p); });
       if (t >= ENTRY.ms + Math.max(...ENTRY.stagger)) dr = drums(S.x);
       if (t >= ENTRY.ms + Math.max(...ENTRY.stagger)) {
-        S.entry = null; root.classList.add('settled'); prevDrums = drums(S.x); drumVel = [0, 0, 0];
+        S.entry = null; host.classList.add('tp-settled'); prevDrums = drums(S.x); drumVel = [0, 0, 0];
         visBeats = [{ t: now + LAMP.rise, accent: true, interval: 1e9 }];
         if (!fine && !reduced) { S.mode = 'demo'; S.demo = { t0: now + 400 }; }
       }
@@ -633,29 +763,32 @@ export function mountTempo(root, opts = {}) {
     // aria, at most every 150 ms
     const bpm = clamp(Math.round(S.x), BPM_MIN, BPM_MAX);
     if (bpm !== ariaVal && now - ariaAt > 150 && !S.entry) { ariaAt = now; ariaVal = bpm; dial.setAttribute('aria-valuenow', bpm); dial.setAttribute('aria-valuetext', `${bpm} BPM`); live.textContent = `${bpm} BPM`; }
-    requestAnimationFrame(frameLive);
+    frame(frameLive);
   }
 
   // ---------- boot ----------
   let resolveReady; const ready = new Promise(r => (resolveReady = r));
   (async () => {
     try { await document.fonts.load(`500 80px ${FAMILY}`); await document.fonts.load(`600 13px ${FAMILY}`); await document.fonts.ready; } catch (e) {}
-    layout(); addEventListener('resize', layout);
+    if (destroyed) return;
+    layout();
+    if (window.ResizeObserver) { const ro = new ResizeObserver(() => layout()); ro.observe(host); offs.push(() => ro.disconnect()); }
+    else on(window, 'resize', layout);
     if (rec || og) {
-      root.classList.add('settled', 'still');
+      host.classList.add('tp-settled', 'tp-still');
       recStep(0);
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      stage.classList.add('ready'); window.__tempoReady = true; resolveReady();
+      stage.classList.add('tp-ready'); if (rec) window.__tempoReady = true; resolveReady();
       return;
     }
     const start = reduced ? drums(BPM_DEFAULT) : [0, 4, 0];
     if (!reduced) S.entry = { t0: 0, from: start, to: [1, 12, 18] };
-    else root.classList.add('settled');
+    else host.classList.add('tp-settled');
     paint([start], [1], [0, 0, 0], LAMP.floor); paintLamp(LAMP.floor);
-    requestAnimationFrame(now => {
-      stage.classList.add('ready');
+    frame(now => {
+      stage.classList.add('tp-ready');
       if (S.entry) S.entry.t0 = now; else visBeats = [{ t: now + LAMP.rise, accent: true, interval: 1e9 }];
-      lastNow = now; requestAnimationFrame(frameLive); resolveReady();
+      lastNow = now; frame(frameLive); resolveReady();
     });
   })();
 
@@ -665,7 +798,17 @@ export function mountTempo(root, opts = {}) {
     state: n => (n == null ? { x: S.x, bpm: clamp(Math.round(S.x), BPM_MIN, BPM_MAX), mode: S.mode, running: S.running } : recState(n)),
     events: () => recEvents(),
     renderAudio: opts => renderLoopAudio(opts),
-    async downloadAudio(name = 'tempo.wav') { const b = await renderLoopAudio(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); return b; }
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      cancelAnimationFrame(raf); clearInterval(schedTimer); clearTimeout(wheelTimer);
+      if (ctx) { for (const s of scheduled) s.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} }); ctx.close().catch(() => {}); ctx = null; }
+      offs.splice(0).forEach(f => f());
+      if (gl) gl.release();
+      host.remove();
+      if (rec) window.__tempoReady = false;
+    },
+    async downloadAudio(name = 'tempo.wav') { const b = await renderLoopAudio(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return b; }
   };
   return api;
 }
