@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tempo — Lumen 014</title>
+  <meta name="description" content="A tempo dial that keeps the beat. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Tempo — Lumen 014">
+  <meta property="og:description" content="A tempo dial that keeps the beat. Motion study by @aldininin.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/014-tempo/og.png">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Tempo — Lumen 014">
+  <meta name="twitter:description" content="A tempo dial that keeps the beat. Motion study by @aldininin.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/014-tempo/og.png">
+
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: block;
+    }
+    :root {
+      --u: 1;
+      --bw: 720; --bh: 432; --br: 28;
+      --lx: 360; --ly: 62;
+      --wl: 196; --wt: 108;
+      --by: 346; --edge: 28;
+    }
+    .portrait {
+      --bw: 360; --bh: 400; --br: 24;
+      --lx: 180; --ly: 58;
+      --wl: 16; --wt: 100;
+      --by: 340; --edge: 24;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #0B0B0C;
+      color: #E8E6E1;
+      overflow: hidden;
+      font-family: "Inter Var", ui-sans-serif, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* page grain, keeps the dark gradients from banding */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: var(--grain);
+      background-size: 128px 128px;
+      opacity: 0.03;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #app { position: relative; height: 100%; }
+
+    .links {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .links a, .sound {
+      color: #8A8A8A;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible, .sound:hover, .sound:focus-visible { color: #E8E6E1; }
+    .links a:focus-visible, .sound:focus-visible { outline: 2px solid rgba(232, 230, 225, 0.6); outline-offset: 4px; }
+    .sound {
+      font: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .sound b { font-weight: 500; color: #E8E6E1; }
+    @media (max-width: 760px) { .links { top: 16px; right: 16px; } }
+
+    .stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      visibility: hidden;
+    }
+    .stage.ready { visibility: visible; }
+
+    .body {
+      position: relative;
+      width: calc(var(--bw) * var(--u) * 1px);
+      height: calc(var(--bh) * var(--u) * 1px);
+      border-radius: calc(var(--br) * var(--u) * 1px);
+      background:
+        linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.035) 34%, transparent 48%),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0) 42%),
+        radial-gradient(120% 120% at 100% 100%, rgba(0, 0, 0, 0.25), transparent 60%),
+        #151517;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+      isolation: isolate;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      opacity: 0;
+      transition: opacity 160ms linear;
+    }
+    .ready .body { opacity: 1; }
+    .still .body, .still .label { transition: none; }
+    /* matte grain */
+    .body .grain {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image: var(--grain);
+      background-size: 128px 128px;
+      opacity: 0.03;
+      pointer-events: none;
+      z-index: 0;
+    }
+    /* 1px highlight edge, brightest top left */
+    .body::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 40%, rgba(255, 255, 255, 0.02));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .device { position: relative; }
+    /* contact shadow under the body */
+    .shadow {
+      position: absolute;
+      left: 11%;
+      width: 78%;
+      height: calc(22 * var(--u) * 1px);
+      top: calc(100% - 11 * var(--u) * 1px + 6 * var(--u) * 1px);
+      background: radial-gradient(closest-side, rgba(0, 0, 0, 0.75), transparent);
+      filter: blur(14px);
+      pointer-events: none;
+    }
+    .ready .shadow { opacity: 1; }
+
+    .win {
+      position: absolute;
+      left: calc(var(--wl) * var(--u) * 1px);
+      top: calc(var(--wt) * var(--u) * 1px);
+      width: calc(328 * var(--u) * 1px);
+      height: calc(208 * var(--u) * 1px);
+      border-radius: calc(14 * var(--u) * 1px);
+      background: #0A0A0B;
+      overflow: hidden;
+      z-index: 1;
+      outline: none;
+    }
+    .win canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .win .ao {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) calc(28 * var(--u) * 1px)),
+        linear-gradient(to top, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) calc(20 * var(--u) * 1px));
+      box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+      border-radius: inherit;
+    }
+    .win:focus-visible { box-shadow: 0 0 0 4px #151517, 0 0 0 6px rgba(232, 230, 225, 0.6); }
+
+    .lamp {
+      position: absolute;
+      left: calc(var(--lx) * var(--u) * 1px);
+      top: calc(var(--ly) * var(--u) * 1px);
+      width: 0;
+      height: 0;
+      --l: 0.06;
+      --spill: 0.06;
+      --bead: rgb(52, 39, 19);
+    }
+    .lamp > * { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+    .lamp .spill {
+      width: calc(280 * var(--u) * 1px);
+      height: calc(280 * var(--u) * 1px);
+      background: radial-gradient(closest-side, rgba(255, 181, 71, 0.05), rgba(255, 181, 71, 0));
+      opacity: var(--spill);
+      z-index: 0;
+    }
+    .lamp .glow {
+      width: calc(92 * var(--u) * 1px);
+      height: calc(92 * var(--u) * 1px);
+      background: radial-gradient(closest-side, rgba(255, 181, 71, 0.22), rgba(255, 181, 71, 0.08) 60%, rgba(255, 181, 71, 0));
+      opacity: var(--l);
+      z-index: 0;
+    }
+    .lamp .ring {
+      width: calc(30 * var(--u) * 1px);
+      height: calc(30 * var(--u) * 1px);
+      background: radial-gradient(circle at 35% 30%, #3A3A3E, #1A1A1D 75%);
+      box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), 0 1px 2px rgba(0, 0, 0, 0.6);
+      z-index: 2;
+    }
+    .lamp .bead {
+      width: calc(18 * var(--u) * 1px);
+      height: calc(18 * var(--u) * 1px);
+      background: var(--bead);
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+      z-index: 2;
+    }
+    .lamp .bead::after {
+      content: "";
+      position: absolute;
+      left: 22%;
+      top: 18%;
+      width: calc(4 * var(--u) * 1px);
+      height: calc(4 * var(--u) * 1px);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .label {
+      position: absolute;
+      z-index: 1;
+      line-height: 1;
+      white-space: nowrap;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 300ms ease-out, transform 300ms ease-out;
+      pointer-events: none;
+    }
+    .settled .label { opacity: 1; transform: none; }
+    .brand {
+      left: calc(var(--edge) * var(--u) * 1px);
+      top: calc(var(--edge) * var(--u) * 1px - 1.8px);
+      font-size: 13px; font-weight: 600; letter-spacing: 0.12em; color: #8A8A8A;
+    }
+    .unit {
+      left: 50%;
+      top: calc(var(--by) * var(--u) * 1px - 6.5px);
+      font-size: 13px; font-weight: 600; letter-spacing: 0.12em; color: #8A8A8A;
+      translate: -50% 0;
+      margin-left: 0.06em;
+    }
+    .name {
+      left: calc(var(--edge) * var(--u) * 1px);
+      --fs: clamp(22px, calc(32px * var(--u)), 32px);
+      font-size: var(--fs);
+      bottom: calc(var(--edge) * var(--u) * 1px - 0.136 * var(--fs));
+      font-weight: 500; letter-spacing: -0.03em; color: #E8E6E1;
+    }
+    .no {
+      right: calc(var(--edge) * var(--u) * 1px);
+      bottom: calc(var(--edge) * var(--u) * 1px - 1.8px);
+      font-size: 13px; font-variant-numeric: tabular-nums; color: #8A8A8A;
+    }
+    .hint {
+      margin-top: 24px;
+      font-size: 13px;
+      line-height: 1;
+      color: #8A8A8A;
+      opacity: 0;
+      transition: opacity 300ms ease-out;
+    }
+    .settled .hint { opacity: 1; }
+    .sr {
+      position: absolute;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0; border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    body.og .links, body.og .hint { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .body, .label, .hint { transition: none; }
+      .label { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="links" aria-label="Links">
+    <button class="sound" type="button" aria-pressed="true">Sound <b>On</b></button>
+    <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+  </nav>
+
+  <main id="app">
+    <h1 class="sr">Tempo</h1>
+    <p class="sr">A tempo dial that keeps the beat.</p>
+    <div class="stage">
+      <div class="device">
+      <div class="shadow"></div>
+      <div class="body">
+        <div class="grain"></div>
+        <span class="label brand">LUMEN</span>
+        <div class="lamp" aria-hidden="true"><i class="spill"></i><i class="glow"></i><i class="ring"></i><i class="bead"></i></div>
+        <div class="win dial" role="spinbutton" tabindex="0" aria-label="Tempo in beats per minute"
+             aria-valuemin="40" aria-valuemax="240" aria-valuenow="128" aria-valuetext="128 BPM">
+          <canvas aria-hidden="true"></canvas>
+          <div class="ao"></div>
+        </div>
+        <span class="label unit">BPM</span>
+        <span class="label name">Tempo</span>
+        <span class="label no">Nº 014</span>
+      </div>
+      </div>
+      <p class="hint">Press to start · drag, scroll or use ↑ ↓</p>
+      <button class="sr run" type="button" aria-pressed="false">Metronome</button>
+      <span class="sr sr-value" aria-live="polite"></span>
+    </div>
+  </main>
+
+  <script type="module">
+    import { mountTempo } from './tempo.js';
+    const q = new URLSearchParams(location.search);
+    const og = q.has('og'), rec = q.has('rec');
+    if (og || rec) document.body.classList.add('og');
+    window.__tempo = mountTempo(document.getElementById('app'), { og, rec });
+  </script>
+
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
