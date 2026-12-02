@@ -508,9 +508,14 @@ export function mountTempo(root, opts = {}) {
     const vw = host.clientWidth || innerWidth, vh = host.clientHeight || innerHeight;
     const portrait = !rec && !og && vw < 600 && vh > vw;
     host.classList.toggle('tp-portrait', portrait);
-    const W = Math.min(720, vw * 0.92);
-    u = portrait ? W / 360 : W / 720;
-    if (!portrait) u = Math.min(u, (vh * 0.86) / 432);
+    if (rec || og) {
+      // frame fill: body height is 80% of the viewport (432/540 in the 16:9 loop, 504/630 in the 1200×630 still)
+      u = (vh * 0.80) / 432;
+    } else {
+      const W = Math.min(720, vw * 0.92);
+      u = portrait ? W / 360 : W / 720;
+      if (!portrait) u = Math.min(u, (vh * 0.86) / 432);
+    }
     host.style.setProperty('--u', u.toFixed(4));
     dpr = Math.min(2, devicePixelRatio || 1);
     canvas.width = Math.round(WIN_W * u * dpr); canvas.height = Math.round(WIN_H * u * dpr);
