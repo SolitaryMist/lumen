@@ -267,6 +267,8 @@ void main(){
   float S = 0.22 + 0.95 * max(0., dot(n, normalize(vec3(-0.18, -0.52, 0.84))));
   float aphi = abs(degrees(phi));
   S *= 1. - 0.5 * clamp((aphi - 45.) / 12., 0., 1.);
+  float cphi = cos(phi);
+  S *= 0.30 + 0.70 * cphi * cphi * cphi * cphi;
   float fade = di < 0.5 ? uFade.x : (di < 1.5 ? uFade.y : uFade.z);
   vec3 acc = vec3(0.);
   float wsum = 0.;
@@ -289,11 +291,9 @@ void main(){
     fill *= 1. - fade; edge *= 1. - fade;
     float sv = s + pos * P;
     float brush = noise1(sv * 2.1 + floor(cx * 0.07) * 17.31) * 0.6 + noise1(sv * 5.3 + 3.7) * 0.4;
-    float phiFace = ((floor(s / P + pos + 0.5) - pos) * P) / R;
-    float fall = 0.32 + 0.68 * cos(phiFace) * cos(phiFace);
-    vec3 c = BASE * (S * fall) * (1. + (brush - 0.5) * 2. * 0.04);
+    vec3 c = BASE * S * (1. + (brush - 0.5) * 2. * 0.04);
     c = mix(c, vec3(0.), 0.35 * edge * (1. - fill));
-    c = mix(c, INK * (S * fall) * 0.92, fill);
+    c = mix(c, INK * S * 0.92, fill);
     acc += c * wgt; wsum += wgt;
   }
   acc /= max(wsum, 1e-5);
