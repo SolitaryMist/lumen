@@ -289,14 +289,16 @@ void main(){
     fill *= 1. - fade; edge *= 1. - fade;
     float sv = s + pos * P;
     float brush = noise1(sv * 2.1 + floor(cx * 0.07) * 17.31) * 0.6 + noise1(sv * 5.3 + 3.7) * 0.4;
-    vec3 c = BASE * S * (1. + (brush - 0.5) * 2. * 0.04);
+    float phiFace = ((floor(s / P + pos + 0.5) - pos) * P) / R;
+    float fall = 0.32 + 0.68 * cos(phiFace) * cos(phiFace);
+    vec3 c = BASE * (S * fall) * (1. + (brush - 0.5) * 2. * 0.04);
     c = mix(c, vec3(0.), 0.35 * edge * (1. - fill));
-    c = mix(c, INK * S * 0.92, fill);
+    c = mix(c, INK * (S * fall) * 0.92, fill);
     acc += c * wgt; wsum += wgt;
   }
   acc /= max(wsum, 1e-5);
   vec3 col = acc;
-  float hl = 0.30 * gauss(degrees(phi), -24., 8.) + 0.06 * gauss(degrees(phi), 38., 8.);
+  float hl = 0.30 * gauss(degrees(phi), -6., 8.) + 0.06 * gauss(degrees(phi), 38., 8.);
   col = col * (1. - hl) + hl;
   float bev = 0.45 * (clamp(1. - cx / 2., 0., 1.) + clamp(1. - (${DRUM_W}. - cx) / 2., 0., 1.));
   col *= 1. - bev;
@@ -408,8 +410,15 @@ export function mountTempo(root, opts = {}) {
   };
   function recStep(n) {
     const t = (mod(n, REC.frames) * 1000) / REC.fps;
-    const samples = [], weights = [];
-    for (let k = 0; k < BLUR_SAMPLES; k++) { const tk = t + (k / (BLUR_SAMPLES - 1) - 0.5) * SHUTTER_MS; samples.push(drums(recX(tk))); weights.push(1 / BLUR_SAMPLES); }
+    const mid = drums(recX(t)), samples = [], weights = [];
+    const raw = [];
+    for (let k = 0; k < BLUR_SAMPLES; k++) raw.push(drums(recX(t + (k / (BLUR_SAMPLES - 1) - 0.5) * SHUTTER_MS)));
+    const scale = mid.map((_, i) => {
+      let span = 0;
+      for (const r of raw) span = Math.max(span, Math.abs(r[i] - mid[i]) * PITCH);
+      return span > BLUR_MAX / 2 ? (BLUR_MAX / 2) / span : 1;
+    });
+    for (const r of raw) { samples.push(r.map((v, i) => mid[i] + (v - mid[i]) * scale[i])); weights.push(1 / BLUR_SAMPLES); }
     const a = drums(recX(t - 1)), b = drums(recX(t + 1));
     const fade = a.map((v, i) => 0.35 * smooth(1000, 3000, Math.abs(b[i] - v) / 2 * 1000 * PITCH));
     const L = recLamp(t);
