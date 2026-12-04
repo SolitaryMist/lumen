@@ -223,41 +223,17 @@ export function profile(c, beta, qv, flat, out) {
   return { x0, x1, aMin, minW };
 }
 
-// ---------- environment map (generated here: no image files) ----------
-export const ENV = { w: 1024, h: 512,
-  lights: [ // [cx, cy, hx, hy, soft, E]; the top key strip is computed in the shader so its gain can move
-    [0, -0.42, 0.85, 0.05, 0.50, 0.9], [-0.82, 0, 0.07, 0.55, 0.60, 1.4], [0.82, 0, 0.07, 0.55, 0.60, 1.4]],
-  horizon: { E: 0.55, at: 0.06, half: 0.22 }, sky: [0.010, 0.03], ground: 0.012, upper: 0.2 };
-function sbox(rx, ry, cx, cy, hx, hy, soft, e = 4) {
-  const m = Math.pow(Math.abs((rx - cx) / hx), e) + Math.pow(Math.abs((ry - cy) / hy), e);
-  return ss(clamp((1 - m) / soft, 0, 1));
-}
-export function envRadiance(rx, ry, rz, part = 'all') {
-  let E = 0;
-  if (part !== 'ends') {
-    E += rz > -0.05 ? ENV.sky[0] + ENV.sky[1] * clamp(rz, 0, 1) : ENV.ground;
-    if (rz > ENV.upper) { const l = ENV.lights[0]; E += l[5] * sbox(rx, ry, l[0], l[1], l[2], l[3], l[4]); }
-    E += ENV.horizon.E * ss(clamp(1 - Math.abs(rz - ENV.horizon.at) / ENV.horizon.half, 0, 1));
-  }
-  if (part !== 'base' && rz > ENV.upper) for (const l of ENV.lights.slice(1)) E += l[5] * sbox(rx, ry, l[0], l[1], l[2], l[3], l[4]);
-  return E;
-}
-export function buildEnv() {
-  const { w, h } = ENV, out = new Uint8Array(w * h * 4), half = w / 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const upper = x < half;
-    let rx = ((upper ? x : x - half) + 0.5) / (half / 2) - 1, ry = ((y + 0.5) / h) * 2 - 1;
-    const r2 = rx * rx + ry * ry;
-    if (r2 > 1) { const k = 1 / Math.sqrt(r2); rx *= k; ry *= k; }   // outside the disk: repeat the rim so filtering stays smooth
-    let rz = Math.sqrt(Math.max(0, 1 - rx * rx - ry * ry)); if (!upper) rz = -rz;
-    const enc = E => Math.round((E / (E + 1)) * 65535);
-    const b = enc(envRadiance(rx, ry, rz, 'base')), e = enc(envRadiance(rx, ry, rz, 'ends')), i = (y * w + x) * 4;
-    out[i] = b >> 8; out[i + 1] = b & 255; out[i + 2] = e >> 8; out[i + 3] = e & 255;
-  }
-  return out;
-}
-// on the bead the two end strips fade, so its highlight reads as a round reflection rather than a framed box
-export const BEAD_ENDS = 0;
+// ---------- environment (procedural, evaluated per pixel in the shader: no image files) ----------
+// A studio with world-up = +R.y: near-black ground, a sharp horizon with a white glow above it, sky darkening upward,
+// one long softbox high in front and a dim floor panel. In front the horizon sits at R.y = 0.20, so the face of the
+// liquid reflects ground and stays dark; behind it drops to -0.28, so grazing reflections at the top outline catch the glow.
+export const ENV = {
+  horizon: { front: 0.20, back: -0.28, sag: 0.32, E: 2.2, fall: 0.04, edge: 0.012 },
+  sky: { base: 0.004, E: 1.6, fall: 0.17 }, ground: { base: 0.002, down: 0.012 },
+  softbox: { y0: 0.56, y1: 0.80, hx: 0.85, E: 0.8 },
+  floor: { y0: -0.56, y1: -0.34, hx: 1.1, E: 0.22 } };
+const AO = 0.5, AO_R = 10;
+const KEY_HX = 0.75;  // the key strip ends before the caps, so its ends curve around them
 
 // ---------- sound (one set of voices for live playback and the offline render) ----------
 function xorshiftNoise(n, seed) {
@@ -490,7 +466,6 @@ const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 const FS = `
 precision highp float;
 uniform sampler2D uProf;
-uniform sampler2D uEnv;
 uniform vec2 uRes;
 uniform float uScale, uX0, uX1, uK, uRy, uBead;
 const float PN = ${PROF_N}.;
@@ -506,16 +481,22 @@ float rho2(vec2 P, float r, float grow) {
   float rr = r * grow, rcc = rc * grow;
   return (d * d) / (rcc * rcc) + (P.y * P.y) / (rr * rr);
 }
+float band(vec3 R, float y0, float y1, float hx, float soft) {
+  float e = smoothstep(y0 - soft, y0 + soft, R.y) * (1. - smoothstep(y1 - soft, y1 + soft, R.y));
+  return e * (1. - smoothstep(hx - .25, hx + .1, abs(R.x)));
+}
 float envE(vec3 R) {
-  float u = (R.x + 1.) * .25, v = clamp((R.y + 1.) * .5, .5 / ${ENV.h}., 1. - .5 / ${ENV.h}.);
-  u = R.z >= 0. ? clamp(u, .5 / ${ENV.w}., .5 - .5 / ${ENV.w}.) : clamp(.5 + u, .5 + .5 / ${ENV.w}., 1. - .5 / ${ENV.w}.);
-  vec4 t = texture2D(uEnv, vec2(u, v));
-  float T = min((t.r * 65280. + t.g * 255.) / 65535., .999), Te = min((t.b * 65280. + t.a * 255.) / 65535., .999);
-  float E = T / (1. - T) + mix(1., ${BEAD_ENDS.toFixed(2)}, uBead) * Te / (1. - Te);
-  float ex = mix(4., 3., uBead), hx = mix(.92, .80, uBead);
+  float front = smoothstep(-.6, -.1, R.z);
+  // the horizon sags toward the sides (a round studio floor), so on caps and on the bead it bends into an arc
+  float y = R.y - mix(${ENV.horizon.back.toFixed(3)}, ${ENV.horizon.front.toFixed(3)} - ${ENV.horizon.sag.toFixed(2)} * R.x * R.x, front), yy = max(y, 0.);
+  float sky = ${ENV.sky.base} + ${ENV.sky.E} * exp(-yy / ${ENV.sky.fall}) + ${ENV.horizon.E} * exp(-yy / ${ENV.horizon.fall})
+            + ${ENV.softbox.E} * band(R, ${ENV.softbox.y0}, ${ENV.softbox.y1}, ${ENV.softbox.hx}, .015) * front;
+  float ground = ${ENV.ground.base} + ${ENV.ground.down} * (1. - smoothstep(-.95, -.2, R.y))
+            + ${ENV.floor.E} * band(R, ${ENV.floor.y0}, ${ENV.floor.y1}, ${ENV.floor.hx}, .03);
+  float E = mix(ground, sky, smoothstep(-${ENV.horizon.edge}, ${ENV.horizon.edge}, y));
+  float ex = mix(4., 3., uBead), hx = mix(${KEY_HX.toFixed(2)}, .80, uBead);
   float m = pow(abs(R.x / hx), ex) + pow(abs((R.y - uRy) / .11), ex);
-  float up = smoothstep(${(ENV.upper - 0.02).toFixed(2)}, ${(ENV.upper + 0.02).toFixed(2)}, R.z);
-  return E + uK * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.)) * up;
+  return E + uK * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.)) * front;
 }
 void main() {
   vec2 c = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
@@ -527,14 +508,19 @@ void main() {
   float qs = rho2(P + vec2(0., 8.), r, sg);
   float sh = .65 * (1. - smoothstep(-12., 12., (sqrt(qs) - 1.) * r * sg));
   float q = rho2(P, r, 1.);
+  float out_ = (sqrt(q) - 1.) * r;                     // u outside the outline
+  float ao = ${AO.toFixed(2)} * (1. - smoothstep(0., ${AO_R.toFixed(1)}, out_));
+  float under = max(sh, ao);
   float cov = clamp((1. - sqrt(q)) * r * uScale + .5, 0., 1.);
-  if (cov <= 0.) { gl_FragColor = vec4(0., 0., 0., sh); return; }
+  if (cov <= 0.) { gl_FragColor = vec4(0., 0., 0., under); return; }
   float h = .5;
   vec2 wl = prof(P.x - h), wr = prof(P.x + h);
-  float ql = rho2(P - vec2(h, 0.), max(.5 * wl.x, .5), 1.), qr = rho2(P + vec2(h, 0.), max(.5 * wr.x, .5), 1.);
+  float rl = max(.5 * wl.x, .5), rr = max(.5 * wr.x, .5);
+  float ql = rho2(P - vec2(h, 0.), rl, 1.), qr = rho2(P + vec2(h, 0.), rr, 1.);
+  // rounded tube: the cross-section is a half circle of the local half-width, so normals sweep the whole sky
   float s = sqrt(max(1. - q, 2e-4));
-  float zx = (wr.y - wl.y) / (2. * h) * s - wz.y * ((qr - ql) / (2. * h)) / (2. * s);
-  float zy = -wz.y * (2. * P.y / (r * r)) / (2. * s);
+  float zx = (rr - rl) / (2. * h) * s - r * ((qr - ql) / (2. * h)) / (2. * s);
+  float zy = -r * (2. * P.y / (r * r)) / (2. * s);
   vec3 n = normalize(vec3(-zx, -zy, 1.));
   vec3 V = normalize(vec3(${SHINE.view.map(v => v.toFixed(2)).join(', ')}));
   float nv = dot(n, V);
@@ -542,7 +528,7 @@ void main() {
   float E = envE(R);
   vec3 F = F0 + (1. - F0) * pow(1. - clamp(nv, 0., 1.), 5.);
   vec3 col = pow(1. - exp(-${SHINE.expo} * E * F), vec3(1. / 2.2));
-  gl_FragColor = vec4(col * cov, cov + sh * (1. - cov));
+  gl_FragColor = vec4(col * cov, cov + under * (1. - cov));
 }`;
 export function makeLiquidGL(canvas) {
   const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: true, alpha: true });
@@ -554,7 +540,7 @@ export function makeLiquidGL(canvas) {
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const U = n => gl.getUniformLocation(pr, n);
-  const u = { res: U('uRes'), scale: U('uScale'), x0: U('uX0'), x1: U('uX1'), k: U('uK'), ry: U('uRy'), bead: U('uBead'), prof: U('uProf'), env: U('uEnv') };
+  const u = { res: U('uRes'), scale: U('uScale'), x0: U('uX0'), x1: U('uX1'), k: U('uK'), ry: U('uRy'), bead: U('uBead'), prof: U('uProf') };
   const mk = (unit, w, h, data) => {
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -562,8 +548,8 @@ export function makeLiquidGL(canvas) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
-  const envTex = mk(1, ENV.w, ENV.h, envData()), profTex = mk(0, PROF_N, 1, new Uint8Array(PROF_N * 4));
-  gl.uniform1i(u.prof, 0); gl.uniform1i(u.env, 1);
+  const profTex = mk(0, PROF_N, 1, new Uint8Array(PROF_N * 4));
+  gl.uniform1i(u.prof, 0);
   gl.clearColor(0, 0, 0, 0);
   return {
     draw(prof, x0, x1, K, ry, beta, scale) {
@@ -575,13 +561,11 @@ export function makeLiquidGL(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     release() {
-      gl.deleteTexture(envTex); gl.deleteTexture(profTex); gl.deleteBuffer(vb); gl.deleteProgram(pr);
+      gl.deleteTexture(profTex); gl.deleteBuffer(vb); gl.deleteProgram(pr);
       const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
     }
   };
 }
-let ENVDATA = null;
-const envData = () => ENVDATA || (ENVDATA = buildEnv());
 
 // ---------- page ----------
 function grainTile(alpha) {
