@@ -19,7 +19,7 @@ export const PHYS = {
   passes: 6, lambda: 0.35, aLo: 0.3, aHi: 1.8,
   neckFloor: 0.30, bodyFlex: 0.5, flexE: 25, bulge: 0.10, bulgeE: 45, bulbFrom: 150, bulbTo: 30,
   // bodyFlex: share of the stretch thinning that reaches the width, gated by the head's spring energy (flexE) so the
-  // liquid is an even capsule whenever the head is at rest; bulge: head swelling at most +10 %, only while the head
+  // liquid is an even capsule whenever the head is at rest; bulge: head widening at most +10 %, only while the head
   // is displaced or moving (it rides the spring energy, so it fades with the release wobbles); bulb*: ease-in-out span, u
   headSoftMax: 16,   // the head may run at most this far past the 100 mark (it eases in, the groove end is 680)
 };
