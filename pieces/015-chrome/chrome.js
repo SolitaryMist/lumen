@@ -25,7 +25,7 @@ export const PHYS = {
 };
 export const BEAD = { enter: 1, exit: 3, inMs: 240, outMs: 200, inEase: [0.3, 0, 0.1, 1], outEase: [0.2, 0, 0, 1],
   quiver: { x: 0.06, y: 0.04, decay: 8, hz: 5 }, glowScale: 1.25, glowMs: 400, reducedMs: 120 };
-export const SHINE = { key: 2.6, boost: 0.6, tauS: 0.004,
+export const SHINE = { key: 2.6, boost: 1.0, tauS: 0.004,
   speedFull: 1100,   // the key strip brightens with the head's filling speed, so the release flick is the brightest moment
   ry: 0.46, drift: 0.04, periodS: 7.5,
   F0: [0.86, 0.87, 0.90], view: [0, -0.18, 1], expo: 1.1 };
@@ -174,8 +174,8 @@ const headDraw = p => { const m = lengthOf(100), s = PHYS.headSoftMax; return p 
 // the amber dot follows the drawn head of the liquid itself (value units, unclamped so it rides the wobbles)
 export const headValue = p => (headDraw(p) - GEO.lenMin) / 4.8;
 // the number reads the same head, so number and dot always agree
-// the boost is steep (4th power) so only the fastest filling, the release flick, reaches the top
-export const keyGainOf = S => SHINE.key * (1 + SHINE.boost * Math.pow(S, 4));
+// the boost is steep (6th power) so only the fastest filling, the release flick, reaches the top
+export const keyGainOf = S => SHINE.key * (1 + SHINE.boost * Math.pow(S, 6));
 export const headNumber = p => clamp(Math.round(headValue(p)), 0, 100);
 
 // width / dome profile along the groove, sampled every 0.5 u from x = 40 to 680, packed as 16-bit pairs
@@ -242,18 +242,21 @@ export function profile(c, beta, qv, flat, out) {
 
 // ---------- environment (procedural, evaluated per pixel in the shader: no image files) ----------
 // A studio with world-up = +R.y, written as target luminances (0-255) that the shader turns back into radiance.
-// Front: a thin dark line on the horizon at R.y = -0.35, a bright glow above it, a dark reflected band at +0.55, then a
-// sky that brightens toward the zenith. Below the horizon the floor brightens from the line down to the lower outline.
-// Behind: the horizon sits at the outline's own reflection (R.y = -0.177), so the upper outline catches bright sky and the
-// lower outline catches the brightest floor. Panels at the far left and right brighten both end caps.
+// Front: a thin dark line on the horizon at R.y = -0.35 with a bright glow above it, two narrow strips at +0.35 and +0.80,
+// a wide dark region at +0.68, then a sky that brightens toward the zenith. Below the horizon the floor brightens from the
+// line down to the lower outline. Panels at the far left and right brighten both end caps. One continuous environment: the
+// outline has no reflection of its own, only a short inward gradient (see rim) on top of whatever the surface reflects.
 export const ENV = {
-  horizon: { front: -0.35, back: -0.177, sag: 0.32, edge: 0.012, line: 16, lineW: 0.05 },
+  horizon: { y: -0.35, sag: 0.32, edge: 0.012, soften: 0.22, line: 16, lineW: 0.05, floorEnd: -0.80 },
   glow: { L: 225, base: 165, fall: 0.12 },
-  band: { y: 0.55, h: 0.05, soft: 0.015, L: 45 },
-  sky: { y0: 0.60, y1: 1.0, L0: 150, L1: 200, rim: 235 },
-  floor: { L0: 40, L1: 110 },
+  band: { y: 0.68, h: 0.075, soft: 0.02, L: 45 },
+  strips: { y: [0.35, 0.80], h: 0.0275, soft: 0.012, L: 190, hx: 0.75 },
+  sky: { y0: 0.60, y1: 1.0, L0: 150, L1: 200 },
+  floor: { L0: 40, L1: 100 },
   side: { from: 0.55, to: 0.95, L: 235 },
-  grid: { at: [200, 340, 480], w: 4, depth: 0.5, parallax: 40 } };
+  tilt: { knee: 40, max: 54 },   // degrees: the normal's tilt from the view eases to this limit
+  rim: { width: 3, lift: 16 },   // u (= css px at the 720 u layout); luminance added at the very outline, fading inward
+  grid: { at: [200, 340, 480], w: 4, depth: 0.35, parallax: 40 } };
 const AO = 0.5, AO_R = 10;
 const KEY_HX = 0.75;  // the key strip ends before the caps, so its ends curve around them
 const KEY_HY = 0.055; // half its first height: a narrow, intense line
@@ -506,23 +509,24 @@ float rho2(vec2 P, float r, float grow) {
 }
 float lumE(float L) { return -log(1. - pow(clamp(L / 255., 0., .995), 2.2)) / (${SHINE.expo} * .87); }
 float envE(vec3 R, float px) {
-  float front = smoothstep(-.92, -.7, R.z);   // only straight-behind reflections (the outline) use the back horizon
   // the horizon sags toward the sides (a round studio floor), so on caps and on the bead it bends into a smooth arc
-  float y = R.y - mix(${ENV.horizon.back.toFixed(3)}, ${ENV.horizon.front.toFixed(3)}, front) + ${ENV.horizon.sag.toFixed(2)} * R.x * R.x;
+  float y = R.y - ${ENV.horizon.y.toFixed(3)} + ${ENV.horizon.sag.toFixed(2)} * R.x * R.x;
   // sky, in luminance
   float below = ${ENV.glow.base.toFixed(1)} + ${(ENV.glow.L - ENV.glow.base).toFixed(1)} * exp(-max(y, 0.) / ${ENV.glow.fall});
   float above = mix(${ENV.sky.L0.toFixed(1)}, ${ENV.sky.L1.toFixed(1)}, smoothstep(${ENV.sky.y0.toFixed(2)}, ${ENV.sky.y1.toFixed(2)}, R.y));
-  float Lf = mix(below, above, smoothstep(${ENV.band.y.toFixed(2)} - .02, ${ENV.band.y.toFixed(2)} + .02, R.y));
-  float bd = smoothstep(${ENV.band.h.toFixed(3)} + ${ENV.band.soft.toFixed(3)}, ${ENV.band.h.toFixed(3)} - ${ENV.band.soft.toFixed(3)}, abs(R.y - ${ENV.band.y.toFixed(2)}));
-  Lf = mix(Lf, ${ENV.band.L.toFixed(1)}, bd);
-  float Lb = mix(${ENV.sky.rim.toFixed(1)}, ${ENV.sky.L1.toFixed(1)}, smoothstep(-.18, .6, R.y));
-  float Ls = mix(Lb, Lf, front);
+  float Ls = mix(below, above, smoothstep(${(ENV.band.y - ENV.band.h).toFixed(3)}, ${(ENV.band.y + ENV.band.h).toFixed(3)}, R.y));
+  float bd = smoothstep(${(ENV.band.h + ENV.band.soft).toFixed(3)}, ${(ENV.band.h - ENV.band.soft).toFixed(3)}, abs(R.y - ${ENV.band.y.toFixed(2)}));
+  Ls = mix(Ls, ${ENV.band.L.toFixed(1)}, bd);
+  float sx = 1. - smoothstep(${(ENV.strips.hx - 0.2).toFixed(2)}, ${(ENV.strips.hx + 0.05).toFixed(2)}, abs(R.x));
+${ENV.strips.y.map(c => `  Ls = mix(Ls, ${ENV.strips.L.toFixed(1)}, sx * smoothstep(${(ENV.strips.h + ENV.strips.soft).toFixed(4)}, ${(ENV.strips.h - ENV.strips.soft).toFixed(4)}, abs(R.y - ${c.toFixed(2)})));`).join('\n')}
   // floor: from the horizon line down and round to the lower outline
-  float ph = atan(R.y, R.z), p0 = ${Math.atan2(-0.35, Math.sqrt(1 - 0.35 * 0.35)).toFixed(4)}, p1 = ${Math.atan2(-0.177, -Math.sqrt(1 - 0.177 * 0.177)).toFixed(4)};
+  float ph = atan(R.y, R.z), p0 = ${Math.atan2(ENV.horizon.y, Math.sqrt(1 - ENV.horizon.y ** 2)).toFixed(4)}, p1 = ${Math.atan2(ENV.horizon.floorEnd, -Math.sqrt(1 - ENV.horizon.floorEnd ** 2)).toFixed(4)};
   float sf = smoothstep(0., .9, clamp((p0 - ph) / (p0 - p1), 0., 1.));
   float Lg = mix(${ENV.floor.L0.toFixed(1)}, ${ENV.floor.L1.toFixed(1)}, sf);
-  Lg = mix(Lg, ${ENV.horizon.line.toFixed(1)}, front * (1. - smoothstep(0., ${ENV.horizon.lineW.toFixed(3)}, -y)));
-  float L = mix(Lg, Ls, smoothstep(-${ENV.horizon.edge}, ${ENV.horizon.edge}, y));
+  Lg = mix(Lg, ${ENV.horizon.line.toFixed(1)}, (1. - smoothstep(0., ${ENV.horizon.lineW.toFixed(3)}, -y)));
+  // the horizon is sharp facing the viewer and softens toward grazing angles, so it fans out smoothly round the caps and the bead
+  float he = ${ENV.horizon.edge} + ${ENV.horizon.soften.toFixed(2)} * smoothstep(.35, -.2, R.z);
+  float L = mix(Lg, Ls, smoothstep(-he, he, y));
   L = mix(L, ${ENV.side.L.toFixed(1)}, smoothstep(${ENV.side.from.toFixed(2)}, ${ENV.side.to.toFixed(2)}, abs(R.x)));
   float E = lumE(L);
   // key strip, with faint softbox grid divisions fixed along the groove (slight parallax with the reflection)
@@ -530,7 +534,7 @@ float envE(vec3 R, float px) {
   float m = pow(abs(R.x / hx), ex) + pow(abs((R.y - uRy) / ${KEY_HY.toFixed(3)}), ex);
   float kx = px + ${ENV.grid.parallax.toFixed(1)} * R.x, gd = 0.;
 ${ENV.grid.at.map(x => `  gd += exp(-pow((kx - ${x.toFixed(1)}) / ${ENV.grid.w.toFixed(1)}, 2.));`).join('\n')}
-  return E + uK * (1. - ${ENV.grid.depth.toFixed(2)} * min(gd, 1.)) * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.)) * front;
+  return E + uK * (1. - ${ENV.grid.depth.toFixed(2)} * min(gd, 1.)) * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.));
 }
 void main() {
   vec2 c = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
@@ -556,12 +560,19 @@ void main() {
   float zx = (rr - rl) / (2. * h) * s - r * ((qr - ql) / (2. * h)) / (2. * s);
   float zy = -r * (2. * P.y / (r * r)) / (2. * s);
   vec3 n = normalize(vec3(-zx, -zy, 1.));
+  float inside = (1. - sqrt(q)) * r;
+  // the normal's tilt from the view saturates near the outline (soft knee), so grazing rays never fold back through the
+  // studio and the outline carries no thin reflected lines of its own: it reflects the top of the sky, the floor, the side panels
+  float th = acos(clamp(n.z, 0., 1.)), thk = ${(ENV.tilt.knee * Math.PI / 180).toFixed(4)}, thm = ${(ENV.tilt.max * Math.PI / 180).toFixed(4)};
+  float th2 = th < thk ? th : thk + (thm - thk) * (1. - 2. / (exp(2. * (th - thk) / (thm - thk)) + 1.));
+  n = vec3(n.xy * (sin(th2) / max(sin(th), 1e-4)), cos(th2));
   vec3 V = normalize(vec3(${SHINE.view.map(v => v.toFixed(2)).join(', ')}));
   float nv = dot(n, V);
   vec3 R = 2. * nv * n - V;
   float E = envE(R, P.x);
-  vec3 F = F0 + (1. - F0) * pow(1. - clamp(nv, 0., 1.), 5.);
-  vec3 col = pow(1. - exp(-${SHINE.expo} * E * F), vec3(1. / 2.2));
+  vec3 col = pow(1. - exp(-${SHINE.expo} * E * F0), vec3(1. / 2.2));
+  // rim: a short inward gradient, brightest at the outline, lifting the reflection by at most ${ENV.rim.lift} levels
+  col = min(col + ${(ENV.rim.lift / 255).toFixed(4)} * (1. - smoothstep(0., ${ENV.rim.width.toFixed(1)}, inside)), 1.);
   gl_FragColor = vec4(col * cov, cov + under * (1. - cov));
 }`;
 export function makeLiquidGL(canvas) {
