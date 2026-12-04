@@ -17,7 +17,7 @@ export const PHYS = {
   head: { k: 306, c: 12.5 }, headReduced: { k: 306, c: 35 },
   ks: 3000, cs: 14, cg: 2.0, tauR: 0.14,
   passes: 6, lambda: 0.35, aLo: 0.3, aHi: 1.8,
-  neckFloor: 0.30, bodyFlex: 0.5, flexE: 25, bulge: 0.10, bulgeE: 45, bulbFrom: 150, bulbTo: 30,
+  neckFloor: 0.30, bodyFlex: 0.5, flexE: 25, bulge: 0.10, bulgeE: 90, bulbFrom: 190, bulbTo: 64,
   // bodyFlex: share of the stretch thinning that reaches the width, gated by the head's spring energy (flexE) so the
   // liquid is an even capsule whenever the head is at rest; bulge: head widening at most +10 %, only while the head
   // is displaced or moving (it rides the spring energy, so it fades with the release wobbles); bulb*: ease-in-out span, u
@@ -25,7 +25,9 @@ export const PHYS = {
 };
 export const BEAD = { enter: 1, exit: 3, inMs: 240, outMs: 200, inEase: [0.3, 0, 0.1, 1], outEase: [0.2, 0, 0, 1],
   quiver: { x: 0.06, y: 0.04, decay: 8, hz: 5 }, glowScale: 1.25, glowMs: 400, reducedMs: 120 };
-export const SHINE = { key: 2.7, boost: 0.45, lagFull: 45, tauS: 0.03, ry: 0.46, drift: 0.04, periodS: 7.5,
+export const SHINE = { key: 2.6, boost: 0.6, tauS: 0.004,
+  speedFull: 1100,   // the key strip brightens with the head's filling speed, so the release flick is the brightest moment
+  ry: 0.46, drift: 0.04, periodS: 7.5,
   F0: [0.86, 0.87, 0.90], view: [0, -0.18, 1], expo: 1.1 };
 export const KEYS = { delay: 400, every: 40, big: 10 };
 export const WHEEL = { per: 40, perBig: 100, settle: 140 };
@@ -91,10 +93,9 @@ export function recDrive(t) {
   if (t < 3.20) return 0;
   if (t < 3.95) return tw(t, 3.20, 3.95, 0, 46, easeDrag);
   if (t < 5.55) { let v = 46; for (const [ts, d] of REC_KEYS) if (t >= ts) v += d * easeOutCubic((t - ts) / (TWEEN_MS / 1000)); return v; }
-  if (t < 6.05) return tw(t, 5.55, 6.05, 69, 34, easeDrag);
-  if (t < 6.30) return 34;
-  if (t < 6.75) return tw(t, 6.30, 6.75, 34, 84, easeFlick);
-  return 84;   // the release wobbles settle before the loop closes, so frame 0 is at rest
+  if (t < 6.15) return tw(t, 5.55, 6.15, 69, 34, easeDrag);
+  if (t < 7.05) return 34;
+  return tw(t, 7.05, 7.50, 34, 84, easeFlick);   // the flick lands on the loop seam: frame 0 is the release
 }
 export function recValue(t) {
   t = mod(t, 7.5);
@@ -117,8 +118,8 @@ export function recEvents() {
   const det = (t0, t1, marks, dir) => { for (const m of marks) { const t = snap(crossing(t0, t1, m + (dir < 0 ? 0.5 : -0.5))); ev.push({ tMs: t * 1000, type: 'detent', value: m, gain: FEEL.detent.peakDrag }); } };
   det(1.551, 2.299, [80, 70, 60, 50, 40, 30, 20, 10], -1);
   det(3.201, 3.949, [10, 20, 30, 40], 1);
-  det(5.551, 6.049, [60, 50, 40], -1);
-  det(6.301, 6.7499, [40, 50, 60, 70, 80], 1);
+  det(5.551, 6.149, [60, 50, 40], -1);
+  det(7.051, 7.4999, [40, 50, 60, 70, 80], 1);
   let v = 46; for (const [ts, d] of REC_KEYS) { v += d; ev.push({ tMs: snap(ts) * 1000, type: 'key', value: v, gain: FEEL.detent.peakKey }); }
   ev.push({ tMs: (REC_T.bead + FEEL.beadDrop.delay) * 1000, type: 'bead', value: 0, gain: FEEL.beadDrop.peak });
   ev.push({ tMs: REC_T.rise * 1000, type: 'release', value: 3, gain: FEEL.beadRise.peak });
@@ -172,6 +173,10 @@ export function ratios(c, flat = false) {
 const headDraw = p => { const m = lengthOf(100), s = PHYS.headSoftMax; return p <= m ? p : m + s * Math.tanh((p - m) / s); };
 // the amber dot follows the drawn head of the liquid itself (value units, unclamped so it rides the wobbles)
 export const headValue = p => (headDraw(p) - GEO.lenMin) / 4.8;
+// the number reads the same head, so number and dot always agree
+// the boost is steep (4th power) so only the fastest filling, the release flick, reaches the top
+export const keyGainOf = S => SHINE.key * (1 + SHINE.boost * Math.pow(S, 4));
+export const headNumber = p => clamp(Math.round(headValue(p)), 0, 100);
 
 // width / dome profile along the groove, sampled every 0.5 u from x = 40 to 680, packed as 16-bit pairs
 export const PROF_N = 1281;
@@ -223,8 +228,9 @@ export function profile(c, beta, qv, flat, out) {
     const X = GEO.groove.x + i * 0.5, ii = clamp(i, Math.min(iL, iR), Math.max(iL, iR)), av = AV[ii], xl = XL[ii];
     const aw = Math.pow(smin(smax(av, PHYS.neckFloor), 1.0), 0.55), az = Math.pow(smin(smax(av, PHYS.neckFloor), 1.5), 0.75);
     const g = sst(clamp((xl - (len0 - PHYS.bulbFrom)) / (PHYS.bulbFrom - PHYS.bulbTo), 0, 1));
-    let w = GEO.W * (1 + flex * (aw - 1)) * (1 + bulge * g);
-    let z = GEO.dome * (1 + flex * (az - 1)) * (1 + bulge * g);
+    // the head keeps its volume (no thinning under the bulge), the body thins behind it
+    let w = GEO.W * (1 + flex * (aw - 1) * (1 - g)) * (1 + bulge * g);
+    let z = GEO.dome * (1 + flex * (az - 1) * (1 - g)) * (1 + bulge * g);
     w = (w + (GEO.bead.d - w) * beta) * sy; z = z + (GEO.bead.dome - z) * beta;
     if (X > x0 && X < x1) minW = Math.min(minW, w);
     const ew = Math.round(clamp(w / W_MAX, 0, 1) * 65535), ez = Math.round(clamp(z / Z_MAX, 0, 1) * 65535);
@@ -235,16 +241,22 @@ export function profile(c, beta, qv, flat, out) {
 }
 
 // ---------- environment (procedural, evaluated per pixel in the shader: no image files) ----------
-// A studio with world-up = +R.y: a grey floor, a sharp horizon low in the reflection with a white glow above it and a
-// thin dark line just below it, a silver sky, one long softbox high in front and a lighter floor panel. The horizon sits
-// at R.y = -0.35, so most of the face reflects sky (silver) and only the lower part reflects the floor (grey, never black).
+// A studio with world-up = +R.y, written as target luminances (0-255) that the shader turns back into radiance.
+// Front: a thin dark line on the horizon at R.y = -0.35, a bright glow above it, a dark reflected band at +0.55, then a
+// sky that brightens toward the zenith. Below the horizon the floor brightens from the line down to the lower outline.
+// Behind: the horizon sits at the outline's own reflection (R.y = -0.177), so the upper outline catches bright sky and the
+// lower outline catches the brightest floor. Panels at the far left and right brighten both end caps.
 export const ENV = {
-  horizon: { front: -0.35, back: -0.30, sag: 0.32, E: 1.4, fall: 0.05, edge: 0.012, line: 0.8, lineW: 0.035 },
-  sky: { base: 0.30, E: 0.9, fall: 0.25 }, ground: { base: 0.072, down: 0.03 },
-  softbox: { y0: 0.56, y1: 0.80, hx: 0.85, E: 1.6 },
-  floor: { y0: -0.80, y1: -0.62, hx: 1.1, E: 0.012 } };
+  horizon: { front: -0.35, back: -0.177, sag: 0.32, edge: 0.012, line: 16, lineW: 0.05 },
+  glow: { L: 225, base: 165, fall: 0.12 },
+  band: { y: 0.55, h: 0.05, soft: 0.015, L: 45 },
+  sky: { y0: 0.60, y1: 1.0, L0: 150, L1: 200, rim: 235 },
+  floor: { L0: 40, L1: 110 },
+  side: { from: 0.55, to: 0.95, L: 235 },
+  grid: { at: [200, 340, 480], w: 4, depth: 0.5, parallax: 40 } };
 const AO = 0.5, AO_R = 10;
 const KEY_HX = 0.75;  // the key strip ends before the caps, so its ends curve around them
+const KEY_HY = 0.055; // half its first height: a narrow, intense line
 
 // ---------- sound (one set of voices for live playback and the offline render) ----------
 function xorshiftNoise(n, seed) {
@@ -426,7 +438,7 @@ export function recData() {
       const t = i * PHYS.dt, f = recDrive(t);
       stepChain(c, f, PHYS.dt);
       const lag = lengthOf(f) - c.p;
-      Sf += (clamp(Math.max(lag, 0) / SHINE.lagFull, 0, 1) - Sf) * aS;
+      Sf += (clamp(Math.max(c.pv, 0) / SHINE.speedFull, 0, 1) - Sf) * aS;
       vs = headValue(c.p);
       if (loop === REC.preroll) {
         speed[i] = c.pv;
@@ -444,7 +456,7 @@ export function recState(n) {
   const beta = recBeta(t), value = recValue(t), g = recGainSample(t);
   const prof = profile(fr.chain, beta, quiver(t - R.beadT), false, SCRATCH);
   return { frame: k, t, f: fr.f, value, head: fr.chain.p, headSpeed: fr.chain.pv, aMin: prof.aMin, neckW: prof.minW, lag: fr.lag,
-    keyGain: SHINE.key * (1 + SHINE.boost * fr.S), beta, gain: g, gainTarget: gainOf(value), dotX: centreOf(fr.vs), vs: fr.vs, glow: glowAt(t - (R.beadT + BEAD.inMs / 1000)) };
+    keyGain: keyGainOf(fr.S), beta, gain: g, gainTarget: gainOf(value), dotX: centreOf(fr.vs), vs: fr.vs, num: headNumber(fr.chain.p), glow: glowAt(t - (R.beadT + BEAD.inMs / 1000)) };
 }
 const SCRATCH = new Uint8Array(PROF_N * 4);
 let GAIN_CURVE = null;
@@ -492,23 +504,33 @@ float rho2(vec2 P, float r, float grow) {
   float rr = r * grow, rcc = rc * grow;
   return (d * d) / (rcc * rcc) + (P.y * P.y) / (rr * rr);
 }
-float band(vec3 R, float y0, float y1, float hx, float soft) {
-  float e = smoothstep(y0 - soft, y0 + soft, R.y) * (1. - smoothstep(y1 - soft, y1 + soft, R.y));
-  return e * (1. - smoothstep(hx - .25, hx + .1, abs(R.x)));
-}
-float envE(vec3 R) {
-  float front = smoothstep(-.6, -.1, R.z);
-  // the horizon sags toward the sides (a round studio floor), so on caps and on the bead it bends into an arc
-  float y = R.y - mix(${ENV.horizon.back.toFixed(3)}, ${ENV.horizon.front.toFixed(3)}, front) + ${ENV.horizon.sag.toFixed(2)} * R.x * R.x, yy = max(y, 0.);
-  float sky = ${ENV.sky.base} + ${ENV.sky.E} * exp(-yy / ${ENV.sky.fall}) + ${ENV.horizon.E} * exp(-yy / ${ENV.horizon.fall})
-            + ${ENV.softbox.E} * band(R, ${ENV.softbox.y0}, ${ENV.softbox.y1}, ${ENV.softbox.hx}, .015) * front;
-  float ground = ${ENV.ground.base} + ${ENV.ground.down} * (1. - smoothstep(-.95, -.2, R.y))
-            + ${ENV.floor.E} * band(R, ${ENV.floor.y0}, ${ENV.floor.y1}, ${ENV.floor.hx}, .03);
-  ground *= 1. - ${ENV.horizon.line} * exp(-max(-y, 0.) / ${ENV.horizon.lineW});   // the thin dark horizon line
-  float E = mix(ground, sky, smoothstep(-${ENV.horizon.edge}, ${ENV.horizon.edge}, y));
+float lumE(float L) { return -log(1. - pow(clamp(L / 255., 0., .995), 2.2)) / (${SHINE.expo} * .87); }
+float envE(vec3 R, float px) {
+  float front = smoothstep(-.92, -.7, R.z);   // only straight-behind reflections (the outline) use the back horizon
+  // the horizon sags toward the sides (a round studio floor), so on caps and on the bead it bends into a smooth arc
+  float y = R.y - mix(${ENV.horizon.back.toFixed(3)}, ${ENV.horizon.front.toFixed(3)}, front) + ${ENV.horizon.sag.toFixed(2)} * R.x * R.x;
+  // sky, in luminance
+  float below = ${ENV.glow.base.toFixed(1)} + ${(ENV.glow.L - ENV.glow.base).toFixed(1)} * exp(-max(y, 0.) / ${ENV.glow.fall});
+  float above = mix(${ENV.sky.L0.toFixed(1)}, ${ENV.sky.L1.toFixed(1)}, smoothstep(${ENV.sky.y0.toFixed(2)}, ${ENV.sky.y1.toFixed(2)}, R.y));
+  float Lf = mix(below, above, smoothstep(${ENV.band.y.toFixed(2)} - .02, ${ENV.band.y.toFixed(2)} + .02, R.y));
+  float bd = smoothstep(${ENV.band.h.toFixed(3)} + ${ENV.band.soft.toFixed(3)}, ${ENV.band.h.toFixed(3)} - ${ENV.band.soft.toFixed(3)}, abs(R.y - ${ENV.band.y.toFixed(2)}));
+  Lf = mix(Lf, ${ENV.band.L.toFixed(1)}, bd);
+  float Lb = mix(${ENV.sky.rim.toFixed(1)}, ${ENV.sky.L1.toFixed(1)}, smoothstep(-.18, .6, R.y));
+  float Ls = mix(Lb, Lf, front);
+  // floor: from the horizon line down and round to the lower outline
+  float ph = atan(R.y, R.z), p0 = ${Math.atan2(-0.35, Math.sqrt(1 - 0.35 * 0.35)).toFixed(4)}, p1 = ${Math.atan2(-0.177, -Math.sqrt(1 - 0.177 * 0.177)).toFixed(4)};
+  float sf = smoothstep(0., .9, clamp((p0 - ph) / (p0 - p1), 0., 1.));
+  float Lg = mix(${ENV.floor.L0.toFixed(1)}, ${ENV.floor.L1.toFixed(1)}, sf);
+  Lg = mix(Lg, ${ENV.horizon.line.toFixed(1)}, front * (1. - smoothstep(0., ${ENV.horizon.lineW.toFixed(3)}, -y)));
+  float L = mix(Lg, Ls, smoothstep(-${ENV.horizon.edge}, ${ENV.horizon.edge}, y));
+  L = mix(L, ${ENV.side.L.toFixed(1)}, smoothstep(${ENV.side.from.toFixed(2)}, ${ENV.side.to.toFixed(2)}, abs(R.x)));
+  float E = lumE(L);
+  // key strip, with faint softbox grid divisions fixed along the groove (slight parallax with the reflection)
   float ex = mix(4., 3., uBead), hx = mix(${KEY_HX.toFixed(2)}, .80, uBead);
-  float m = pow(abs(R.x / hx), ex) + pow(abs((R.y - uRy) / .11), ex);
-  return E + uK * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.)) * front;
+  float m = pow(abs(R.x / hx), ex) + pow(abs((R.y - uRy) / ${KEY_HY.toFixed(3)}), ex);
+  float kx = px + ${ENV.grid.parallax.toFixed(1)} * R.x, gd = 0.;
+${ENV.grid.at.map(x => `  gd += exp(-pow((kx - ${x.toFixed(1)}) / ${ENV.grid.w.toFixed(1)}, 2.));`).join('\n')}
+  return E + uK * (1. - ${ENV.grid.depth.toFixed(2)} * min(gd, 1.)) * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.)) * front;
 }
 void main() {
   vec2 c = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
@@ -537,7 +559,7 @@ void main() {
   vec3 V = normalize(vec3(${SHINE.view.map(v => v.toFixed(2)).join(', ')}));
   float nv = dot(n, V);
   vec3 R = 2. * nv * n - V;
-  float E = envE(R);
+  float E = envE(R, P.x);
   vec3 F = F0 + (1. - F0) * pow(1. - clamp(nv, 0., 1.), 5.);
   vec3 col = pow(1. - exp(-${SHINE.expo} * E * F), vec3(1. / 2.2));
   gl_FragColor = vec4(col * cov, cov + under * (1. - cov));
@@ -776,7 +798,7 @@ export function mountChrome(root, opts = {}) {
   function recStep(n) {
     const st = recState(n), R = recData(), fr = R.frames[st.frame];
     paint(fr.chain, st.beta, quiver(st.t - R.beadT), st.keyGain, stripY(st.t), false);
-    paintDial(st.value, st.vs, st.glow);
+    paintDial(st.num, st.vs, st.glow);
     return st;
   }
 
@@ -953,7 +975,7 @@ export function mountChrome(root, opts = {}) {
     if (S.demo) commit(f, 'demo');
     if (S.entry && S.entry.released) {
       // the number counts up with the liquid
-      const shown = clamp(Math.round((S.chain.p - GEO.lenMin) / 4.8), 0, 100);
+      const shown = headNumber(S.chain.p);
       if (shown !== lastNum) num.textContent = String(shown), (lastNum = shown);
       const s = now - S.entry.t0 - ENTRY.beadMs;
       if (s > 400 && Math.abs(S.chain.pv) < 6 && Math.abs(lengthOf(f) - S.chain.p) < 2) {
@@ -966,7 +988,7 @@ export function mountChrome(root, opts = {}) {
     while (S.acc >= PHYS.dt && n < PHYS.maxSteps) {
       stepChain(S.chain, S.f, PHYS.dt, head);
       const lag = lengthOf(S.f) - S.chain.p;
-      S.Sf += ((reduced ? 0 : clamp(Math.max(lag, 0) / SHINE.lagFull, 0, 1)) - S.Sf) * aS;
+      S.Sf += ((reduced ? 0 : clamp(Math.max(S.chain.pv, 0) / SHINE.speedFull, 0, 1)) - S.Sf) * aS;
       S.vs = headValue(S.chain.p);
       S.acc -= PHYS.dt; n++;
     }
@@ -974,9 +996,9 @@ export function mountChrome(root, opts = {}) {
     S.beta = betaAt(now);
     const qv = S.bead.dir > 0 && !reduced ? quiver((now - S.bead.t0) / 1000) : 0;
     const t = now / 1000;
-    paint(S.chain, S.beta, qv, SHINE.key * (1 + SHINE.boost * S.Sf), reduced ? SHINE.ry : stripY(t), reduced);
-    if (!S.entry || !S.entry.released) { if (!S.entry && S.value !== lastNum) num.textContent = String(S.value), (lastNum = S.value); }
-    paintDial(lastNum ?? S.value, S.entry ? 0 : S.vs, glowAt((now - S.glowT) / 1000));
+    paint(S.chain, S.beta, qv, keyGainOf(S.Sf), reduced ? SHINE.ry : stripY(t), reduced);
+    if (!S.entry) { const shown = headNumber(S.chain.p); if (shown !== lastNum) num.textContent = String(shown), (lastNum = shown); }
+    paintDial(lastNum ?? S.value, S.entry && !S.entry.released ? 0 : S.vs, glowAt((now - S.glowT) / 1000));
     if (flow && live()) {
       const sp = reduced ? 0 : S.chain.pv, ct = ctx.currentTime;
       flow.bp.frequency.setTargetAtTime(flowFc(sp), ct, 0.02); flow.g.gain.setTargetAtTime(flowGain(sp), ct, 0.02);
