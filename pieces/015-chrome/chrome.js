@@ -17,10 +17,9 @@ export const PHYS = {
   head: { k: 306, c: 12.5 }, headReduced: { k: 306, c: 35 },
   ks: 3000, cs: 14, cg: 2.0, tauR: 0.14,
   passes: 6, lambda: 0.35, aLo: 0.3, aHi: 1.8,
-  neckFloor: 0.30, bodyFlex: 0.5, flexE: 25, bulge: 0.10, bulgeE: 90, bulbFrom: 190, bulbTo: 64,
-  // bodyFlex: share of the stretch thinning that reaches the width, gated by the head's spring energy (flexE) so the
-  // liquid is an even capsule whenever the head is at rest; bulge: head widening at most +10 %, only while the head
-  // is displaced or moving (it rides the spring energy, so it fades with the release wobbles); bulb*: ease-in-out span, u
+  neckFloor: 0.30, bulge: 0.10, bulgeE: 90, bulbFrom: 190, bulbTo: 64,
+  // the column keeps the base width everywhere (never narrower); only the head widens, at most +10 %, while the head is
+  // displaced or moving (it rides the spring energy, so it fades with the release wobbles); bulb*: ease-in-out span, u
   headSoftMax: 16,   // the head may run at most this far past the 100 mark (it eases in, the groove end is 680)
 };
 export const BEAD = { enter: 1, exit: 3, inMs: 240, outMs: 200, inEase: [0.3, 0, 0.1, 1], outEase: [0.2, 0, 0, 1],
@@ -219,18 +218,16 @@ export function profile(c, beta, qv, flat, out) {
   // pass 3: width and dome, with soft corners on every clamp so the outline has no kinks
   let minW = 1e9;
   const om = Math.sqrt(PHYS.head.k), en = Math.hypot(lengthOf(c.f) - c.p, c.pv / om);
-  const bulge = flat ? 0 : PHYS.bulge * Math.tanh(en / PHYS.bulgeE), flex = PHYS.bodyFlex * Math.tanh(en / PHYS.flexE);
+  const bulge = flat ? 0 : PHYS.bulge * Math.tanh(en / PHYS.bulgeE);
   const sst = x => x * x * x * (x * (x * 6 - 15) + 10);
   // the two end caps take the width at their own base, so they stay round (no crease where the head is pulled)
   const capR = Math.min(GEO.W / 2, (x1 - x0) / 2);
   const iL = Math.round((x0 + capR - GEO.groove.x) * 2), iR = Math.round((x1 - capR - GEO.groove.x) * 2);
   for (let i = 0; i < PROF_N; i++) {
-    const X = GEO.groove.x + i * 0.5, ii = clamp(i, Math.min(iL, iR), Math.max(iL, iR)), av = AV[ii], xl = XL[ii];
-    const aw = Math.pow(smin(smax(av, PHYS.neckFloor), 1.0), 0.55), az = Math.pow(smin(smax(av, PHYS.neckFloor), 1.5), 0.75);
+    const X = GEO.groove.x + i * 0.5, ii = clamp(i, Math.min(iL, iR), Math.max(iL, iR)), xl = XL[ii];
     const g = sst(clamp((xl - (len0 - PHYS.bulbFrom)) / (PHYS.bulbFrom - PHYS.bulbTo), 0, 1));
-    // the head keeps its volume (no thinning under the bulge), the body thins behind it
-    let w = GEO.W * (1 + flex * (aw - 1) * (1 - g)) * (1 + bulge * g);
-    let z = GEO.dome * (1 + flex * (az - 1) * (1 - g)) * (1 + bulge * g);
+    let w = GEO.W * (1 + bulge * g);
+    let z = GEO.dome * (1 + bulge * g);
     w = (w + (GEO.bead.d - w) * beta) * sy; z = z + (GEO.bead.dome - z) * beta;
     if (X > x0 && X < x1) minW = Math.min(minW, w);
     const ew = Math.round(clamp(w / W_MAX, 0, 1) * 65535), ez = Math.round(clamp(z / Z_MAX, 0, 1) * 65535);
@@ -253,8 +250,8 @@ export const ENV = {
   strips: { y: [0.35, 0.80], h: 0.0275, soft: 0.012, L: 190, hx: 0.75 },
   sky: { y0: 0.60, y1: 1.0, L0: 150, L1: 200 },
   floor: { L0: 40, L1: 100 },
-  side: { from: 0.55, to: 0.95, L: 235 },
-  tilt: { knee: 40, max: 54 },   // degrees: the normal's tilt from the view eases to this limit
+  side: { from: 0.55, to: 0.95, L: 235, bead: 1.0 },   // bead: share of the side panels faded on the sphere
+  tilt: { knee: 40, max: 54, beadKnee: 70, beadMax: 88 },   // degrees: the normal's tilt from the view eases to this limit
   rim: { width: 3, lift: 16 },   // u (= css px at the 720 u layout); luminance added at the very outline, fading inward
   grid: { at: [200, 340, 480], w: 4, depth: 0.35, parallax: 40 } };
 const AO = 0.5, AO_R = 10;
@@ -527,14 +524,16 @@ ${ENV.strips.y.map(c => `  Ls = mix(Ls, ${ENV.strips.L.toFixed(1)}, sx * smooths
   // the horizon is sharp facing the viewer and softens toward grazing angles, so it fans out smoothly round the caps and the bead
   float he = ${ENV.horizon.edge} + ${ENV.horizon.soften.toFixed(2)} * smoothstep(.35, -.2, R.z);
   float L = mix(Lg, Ls, smoothstep(-he, he, y));
-  L = mix(L, ${ENV.side.L.toFixed(1)}, smoothstep(${ENV.side.from.toFixed(2)}, ${ENV.side.to.toFixed(2)}, abs(R.x)));
+  L = mix(L, ${ENV.side.L.toFixed(1)}, (1. - ${ENV.side.bead.toFixed(2)} * uBead) * smoothstep(${ENV.side.from.toFixed(2)}, ${ENV.side.to.toFixed(2)}, abs(R.x)));
   float E = lumE(L);
   // key strip, with faint softbox grid divisions fixed along the groove (slight parallax with the reflection)
   float ex = mix(4., 3., uBead), hx = mix(${KEY_HX.toFixed(2)}, .80, uBead);
   float m = pow(abs(R.x / hx), ex) + pow(abs((R.y - uRy) / ${KEY_HY.toFixed(3)}), ex);
   float kx = px + ${ENV.grid.parallax.toFixed(1)} * R.x, gd = 0.;
 ${ENV.grid.at.map(x => `  gd += exp(-pow((kx - ${x.toFixed(1)}) / ${ENV.grid.w.toFixed(1)}, 2.));`).join('\n')}
-  return E + uK * (1. - ${ENV.grid.depth.toFixed(2)} * min(gd, 1.)) * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.));
+  // the key hangs in front: rays that wrap far behind the bead (never reached on the body) do not see it again
+  float kf = smoothstep(-.5, -.32, R.z);
+  return E + uK * kf * (1. - ${ENV.grid.depth.toFixed(2)} * min(gd, 1.)) * smoothstep(0., 1., clamp((1. - m) / .45, 0., 1.));
 }
 void main() {
   vec2 c = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale;
@@ -563,7 +562,8 @@ void main() {
   float inside = (1. - sqrt(q)) * r;
   // the normal's tilt from the view saturates near the outline (soft knee), so grazing rays never fold back through the
   // studio and the outline carries no thin reflected lines of its own: it reflects the top of the sky, the floor, the side panels
-  float th = acos(clamp(n.z, 0., 1.)), thk = ${(ENV.tilt.knee * Math.PI / 180).toFixed(4)}, thm = ${(ENV.tilt.max * Math.PI / 180).toFixed(4)};
+  // on the bead (a sphere) the limit opens up, so the studio wraps all the way round to its outline
+  float th = acos(clamp(n.z, 0., 1.)), thk = mix(${(ENV.tilt.knee * Math.PI / 180).toFixed(4)}, ${(ENV.tilt.beadKnee * Math.PI / 180).toFixed(4)}, uBead), thm = mix(${(ENV.tilt.max * Math.PI / 180).toFixed(4)}, ${(ENV.tilt.beadMax * Math.PI / 180).toFixed(4)}, uBead);
   float th2 = th < thk ? th : thk + (thm - thk) * (1. - 2. / (exp(2. * (th - thk) / (thm - thk)) + 1.));
   n = vec3(n.xy * (sin(th2) / max(sin(th), 1e-4)), cos(th2));
   vec3 V = normalize(vec3(${SHINE.view.map(v => v.toFixed(2)).join(', ')}));
