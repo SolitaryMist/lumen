@@ -6,6 +6,11 @@ Lumen piece 015 in SwiftUI.
 
 > **Note:** Source only: not compiled, not run on a device.
 
+## Requirements
+
+- iOS 17 or later (`.colorEffect` with a stitchable Metal shader, `onKeyPress`). There is no fallback for earlier iOS versions.
+- Not compiled and not checked against the web piece for look or sound.
+
 ## Setup
 
 1. Add `ChromeView.swift` and `ChromeLiquid.metal` to an iOS 17+ target. The liquid uses `.colorEffect` with a stitchable Metal shader.

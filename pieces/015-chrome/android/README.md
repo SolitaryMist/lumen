@@ -5,6 +5,12 @@ Subtitle: A volume control with a liquid metal level.
 
 Source only: not compiled, not run on a device.
 
+## Requirements
+
+- Android 13 (API 33) or later for the full shader (AGSL `RuntimeShader`).
+- Below Android 13 a CPU fallback runs the same shading at one sample per 3×3 device pixels: softer edges, and the frame cost on older phones is unknown. Older versions have not been tested.
+- Not compiled and not checked against the web piece for look or sound.
+
 ## Integration
 
 1. Drop `Chrome.kt` into a Compose module (Material 3 for `Text`) and import your app's `R`.
