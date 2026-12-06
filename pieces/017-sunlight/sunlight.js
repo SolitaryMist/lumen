@@ -26,9 +26,14 @@ export const SCENE = {
 };
 // sun: p is the dial's travel 0…1; h = 1 − (1 − p)²
 export const SUN = { tx0: 1.8, tx1: -1.0, ty: 0.42, tyArc: 0.03, gate: 0.08 };
+// after switching on the sun keeps moving west: the patch creeps `shift` u further (measured at y = 88), easing in from
+// `start` of the way through the on move over `rampIn` s, and easing out over `rampOut` s once the off move begins
+export const DRIFT = { shift: 6, start: 0.6, rampIn: 0.6, rampOut: 0.6 };
 export const LIGHT = { sun: 1.55, sky: 0.10, amb: 0.010, kWall: 0.05, kVol: 0.6, kDust: 0.6, expo: 1.6,
   cSun: [1.0, 0.90, 0.76], cSky: [0.66, 0.76, 0.95], cAmb: [0.85, 0.82, 0.78], alb: [0.74, 0.71, 0.665], dialAlb: 1.10, mott: 0.06 };
-export const SHAFT = { steps: 32, depth: 160, fall: 45, sigma: 0.0055, dial: 0.15 };
+// gapA: inside the shaft, the air behind the window bars is drawn as if the bars were 1.5× as deep along the view ray,
+// so their dark gaps read in the haze (the plain integral leaves them about 5 levels deep mid-shaft)
+export const SHAFT = { steps: 32, depth: 160, fall: 45, sigma: 0.0055, dial: 0.15, gapA: 1.5 };
 export const DUST = { seed: 0x017, n: 64, z0: 8, z1: 100, r0: 0.8, r1: 1.3, b0: 0.45, b1: 1.0, sigma: 0.6, gain: 0.9, ax: [7, 2.5], ay: [4, 2] };
 export const GRAIN = { cell1: 2.0, cell2: 4.5, h1: 0.55, h2: 0.35 };
 // motion: the dial runs cubic-bezier(0.45, 0, 0.25, 1) over 1100 ms to 5 u past the target, then 220 ms back
@@ -48,8 +53,10 @@ export const SOUND = {
 };
 
 // ?rec loop: frame 0 is the on-switch 470 ms in (p = 0.6); the off-switch leaves 0.78 s of still off-state before the loop ends
-export const REC = { fps: 30, frames: 225, ms: 7500, dt: 1 / 240, stepsPerFrame: 8, preroll: 2, p0: 0.6, offAt: 4.93,
+// holdOn: the dial rests 1.35 s after switching on; holdOff: 0.78 s of still off-state; the two moves share what is left
+export const REC = { fps: 30, frames: 225, ms: 7500, dt: 1 / 240, stepsPerFrame: 8, preroll: 2, p0: 0.6, holdOn: 1.35, holdOff: 0.78,
   shutter: 0.25, sub: 24, still: 5 };
+REC.D = (7.5 - REC.holdOn - REC.holdOff) / 2 - MOVE.backS;   // 2.465 s per scripted move
 
 // ---------- math ----------
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -71,8 +78,22 @@ export const pOf = cx => (cx - CX0) / TRAVEL;
 // The direct term never exceeds its value at the first recorded frame (p = 0.6, mid-kick), so that
 // frame stays the brightest one; the sun is a little more frontal mid-sweep, and this holds it level.
 let peakRef = null;
-export function directOf(p, k) { const [tx, ty] = tau(p); return (1 + LIGHT.kWall * k) / Math.hypot(tx, ty, 1); }
-export function peakCap(p, k) { const d = directOf(p, k), ref = peakRef ??= directOf(REC.p0, kOf(recV(0))); return (1 + LIGHT.kWall * k) * Math.min(1, ref / d); }
+export function directOf(tx, ty, k) { return (1 + LIGHT.kWall * k) / Math.hypot(tx, ty, 1); }
+export function peakCap(tx, ty, k) {
+  const ref = peakRef ??= directOf(...tau(REC.p0), recK(0));
+  return (1 + LIGHT.kWall * k) * Math.min(1, ref / directOf(tx, ty, k));
+}
+// the drift as a fraction 0…1 of its travel, u s after it starts: ease in over a, steady for L, ease out over b
+export function driftProfile(u, a, L, b) {
+  if (u <= 0) return 0;
+  const tot = a / 2 + L + b / 2;
+  if (u < a) { const c = u / a; return a * (c * c * c - c * c * c * c / 2) / tot; }
+  if (u < a + L) return (a / 2 + u - a) / tot;
+  if (u < a + L + b) { const c = (u - a - L) / b; return (a / 2 + L + b * (c - c * c * c + c * c * c * c / 2)) / tot; }
+  return 1;
+}
+// τx offset for the full drift: `shift` u at y = 88 with the sun at the end of its travel
+export const DRIFT_TX = -DRIFT.shift * (1 - SCENE.K * SUN.ty) / (SCENE.ZB + SCENE.K * 88);
 export function tau(p) {
   const q = clamp(p, -0.05, 1.05), h = 1 - (1 - q) * (1 - q);
   return [SUN.tx0 + (SUN.tx1 - SUN.tx0) * h, SUN.ty + SUN.tyArc * Math.sin(Math.PI * clamp(p, 0, 1))];
@@ -95,12 +116,12 @@ export function winMask(x, y, z, tx, ty, skyA = 0) {
 }
 
 // one dial move: x(τ) = x0 + (to + σ·5 − x0)·E(τ) + v0·D·τ(1−τ)², then 220 ms back; E′(1) = 0 so it stops at the top
-export function makeMove(t0, x0, v0, on) {
+export function makeMove(t0, x0, v0, on, D = MOVE.D) {
   const target = on ? CX1 : CX0, sg = on ? 1 : -1;
-  return { t0, x0, v0, target, sg, on };
+  return { t0, x0, v0, target, sg, on, D };
 }
 export function movePos(m, t) {
-  const r = t - m.t0, D = MOVE.D, top = m.target + m.sg * MOVE.over;
+  const r = t - m.t0, D = m.D, top = m.target + m.sg * MOVE.over;
   if (r <= 0) return m.x0;
   if (r < D) { const s = r / D; return m.x0 + (top - m.x0) * EASE(s) + m.v0 * D * s * (1 - s) * (1 - s); }
   if (r < D + MOVE.backS) return top - m.sg * MOVE.over * BACK((r - D) / MOVE.backS);
@@ -113,22 +134,30 @@ const shown = x => (x > CX1 ? CX1 + overpull(x - CX1) : x < CX0 ? CX0 - overpull
 
 // ---------- the rec script: the dial as a pure function of loop time ----------
 const TA = (() => {   // time from the on-switch's start to p = 0.6
-  const m = makeMove(0, CX0, 0, true), want = CX0 + REC.p0 * TRAVEL; let lo = 0, hi = MOVE.D;
+  const m = makeMove(0, CX0, 0, true, REC.D), want = CX0 + REC.p0 * TRAVEL; let lo = 0, hi = REC.D;
   for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (movePos(m, mid) < want) lo = mid; else hi = mid; }
   return (lo + hi) / 2;
 })();
-const A_MOVE = makeMove(-TA, CX0, 0, true), A_NEXT = makeMove(7.5 - TA, CX0, 0, true), B_MOVE = makeMove(REC.offAt, CX1, 0, false);
-function recMove(t) { return t >= 7.5 - TA ? A_NEXT : t >= REC.offAt ? B_MOVE : A_MOVE; }
+const OFF_AT = -TA + REC.D + MOVE.backS + REC.holdOn;   // the off move starts here (≈ 2.98 s)
+const A_MOVE = makeMove(-TA, CX0, 0, true, REC.D), A_NEXT = makeMove(7.5 - TA, CX0, 0, true, REC.D), B_MOVE = makeMove(OFF_AT, CX1, 0, false, REC.D);
+function recMove(t) { return t >= 7.5 - TA ? A_NEXT : t >= OFF_AT ? B_MOVE : A_MOVE; }
+// the drift in the loop: starts during the on move, eases out during the off move, and returns to zero once the
+// off move has put the sun below the window (gate 0), so frame 224 leads into frame 0 exactly
+const DR_S = -TA + DRIFT.start * REC.D, DR_L = OFF_AT - DR_S - DRIFT.rampIn, DR_RESET = OFF_AT + REC.D;
+export function recDrift(t) { t = mod(t, 7.5); return t >= DR_RESET ? 0 : driftProfile(t - DR_S, DRIFT.rampIn, DR_L, DRIFT.rampOut); }
 export function recX(t) { t = mod(t, 7.5); return movePos(recMove(t), t); }
 export function recV(t) { const h = 1 / 4800; return (recX(t + h) - recX(t - h)) / (2 * h); }
-export const recChecked = t => { t = mod(t, 7.5); return t < REC.offAt || t >= 7.5 - TA; };
+// the loop's moves are slower than a click's; the motion lift is read against the move's own pace so the stirred air
+// (shaft, motes, sound) is as strong as in a 1.1 s flip
+export const recK = t => kOf(recV(t) * REC.D / MOVE.D);
+export const recChecked = t => { t = mod(t, 7.5); return t < OFF_AT || t >= 7.5 - TA; };
 export function recEvents() {
   const q = ms => Math.round(ms * SR / 1000) / SR * 1000;
   const ev = [
     { tMs: q(mod(-TA, 7.5) * 1000), type: 'start', dir: 'on' },
-    { tMs: q(mod(-TA + MOVE.D, 7.5) * 1000), type: 'settle', dir: 'on' },
-    { tMs: q(REC.offAt * 1000), type: 'start', dir: 'off' },
-    { tMs: q((REC.offAt + MOVE.D) * 1000), type: 'settle', dir: 'off' },
+    { tMs: q(mod(-TA + REC.D, 7.5) * 1000), type: 'settle', dir: 'on' },
+    { tMs: q(OFF_AT * 1000), type: 'start', dir: 'off' },
+    { tMs: q((OFF_AT + REC.D) * 1000), type: 'settle', dir: 'off' },
   ];
   return ev.sort((a, b) => a.tMs - b.tMs);
 }
@@ -136,14 +165,15 @@ const panOf = x => clamp(SOUND.air.pan * (x - 300) / 300, -1, 1);
 // samples for one rec frame: 1 when still, else 24 across a 90° shutter (1/120 s) centred on the frame
 export function recSamples(n) {
   const t = mod(n, REC.frames) / REC.fps;
-  if (Math.abs(recV(t)) <= REC.still) { const x = recX(t); return [{ t, x, k: kOf(recV(t)), w: 1 }]; }
+  if (Math.abs(recV(t)) <= REC.still) { const x = recX(t); return [{ t, x, k: recK(t), w: 1 }]; }
   const out = [];
-  for (let j = 0; j < REC.sub; j++) { const tj = t + ((j + 0.5) / REC.sub - 0.5) * REC.shutter / REC.fps; out.push({ t: tj, x: recX(tj), k: kOf(recV(tj)), w: 1 / REC.sub }); }
+  for (let j = 0; j < REC.sub; j++) { const tj = t + ((j + 0.5) / REC.sub - 0.5) * REC.shutter / REC.fps; out.push({ t: tj, x: recX(tj), k: recK(tj), w: 1 / REC.sub }); }
   return out;
 }
 export function recState(n) {
-  const f = mod(n, REC.frames), t = f / REC.fps, cx = recX(t), p = pOf(cx), [tx, ty] = tau(p), [az, el] = angles(p);
-  return { frame: f, t, checked: recChecked(t), p, cx, tauX: tx, tauY: ty, azDeg: az, elDeg: el, kick: kOf(recV(t)), bladeX: bladeX(p), dotMix: clamp((p - 0.35) / 0.3, 0, 1) };
+  const f = mod(n, REC.frames), t = f / REC.fps, cx = recX(t), p = pOf(cx), dr = recDrift(t), [tx0, ty] = tau(p), tx = tx0 + dr * DRIFT_TX;
+  const az = Math.atan(tx) * 180 / Math.PI, el = Math.atan(ty / Math.hypot(1, tx)) * 180 / Math.PI;
+  return { frame: f, t, checked: recChecked(t), p, cx, drift: dr, tauX: tx, tauY: ty, azDeg: az, elDeg: el, kick: recK(t), bladeX: bladeX(p), dotMix: clamp((p - 0.35) / 0.3, 0, 1) };
 }
 
 // ---------- motes ----------
@@ -229,7 +259,7 @@ export async function renderLoopAudio(opts = {}) {
   const rate = SOUND.air.rate, cn = Math.round((PRE + 7.5 * passes) * rate) + 1;
   const gC = new Float32Array(cn), fC = new Float32Array(cn), pC = new Float32Array(cn);
   for (let i = 0; i < cn; i++) {
-    const t = mod(i / rate - PRE, 7.5), v = recV(t), k = kOf(v), p = pOf(recX(t));
+    const t = mod(i / rate - PRE, 7.5), v = recV(t), k = recK(t), p = pOf(recX(t));
     gC[i] = airGain(k, v < 0); fC[i] = airFc(k); pC[i] = panOf(bladeX(p));
   }
   const span = (cn - 1) / rate;
@@ -279,6 +309,18 @@ float winMask(vec3 X, vec2 tv, float skyA) {
   m *= 1. - sbox(Qx, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w);
   m *= 1. - sbox(Qx, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w);
   return m * (1. - sbox(Qy, ${f(YC - W_.bar / 2)}, ${f(YC + W_.bar / 2)}, w));
+}
+// the same window for the shaft: x = the opening without its bars, y = with them
+vec2 winMask2(vec3 X, vec2 tv) {
+  float lam = (${f(SCENE.ZB)} + ${f(SCENE.K)} * X.y - X.z) / (1. - ${f(SCENE.K)} * tv.y);
+  if (lam <= 0.) return vec2(0.);
+  float Qx = X.x + lam * tv.x, Qy = X.y + lam * tv.y, t = lam * sqrt(1. + dot(tv, tv));
+  float w = clamp(${f(SCENE.pen.a)} * (t - ${f(SCENE.pen.t0)}), ${f(SCENE.pen.min)}, ${f(SCENE.pen.max)});
+  float o = sbox(Qx, ${f(W_.x0)}, ${f(W_.x1)}, w) * sbox(Qy, ${f(W_.y0)}, ${f(W_.y1)}, w);
+  float b = (1. - sbox(Qx, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w))
+          * (1. - sbox(Qx, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w))
+          * (1. - sbox(Qy, ${f(YC - W_.bar / 2)}, ${f(YC + W_.bar / 2)}, w));
+  return vec2(o, o * b);
 }
 float hsh(ivec2 p, uint seed) {
   uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u + seed * 1013904223u;
@@ -343,7 +385,11 @@ void main() {
     vec3 c = mix(alb * Ew, ALB * ${f(LIGHT.dialAlb)} * Et, inside);
     // the shaft: 32 fixed steps along the view ray through the window-shaped beam, static per-pixel offset
     float vs = 0.;
-    if (g > 0.) for (int i = 0; i < ${SHAFT.steps}; i++) { float z = (float(i) + off) * ${f(SHAFT.depth / SHAFT.steps)}; vs += winMask(vec3(X, Y, z), tv, 0.) * exp(-z / ${f(SHAFT.fall)}); }
+    if (g > 0.) for (int i = 0; i < ${SHAFT.steps}; i++) {
+      float z = (float(i) + off) * ${f(SHAFT.depth / SHAFT.steps)}; vec2 mm = winMask2(vec3(X, Y, z), tv);
+      vs += (mm.x - (mm.x - mm.y) * ${f(SHAFT.gapA)}) * exp(-z / ${f(SHAFT.fall)});
+    }
+    vs = max(vs, 0.);
     c += g * ${f(SHAFT.sigma)} * B.z * vs * ${f(SHAFT.depth / SHAFT.steps)} * (1. - ${f(1 - SHAFT.dial)} * inside) * ${f(LIGHT.sun)} * CSUN;
     c += dust * ${f(DUST.gain)} * CSUN;
     acc += A.w * pow(1. - exp(-${f(LIGHT.expo)} * c), vec3(1. / 2.2));
@@ -564,9 +610,9 @@ export function mountSunlight(root, opts = {}) {
   if (!gl) track.style.background = '#2A2826';
 
   // one drawn frame: samples [{ x (landscape cx), k, w }], dust time
-  function sampleOf(x, k, w) {
-    const p = pOf(x), [tx, ty] = tau(p), D = Lyt.dial, sc = Lyt.sc;
-    return { tx, ty, cx: (D.cx0 + p * (D.cx1 - D.cx0)) / sc, w, g: gateOf(p), kw: peakCap(p, k), kv: 1 + LIGHT.kVol * k, kd: 1 + LIGHT.kDust * k, p };
+  function sampleOf(x, k, w, dr = 0) {
+    const p = pOf(x), [tx0, ty] = tau(p), tx = tx0 + dr * DRIFT_TX, D = Lyt.dial, sc = Lyt.sc;
+    return { tx, ty, cx: (D.cx0 + p * (D.cx1 - D.cx0)) / sc, w, g: gateOf(p), kw: peakCap(tx, ty, k), kv: 1 + LIGHT.kVol * k, kd: 1 + LIGHT.kDust * k, p };
   }
   function paint(samples, dustT, dotP) {
     const T = Lyt.track, sc = Lyt.sc, H = T.h / sc;
@@ -597,7 +643,7 @@ export function mountSunlight(root, opts = {}) {
   // ---------- rec ----------
   let recMotes = 0;
   function recStep(n) {
-    const smp = recSamples(n).map(q => sampleOf(q.x, q.k, q.w));
+    const smp = recSamples(n).map(q => sampleOf(q.x, q.k, q.w, recDrift(q.t)));
     recMotes = paint(smp, mod(n, REC.frames) / REC.fps, pOf(recX(mod(n, REC.frames) / REC.fps)));
     sw.setAttribute('aria-checked', String(recChecked(mod(n, REC.frames) / REC.fps)));
     return { ...recState(n), samples: smp.length, motes: recMotes };
@@ -605,7 +651,7 @@ export function mountSunlight(root, opts = {}) {
 
   // ---------- live ----------
   // mode: 'move' (scripted curve), 'spring' (after a release), 'drag', 'rest'
-  const S = { t: 0, acc: 0, checked: false, mode: 'rest', x: CX0, v: 0, m: null, lpV: 0, dustT: 0, rm: null, demo: null, entry: null, shown: false, settled: true };
+  const S = { t: 0, acc: 0, checked: false, mode: 'rest', dr: { r0: 0, t0: Infinity, frozen: 0 }, x: CX0, v: 0, m: null, lpV: 0, dustT: 0, rm: null, demo: null, entry: null, shown: false, settled: true };
   function curX() { return S.mode === 'move' ? movePos(S.m, S.t) : S.mode === 'spring' ? shown(S.x) : S.x; }
   function curV() { return S.mode === 'move' ? moveVel(S.m, S.t) : S.mode === 'drag' ? S.lpV : S.v; }
   function syncAria() { sw.setAttribute('aria-checked', String(S.checked)); }
@@ -617,8 +663,9 @@ export function mountSunlight(root, opts = {}) {
       if (src !== 'demo' && src !== 'entry') settleSound(onState, S.x);
       return;
     }
-    const x = curX(), v = curV();
-    S.m = makeMove(S.t, x, v, onState); S.mode = 'move'; S.settled = false; S.quiet = src === 'demo' || src === 'entry'; S.dir = onState;
+    const x = curX(), v = curV(), D = src === 'demo' ? REC.D : MOVE.D;
+    S.m = makeMove(S.t, x, v, onState, D); S.mode = 'move';
+    if (onState) driftOn(S.t + DRIFT.start * D); else driftOff(); S.settled = false; S.quiet = src === 'demo' || src === 'entry'; S.dir = onState;
   }
   // sound
   let ctx = null, master = null, lim = null, air = null, soundOn = true, lastSettle = -1e9;
@@ -662,7 +709,7 @@ export function mountSunlight(root, opts = {}) {
       if (!drag || e.pointerId !== drag.id) return;
       if (!drag.moving) {
         if (!drag.onDial || reduced || Math.abs(e.clientX - drag.x0) / u < MOVE.tapU) return;
-        drag.moving = true; S.mode = 'drag'; S.x = curX(); S.lpV = 0; S.dragRaw = S.x;
+        drag.moving = true; driftOff(); S.mode = 'drag'; S.x = curX(); S.lpV = 0; S.dragRaw = S.x;
       }
       S.dragRaw = toLand(e.clientX) - drag.grab;
     });
@@ -671,7 +718,7 @@ export function mountSunlight(root, opts = {}) {
       const d = drag; drag = null;
       if (!d.moving) { toggleTo(!S.checked, 'tap'); return; }
       const v = S.lpV, target = Math.abs(v) > MOVE.spring.vFlip ? v > 0 : pOf(S.dragRaw) >= 0.5;
-      S.checked = target; syncAria();
+      S.checked = target; syncAria(); if (target) driftOn(S.t + 0.2); else driftOff();
       S.mode = 'spring'; S.v = clamp(v, -MOVE.spring.vMax, MOVE.spring.vMax); S.x = shown(S.dragRaw); S.target = target ? CX1 : CX0; S.settled = false; S.quiet = false; S.dir = target;
     };
     on(sw, 'pointerup', release); on(sw, 'pointercancel', release);
@@ -702,12 +749,17 @@ export function mountSunlight(root, opts = {}) {
       if (Math.abs(S.x - S.target) < 0.01 && Math.abs(S.v) < 0.5) { S.x = S.target; S.v = 0; S.mode = 'rest'; }
     } else if (S.mode === 'move') {
       const r = S.t - S.m.t0;
-      if (!S.settled && r >= MOVE.D) { S.settled = true; if (!S.quiet) settleSound(S.m.on, movePos(S.m, S.t)); }
-      if (r >= MOVE.D + MOVE.backS) { S.x = S.m.target; S.v = 0; S.mode = 'rest'; }
+      if (!S.settled && r >= S.m.D) { S.settled = true; if (!S.quiet) settleSound(S.m.on, movePos(S.m, S.t)); }
+      if (r >= S.m.D + MOVE.backS) { S.x = S.m.target; S.v = 0; S.mode = 'rest'; }
     }
+    if (S.mode === 'rest' && !S.checked && S.x === CX0) S.dr = { r0: 0, t0: Infinity, frozen: 0 };   // sun below the window: reset unseen
   }
-  const restOn = () => (REC.offAt) - (MOVE.D + MOVE.backS - TA);               // on-state hold of the loop
-  const restOff = () => (7.5 - TA) - (REC.offAt + MOVE.D + MOVE.backS);       // off-state hold of the loop
+  // live drift: once on, the patch creeps the same 6 u as in the loop and comes to rest; switching off freezes it
+  function driftNow(t) { const d = S.dr; if (reduced) return 0; if (d.t0 === Infinity) return d.frozen; return d.r0 + (1 - d.r0) * driftProfile(t - d.t0, DRIFT.rampIn, DR_L, DRIFT.rampOut); }
+  function driftOn(t0) { const r = driftNow(S.t); S.dr = { r0: r, t0, frozen: r }; }
+  function driftOff() { const r = driftNow(S.t); S.dr = { r0: r, t0: Infinity, frozen: r }; }
+  const restOn = () => REC.holdOn;     // on-state hold of the loop
+  const restOff = () => REC.holdOff;   // off-state hold of the loop
   let lastNow = 0;
   function frameLive(now) {
     const el = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
@@ -717,16 +769,16 @@ export function mountSunlight(root, opts = {}) {
     const t = S.t;
     if (S.entry && t >= S.entry.at) { S.entry = null; toggleTo(true, 'entry'); if (S.demoPlan) S.demo = { next: t + MOVE.D + MOVE.backS + restOn() }; }
     if (S.demo && t >= S.demo.next && S.mode === 'rest') {
-      const to = !S.checked; toggleTo(to, 'demo'); S.demo.next = t + MOVE.D + MOVE.backS + (to ? restOn() : restOff());
+      const to = !S.checked; toggleTo(to, 'demo'); S.demo.next = t + REC.D + MOVE.backS + (to ? restOn() : restOff());
     }
     if (!S.shown) { S.shown = true; host.classList.add('sn-shown'); }
-    const x = curX(), v = curV(), k = reduced ? 0 : kOf(v);
+    const x = curX(), v = curV(), k = reduced ? 0 : kOf(S.mode === 'move' ? v * S.m.D / MOVE.D : v);
     let samples, dotP = pOf(x);
     if (S.rm) {
       const m = clamp((t - S.rm.t0) / (REDUCED.ms / 1000), 0, 1);
       samples = [sampleOf(S.rm.from, 0, 1 - m), sampleOf(x, 0, m)]; dotP = pOf(S.rm.from) + (pOf(x) - pOf(S.rm.from)) * m;
       if (m >= 1) S.rm = null;
-    } else samples = [sampleOf(x, k, 1)];
+    } else samples = [sampleOf(x, k, 1, driftNow(t))];
     paint(samples, S.dustT, dotP);
     if (air && live()) {
       const ct = ctx.currentTime, kk = S.quiet && S.mode === 'move' ? 0 : k;
