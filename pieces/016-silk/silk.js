@@ -21,10 +21,13 @@ export const FOOT = { expo: 80, gain: 1.8 };   // the dark face's fold line: pri
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 export const SILK = { lo: rgb('#1C1A18'), hi: rgb('#F2EEE6'),
   floor: 0.044,
-  // the bright face's drape: wide folds, 1.5 per segment, leaning about 43 and 47 degrees overall with an S of about 12u.
-  // Each fold is a narrow bright core inside a wide glow that falls off quickly on one side and trails long on the other.
-  drape: { period: 200, bend: 12, bendLen: 100, sway: 10,
-    folds: [[0, 48.5, 1.6, 2.0, 6, 19.5, 0.5], [95, 53.3, 1.6, 2.0, 6.5, 18, 0.46]] },   // [centre, lean, core width, core, glow fast side, glow long side, glow]
+  // the bright face's drape: wide folds, 1.5 per segment, leaning 42 to 47 degrees overall. One bends in an S of about 8u,
+  // the other is nearly straight and dimmer. Each has a soft core inside a wide glow that falls off quickly on one side
+  // and trails long on the other.
+  drape: { period: 200, bendLen: 100, sway: 10,
+    // [centre, lean, S size, core width, core, glow fast side, glow long side, glow]
+    folds: [[0, 46.5, 8, 2.55, 0.18, 6, 19.5, 0.5], [95, 47.4, 3, 2.55, 0.11, 6.5, 18, 0.16]] },
+  dither: 1,   // static blue-noise dither at the output, in 8-bit steps
   darkBase: 0.00004, darkGain: 0.5, darkW: 0.07, darkThread: 0.085, darkVar: 0.04, darkFold: 0.47,
   roll: { H: 2.5, R: 3.5, mask: 2, shadow: 0.45, inner: 5.5, outer: 2.4, depth: 0.9 }, end: { from: 24, len: 12 } };
 export const WAVE = { amp: 4.5, l1: 190, l2x: 260, l2y: 110, period: 7.5, c1: 0.55, c2: 0.45, centre: 0.55 };
@@ -253,6 +256,7 @@ uniform float uPitch;   // thread pitch, device px
 uniform float uFade;    // weave contrast left after the derivative fade
 uniform float uRad;     // corner radius, u
 uniform float uKf;
+uniform sampler2D uBN;   // 64×64 blue-noise ranks
 const float PI = 3.14159265;
 float sst(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 float s5(float v) { v = clamp(v, 0., 1.); return v * v * v * (v * (v * 6. - 15.) + 10.); }
@@ -364,13 +368,14 @@ void main() {
     // each has a narrow bright core in a wide glow, short on one side and long on the other.
     float Y = uSize.y - y, Hs = uSize.y;
     float ub = clamp((Y - 0.5 * Hs) / (${f(SILK.drape.bendLen)} * G), -0.5, 0.5), cb = cos(PI * ub);
-    float sb = ${f(SILK.drape.bend)} * G * sin(2. * PI * ub) * cb * cb;   // one S across the height, flat at the ends
+    float sb = G * sin(2. * PI * ub) * cb * cb;   // one S across the height, flat at the ends
     float Pd = ${f(SILK.drape.period)} * G;
-    float s = x - sb + ${f(SILK.drape.sway)} * G * sin(uPhi.x) + 12. * uLx * G;   // the folds sway a little with the ripple's phase
-    float pf = 0.;
-${SILK.drape.folds.map(([c, lean, wc, kc, wf, wl, kg]) => `    { float d = (mod(s - Y * ${f(1 / Math.tan(lean * Math.PI / 180))} - ${f(c)} * G + 0.5 * Pd, Pd) - 0.5 * Pd) * ${f(Math.sin(lean * Math.PI / 180))} / G;
-      float wg = d < 0. ? ${f(wf)} : ${f(wl)}; pf += ${f(kc)} * exp(-d * d / ${f(2 * wc * wc)}) + ${f(kg)} * exp(-d * d / (2. * wg * wg)); }`).join('\n')}
-    float vb = tone((${f(SILK.floor)} + K * pf) * ao * shade);
+    float s = x + ${f(SILK.drape.sway)} * G * sin(uPhi.x) + 12. * uLx * G;   // the folds sway a little with the ripple's phase
+    float pg = 0., pc = 0.;
+${SILK.drape.folds.map(([c, lean, bend, wc, kc, wf, wl, kg]) => `    { float d = (mod(s - ${f(bend)} * sb - Y * ${f(1 / Math.tan(lean * Math.PI / 180))} - ${f(c)} * G + 0.5 * Pd, Pd) - 0.5 * Pd) * ${f(Math.sin(lean * Math.PI / 180))} / G;
+      float wg = d < 0. ? ${f(wf)} : ${f(wl)}; pg += ${f(kg)} * exp(-d * d / (2. * wg * wg)); pc += ${f(kc)} * exp(-d * d / ${f(2 * wc * wc)}); }`).join('\n')}
+    // the glow goes through the tone curve; the core is added after it, so its cross-section stays a plain bell
+    float vb = tone((${f(SILK.floor)} + K * pg) * ao * shade) + K * pc * ao * shade;
     v += fA * clamp(vb, 0., 1.);
   }
   if (fA < 0.999) {
@@ -394,8 +399,31 @@ ${SILK.drape.folds.map(([c, lean, wc, kc, wf, wl, kg]) => `    { float d = (mod(
     v += (1. - fA) * tone(cd * ao * shade) * tv;
   }
   vec3 col = mix(vec3(${SILK.lo.map(f).join(', ')}), vec3(${SILK.hi.map(f).join(', ')}), v);
+  col += ${f(SILK.dither * 2 / 255)} * (texture2D(uBN, gl_FragCoord.xy / 64.).r - 0.5);   // static blue noise, the same every frame
   gl_FragColor = vec4(col * cov, cov);
 }`;
+
+// 64×64 blue noise by void and cluster (toroidal Gaussian energy, σ 1.5), seeded, so it is the same on every load.
+// Each texel holds its rank, spread over 0..255.
+let BN = null;
+export function blueNoise64() {
+  if (BN) return BN;
+  const n = 64, N = n * n, ker = new Float32Array(N);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = Math.min(x, n - x), dy = Math.min(y, n - y); ker[y * n + x] = Math.exp(-(dx * dx + dy * dy) / 4.5); }
+  const on = new Uint8Array(N), E = new Float32Array(N), rank = new Int32Array(N);
+  const put = (p, sg) => { const px = p % n, py = (p / n) | 0; on[p] = sg > 0 ? 1 : 0;
+    for (let y = 0; y < n; y++) { const ry = ((y - py + n) % n) * n, row = y * n; for (let x = 0; x < n; x++) E[row + x] += sg * ker[ry + (x - px + n) % n]; } };
+  const pick = (want, best) => { let b = -1, bv = best ? -Infinity : Infinity; for (let p = 0; p < N; p++) if (on[p] === want && (best ? E[p] > bv : E[p] < bv)) { bv = E[p]; b = p; } return b; };
+  let seed = 0x016b1e; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
+  let ones = 0; while (ones < N / 10) { const p = (rnd() * N) | 0; if (!on[p]) { put(p, 1); ones++; } }
+  for (;;) { const c = pick(1, true); put(c, -1); const v = pick(0, false); if (v === c) { put(c, 1); break; } put(v, 1); }
+  const start = on.slice(), E0 = E.slice();
+  for (let r = ones - 1; r >= 0; r--) { const c = pick(1, true); put(c, -1); rank[c] = r; }
+  on.set(start); E.set(E0);
+  for (let r = ones; r < N; r++) { const v = pick(0, false); put(v, 1); rank[v] = r; }
+  BN = new Uint8Array(N); for (let p = 0; p < N; p++) BN[p] = Math.floor(rank[p] * 256 / N);
+  return BN;
+}
 
 export function makeSilkGL(canvas) {
   const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: true, alpha: true });
@@ -406,7 +434,12 @@ export function makeSilkGL(canvas) {
   gl.useProgram(pr);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; for (const n of ['uRes', 'uSize', 'uScale', 'uG', 'uEdge', 'uAmt', 'uMix', 'uPhi', 'uLx', 'uPitch', 'uFade', 'uRad', 'uKf']) U[n] = gl.getUniformLocation(pr, n);
+  const U = {}; for (const n of ['uRes', 'uSize', 'uScale', 'uG', 'uEdge', 'uAmt', 'uMix', 'uPhi', 'uLx', 'uPitch', 'uFade', 'uRad', 'uKf', 'uBN']) U[n] = gl.getUniformLocation(pr, n);
+  const bt = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bt);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 64, 64, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, blueNoise64());
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.uniform1i(U.uBN, 0);
   gl.clearColor(0, 0, 0, 0);
   return {
     draw(s) {
@@ -418,7 +451,7 @@ export function makeSilkGL(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     release() {
-      gl.deleteBuffer(vb); gl.deleteProgram(pr);
+      gl.deleteBuffer(vb); gl.deleteTexture(bt); gl.deleteProgram(pr);
       const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
     },
   };
