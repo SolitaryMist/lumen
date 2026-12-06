@@ -528,7 +528,7 @@ const STYLE = `
   .sk-label, .sk-tl > span { transform: none; }
 }
 `;
-const TEMPLATE = `
+const TEMPLATE = id => `
 <div class="sk-page"></div>
 <div class="sk-stage">
   <div class="sk-device">
@@ -540,13 +540,13 @@ const TEMPLATE = `
       <div class="sk-recess"><canvas aria-hidden="true"></canvas><div class="sk-lip"></div></div>
       <div class="sk-dot" aria-hidden="true"><i class="sk-glow"></i><i class="sk-pip"></i></div>
       <div class="sk-tls" aria-hidden="true">${TABS.map(t => `<span class="sk-tl"><span>${t}</span></span>`).join('')}</div>
-      <div class="sk-tabs" role="tablist" aria-label="Library">${TABS.map((t, k) => `<button class="sk-tab" type="button" role="tab" id="sk-tab-${k}" aria-controls="sk-panel" aria-selected="false" tabindex="-1">${''}<span class="sk-sr">${t}</span></button>`).join('')}</div>
+      <div class="sk-tabs" role="tablist" aria-label="Library">${TABS.map((t, k) => `<button class="sk-tab" type="button" role="tab" id="${id}-tab-${k}" aria-controls="${id}-panel" aria-selected="false" tabindex="-1">${''}<span class="sk-sr">${t}</span></button>`).join('')}</div>
       <div class="sk-ring"></div>
       <span class="sk-label sk-name">Silk</span>
       <span class="sk-label sk-no">Nº 016</span>
     </div>
   </div>
-  <div id="sk-panel" role="tabpanel" hidden></div>
+  <div id="${id}-panel" class="sk-panel" role="tabpanel" hidden></div>
   <p class="sk-hint">Click a tab or use ← →</p>
 </div>
 <button class="sk-sound" type="button" aria-pressed="true">Sound <b>On</b></button>`;
@@ -560,6 +560,7 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const C_REST = hex('#8A8A8A'), C_NEAR = hex('#B4B2AD'), C_ON = hex('#E8E6E1');
 const lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
+let INSTANCES = 0;
 export function mountSilk(root, opts = {}) {
   // opts: rec (deterministic loop), og (still card), soundEl (use the host's Sound button)
   const rec = !!opts.rec, og = !!opts.og, still = rec || og;
@@ -567,7 +568,8 @@ export function mountSilk(root, opts = {}) {
   const host = document.createElement('div');
   host.className = 'sk-root' + (still ? ' sk-og' : '');
   host.style.cssText = 'position:absolute;inset:0;';
-  host.innerHTML = TEMPLATE;
+  const uid = `sk${++INSTANCES}`;   // ids stay unique when several copies share a page
+  host.innerHTML = TEMPLATE(uid);
   if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
   root.appendChild(host);
   const mqReduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -688,7 +690,7 @@ export function mountSilk(root, opts = {}) {
   }
   function syncAria() {
     tabs.forEach((t, k) => { t.setAttribute('aria-selected', k === S.sel ? 'true' : 'false'); t.tabIndex = k === S.sel ? 0 : -1; });
-    $('#sk-panel').setAttribute('aria-labelledby', `sk-tab-${S.sel}`);
+    $('.sk-panel').setAttribute('aria-labelledby', `${uid}-tab-${S.sel}`);
   }
   // sound
   let ctx = null, master = null, lim = null, rustle = null, soundOn = true, lastSettle = -1e9;
