@@ -16,13 +16,14 @@ const LAYOUT = {
     labelBase: 270, labelSize: 13, dotY: 288, over: 2, spRef: 540 },
 };
 export const FOLD = { H0: 2, H1: 7, wa0: 14, wa1: -4, wb0: 14, wb1: 16, bow: 6, valley: 0.25, aoK: 0.45, kf: 0.60 };
-export const FOOT = { expo: 80, gain: 1.8 };
+export const FOOT = { expo: 80, gain: 1.8 };   // the dark face's fold line: primary exponent and boost at the outer foot
 // the material: tint from warm shadow to warm highlight; bright-face bands and floor; thread glints; the dark face; the resting roll
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 export const SILK = { lo: rgb('#1C1A18'), hi: rgb('#F2EEE6'),
-  ambient: 0.017, band: 1.3, bandFar: 0.24, threadGain: 0.25, threadGap: 0.12, threadExp: 300, threadVar: 0.08,
-  darkBase: 0.0, darkGain: 0.08, darkExp: 40, darkFold: 0.6,
-  roll: { H: 2.5, R: 3.5, mask: 2, shadow: 0.45, inner: 5.5, outer: 2.4, depth: 0.9 }, end: { from: 24, len: 12 } };   // the dark face's fold line: primary exponent and boost at the outer foot
+  ambient: 0.005, band: 1.4, bandW: 0.17, threadGain: 0.25, threadGap: 0.04, threadExp: 300, threadVar: 0.08,
+  drape: { period: 88, angle: 62, tilt: 0.22, period2: 170, angle2: 48, tilt2: 0.0, ripple: 0.10 },   // long soft drape folds that carry the bright face's light bands
+  darkBase: 0.00004, darkGain: 0.5, darkW: 0.07, darkThread: 0.085, darkVar: 0.04, darkFold: 0.47,
+  roll: { H: 2.5, R: 3.5, mask: 2, shadow: 0.45, inner: 5.5, outer: 2.4, depth: 0.9 }, end: { from: 24, len: 12 } };
 export const WAVE = { amp: 4.5, l1: 190, l2x: 260, l2y: 110, period: 7.5, c1: 0.55, c2: 0.45, centre: 0.55 };
 export const WEAVE = { pitch: 3 };
 export const MOVE = { ease: [0.55, 0, 0.25, 1], back: [0.45, 0, 0.55, 1], D1: 0.56, Dn: 0.16, backS: 0.18,
@@ -333,6 +334,7 @@ void main() {
                  A * ${f(WAVE.c2)} * k3 * cos(a2));
   float e0 = ${f(SILK.end.from)} * G, el = ${f(SILK.end.len)} * G;
   float wnd = sst(e0, e0 + el, y) * sst(e0, e0 + el, uSize.y - y);
+  vec2 hbS = hd.yz;   // the ripple's own slope, before the folds are added
   float ao = 1., kr = 0., gd = 1., ff = 0., zf = 0., rr = 0.;
   fold(x, y, uEdge.x, uAmt.x, uAmt.z, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
   fold(x, y, uEdge.y, uAmt.y, uAmt.w, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
@@ -359,16 +361,22 @@ void main() {
   // shade: the curl; the bright face turns down and away over its last few u, the dark face comes out from under it
   float v = 0., shade = 1. - ${f(SILK.roll.depth)} * rr;
   if (fA > 0.001) {
-    // bright face: warp threads vertical; soft anisotropic bands over a raised floor, plus the glint of the horizontal threads
-    vec3 T = normalize(vec3(0., 1., 0.) - n.y * n);
-    vec3 T1 = normalize(T - 0.05 * n), T2 = normalize(T + 0.12 * n);
+    // bright face: warp threads vertical. Its light bands follow long drape folds running one diagonal way (2–3 across a
+    // segment), over most of the small ripple, so they stay broad and soft; the floor between them is raised.
+    float ca = cos(${f(SILK.drape.angle * Math.PI / 180)}), sa = sin(${f(SILK.drape.angle * Math.PI / 180)}), kd = 2. * PI / (${f(SILK.drape.period)} * G);
+    float psi = kd * (x * ca + (uSize.y - y) * sa) + uPhi.x, dt = ${f(SILK.drape.tilt)} * em * cos(psi);
+    // a second, longer drape at a nearby angle keeps the folds from looking ruled
+    float c2 = cos(${f(SILK.drape.angle2 * Math.PI / 180)}), s2 = sin(${f(SILK.drape.angle2 * Math.PI / 180)}), k2d = 2. * PI / (${f(SILK.drape.period2)} * G);
+    float psi2 = k2d * (x * c2 + (uSize.y - y) * s2) - 0.7 * uPhi.x + 1.3, dt2 = ${f(SILK.drape.tilt2)} * em * cos(psi2);
+    float rk = 1. - ${f(SILK.drape.ripple)};
+    vec3 nb = normalize(vec3(-(hx - rk * em * hbS.x) - dt * ca - dt2 * c2, (em * hd.z - rk * em * hbS.y) - dt * sa - dt2 * s2, 1.));   // without the frame's top/bottom ramp, like the dark face
+    vec3 T = normalize(vec3(0., 1., 0.) - nb.y * nb);
+    vec3 T1 = normalize(T - 0.05 * nb), T2 = normalize(T + 0.12 * nb);
     float cb = ${f(SILK.ambient)};
     for (int i = 0; i < 2; i++) {
       vec3 L = i == 0 ? L1 : L2; vec3 H = i == 0 ? H1 : H2;
-      float d1 = dot(T1, H), d2 = dot(T2, H), nl = dot(n, L);
-      // the band: a gentle ramp over |T·H| from 0 to bandFar, about twice as wide as the old lobe, so its edges are soft
-      // but it still reaches the floor between bands
-      float sp1 = (1. - sst(0., ${f(SILK.bandFar)}, abs(d1))) * sst(-0.1, 0.25, nl);
+      float d1 = dot(T1, H), d2 = dot(T2, H), nl = dot(nb, L);
+      float sp1 = exp(-d1 * d1 / ${f(SILK.bandW * SILK.bandW)}) * sst(-0.1, 0.25, nl);
       float sp2 = pow(max(1. - d2 * d2, 0.), 11.);
       cb += 0.5 * (${f(SILK.band)} * K * sp1 * wvs + 0.03 * sp2 * wvs);
     }
@@ -383,12 +391,13 @@ void main() {
     v += fA * clamp(vb, 0., 1.);
   }
   if (fA < 0.999) {
-    // dark face: weft threads horizontal; at rest only the vertical threads glint, weakly. A moving fold adds its line.
-    float pxx = px.x / uPitch, var = 1. + ${f(SILK.threadVar)} * (2. * hash1(floor(pxx) + 517.) - 1.);
-    float pr = 0.5 + 0.5 * cos(2. * PI * pxx); pr *= pr; pr *= pr;
-    vec3 Tv = normalize(vec3(0., 1., 0.) - n.y * n); float v1 = dot(Tv, Hv1), v2 = dot(Tv, Hv2);
-    float lv = 0.5 * (pow(max(1. - v1 * v1, 0.), ${f(SILK.darkExp / 2)}) + pow(max(1. - v2 * v2, 0.), ${f(SILK.darkExp / 2)}));
-    float cd = ${f(SILK.darkBase)} + ${f(SILK.darkGain)} * var * pr * lv;
+    // dark face: weft threads horizontal. A broad, slowly varying sheen from the vertical tangent (taken on the ripple and
+    // folds without the frame's top and bottom ramps), which the threads only modulate a little. A moving fold adds its line.
+    vec3 ns = normalize(vec3(-hx, em * hd.z, 1.));
+    vec3 Tv = normalize(vec3(0., 1., 0.) - ns.y * ns);
+    float d1 = dot(Tv, H1), d2 = dot(Tv, H2);
+    float lv = 0.5 * (exp(-d1 * d1 / ${f(SILK.darkW * SILK.darkW)}) + exp(-d2 * d2 / ${f(SILK.darkW * SILK.darkW)}));
+    float cd = ${f(SILK.darkBase)} + ${f(SILK.darkGain)} * lv;
     if (zf > 0.001) {
       vec3 T = normalize(vec3(1., 0., 0.) - n.x * n), T1 = normalize(T - 0.05 * n);
       float e1 = mix(80., ${f(FOOT.expo / 2)}, ff), k1 = K * (1. + ${f(FOOT.gain)} * ff);
@@ -398,7 +407,8 @@ void main() {
         cd += 0.5 * ${f(SILK.darkFold)} * zf * k1 * gd * pow(max(1. - d1 * d1, 0.), e1) * sst(-0.1, 0.25, dot(n, L));
       }
     }
-    v += (1. - fA) * tone(cd * ao * shade);
+    float pxx = px.x / uPitch, tv = 1. + ${f(SILK.darkVar)} * (2. * hash1(floor(pxx) + 517.) - 1.) + ${f(SILK.darkThread)} * cos(2. * PI * pxx);
+    v += (1. - fA) * tone(cd * ao * shade) * tv;
   }
   vec3 col = mix(vec3(${SILK.lo.map(f).join(', ')}), vec3(${SILK.hi.map(f).join(', ')}), v);
   gl_FragColor = vec4(col * cov, cov);
