@@ -17,13 +17,14 @@ const LAYOUT = {
 };
 export const FOLD = { H0: 2, H1: 7, wa0: 14, wa1: -4, wb0: 14, wb1: 16, bow: 6, valley: 0.25, aoK: 0.45, kf: 0.60 };
 export const FOOT = { expo: 80, gain: 1.8 };   // the dark face's fold line: primary exponent and boost at the outer foot
-// the material: tint from warm shadow to warm highlight; bright-face bands and floor; thread glints; the dark face; the resting roll
+// the material: tint from warm shadow to warm highlight; bright-face folds and floor; the dark face; the resting roll
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 export const SILK = { lo: rgb('#1C1A18'), hi: rgb('#F2EEE6'),
-  floor: 0.03, threadGain: 0.25, threadGap: 0.04, threadExp: 300, threadVar: 0.08, threadLen: [83, 137],
-  // the bright face's drape: three folds per repeat, unequal in width and strength, leaning between 56 and 68 degrees
-  drape: { period: 190, angle: 62, sway: 10, bend: 0.10, drift: 0.035, driftLen: 260,
-    folds: [[22, 9.8, 0.3], [100, 13, 1.5], [152, 7.6, 0.3]] },   // [centre, width, strength]: widths 1 : 1.6 : 0.7
+  floor: 0.044,
+  // the bright face's drape: wide folds, 1.5 per segment, leaning about 43 and 47 degrees overall with an S of about 12u.
+  // Each fold is a narrow bright core inside a wide glow that falls off quickly on one side and trails long on the other.
+  drape: { period: 200, bend: 12, bendLen: 100, sway: 10,
+    folds: [[0, 48.5, 1.6, 2.0, 6, 19.5, 0.5], [95, 53.3, 1.6, 2.0, 6.5, 18, 0.46]] },   // [centre, lean, core width, core, glow fast side, glow long side, glow]
   darkBase: 0.00004, darkGain: 0.5, darkW: 0.07, darkThread: 0.085, darkVar: 0.04, darkFold: 0.47,
   roll: { H: 2.5, R: 3.5, mask: 2, shadow: 0.45, inner: 5.5, outer: 2.4, depth: 0.9 }, end: { from: 24, len: 12 } };
 export const WAVE = { amp: 4.5, l1: 190, l2x: 260, l2y: 110, period: 7.5, c1: 0.55, c2: 0.45, centre: 0.55 };
@@ -336,7 +337,6 @@ void main() {
                  A * ${f(WAVE.c2)} * k3 * cos(a2));
   float e0 = ${f(SILK.end.from)} * G, el = ${f(SILK.end.len)} * G;
   float wnd = sst(e0, e0 + el, y) * sst(e0, e0 + el, uSize.y - y);
-  vec2 hbS = hd.yz; float hb0 = hd.x;   // the ripple's own height and slope, before the folds are added
   float ao = 1., kr = 0., gd = 1., ff = 0., zf = 0., rr = 0.;
   fold(x, y, uEdge.x, uAmt.x, uAmt.z, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
   fold(x, y, uEdge.y, uAmt.y, uAmt.w, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
@@ -353,9 +353,6 @@ void main() {
   vec3 V = normalize(vec3(0., -0.12, 0.993));
   vec3 L1 = normalize(vec3(0.58 + uLx, 0.55, 0.75)), L2 = normalize(vec3(-0.58 + uLx, 0.55, 0.75));
   vec3 H1 = normalize(L1 + V), H2 = normalize(L2 + V);
-  // the soft boxes are wide and tall, so each thread family always finds a part of them in its glint direction:
-  // horizontal threads see the light without its x offset, vertical threads without its y offset
-  vec3 Hh = normalize(vec3(0., H1.yz));
     // weave and threads, pinned to device pixels (no time term)
   float iS, iD;
   float thS = weaveTerm(px.x, px.y, iS);
@@ -363,27 +360,17 @@ void main() {
   // shade: the curl; the bright face turns down and away over its last few u, the dark face comes out from under it
   float v = 0., shade = 1. - ${f(SILK.roll.depth)} * rr;
   if (fA > 0.001) {
-    // bright face: horizontal threads only. Its light comes from three drape folds of unequal width and strength whose
-    // lines lean a little differently along the strip and bend in a slight S from top to bottom.
+    // bright face: soft light only, no visible threads. A few wide drape folds lean across it and bend in a gentle S;
+    // each has a narrow bright core in a wide glow, short on one side and long on the other.
     float Y = uSize.y - y, Hs = uSize.y;
-    float ct = ${f(1 / Math.tan(SILK.drape.angle * Math.PI / 180))} + ${f(SILK.drape.drift)} * sin(2. * PI * x / (${f(SILK.drape.driftLen)} * G) + 0.8);
-    float sb = ${f(SILK.drape.bend)} * Hs / (2. * PI) * sin(2. * PI * (Y - 0.5 * Hs) / Hs);
+    float ub = clamp((Y - 0.5 * Hs) / (${f(SILK.drape.bendLen)} * G), -0.5, 0.5), cb = cos(PI * ub);
+    float sb = ${f(SILK.drape.bend)} * G * sin(2. * PI * ub) * cb * cb;   // one S across the height, flat at the ends
     float Pd = ${f(SILK.drape.period)} * G;
-    float s = x - Y * ct - sb + ${f(SILK.drape.sway)} * G * sin(uPhi.x) + 12. * uLx * G;   // the folds sway a little with the ripple's phase
+    float s = x - sb + ${f(SILK.drape.sway)} * G * sin(uPhi.x) + 12. * uLx * G;   // the folds sway a little with the ripple's phase
     float pf = 0.;
-${SILK.drape.folds.map(([c, w, k]) => `    { float d = mod(s - ${f(c)} * G + 0.5 * Pd, Pd) - 0.5 * Pd; pf += ${f(k)} * exp(-d * d / ${f(2 * w * w)} / (G * G)); }`).join('\n')}
-    float vbase = tone((${f(SILK.floor)} + K * pf) * ao * shade);
-    // threads: each one's brightness wanders along its length; the weave and its glint show on the lit folds and
-    // fade out in the shadow between them
-    float py = px.y / uPitch, row = floor(py), xu = x / G;
-    float wn = 0.6 * sin(2. * PI * xu / ${f(SILK.threadLen[0])} + 6.2832 * hash1(row)) + 0.4 * sin(2. * PI * xu / ${f(SILK.threadLen[1])} + 6.2832 * hash1(row + 91.));
-    float pr = 0.5 + 0.5 * cos(2. * PI * py); pr *= pr;
-    float lit = sst(0.3, 0.85, vbase);
-    vec3 nb = normalize(vec3(-(hx - em * hbS.x - axdx * ay * hb0), em * hd.z - em * hbS.y, 1.));
-    vec3 Th = normalize(vec3(1., 0., 0.) - nb.x * nb); float dh = dot(Th, Hh);
-    float hl = pow(max(1. - dh * dh, 0.), ${f(SILK.threadExp / 2)});
-    float vb = vbase * (1. + lit * (${f(SILK.threadVar)} * wn - ${f(SILK.threadGap)} * (1. - pr)));
-    vb += ${f(SILK.threadGain)} * 0.3 * hl * pr * lit * vbase * (0.75 + 0.25 * wn);
+${SILK.drape.folds.map(([c, lean, wc, kc, wf, wl, kg]) => `    { float d = (mod(s - Y * ${f(1 / Math.tan(lean * Math.PI / 180))} - ${f(c)} * G + 0.5 * Pd, Pd) - 0.5 * Pd) * ${f(Math.sin(lean * Math.PI / 180))} / G;
+      float wg = d < 0. ? ${f(wf)} : ${f(wl)}; pf += ${f(kc)} * exp(-d * d / ${f(2 * wc * wc)}) + ${f(kg)} * exp(-d * d / (2. * wg * wg)); }`).join('\n')}
+    float vb = tone((${f(SILK.floor)} + K * pf) * ao * shade);
     v += fA * clamp(vb, 0., 1.);
   }
   if (fA < 0.999) {
