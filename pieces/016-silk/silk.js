@@ -16,7 +16,13 @@ const LAYOUT = {
     labelBase: 270, labelSize: 13, dotY: 288, over: 2, spRef: 540 },
 };
 export const FOLD = { H0: 2, H1: 7, wa0: 14, wa1: -4, wb0: 14, wb1: 16, bow: 6, valley: 0.25, aoK: 0.45, kf: 0.60 };
-export const FOOT = { expo: 80, gain: 1.8 };   // the dark face's fold line: primary exponent and boost at the outer foot
+export const FOOT = { expo: 80, gain: 1.8 };
+// the material: tint from warm shadow to warm highlight; bright-face bands and floor; thread glints; the dark face; the resting roll
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+export const SILK = { lo: rgb('#1C1A18'), hi: rgb('#F2EEE6'),
+  ambient: 0.017, band: 1.3, bandFar: 0.24, threadGain: 0.25, threadGap: 0.12, threadExp: 300, threadVar: 0.08,
+  darkBase: 0.0, darkGain: 0.08, darkExp: 40, darkFold: 0.6,
+  roll: { H: 2.5, R: 3.5, mask: 2, shadow: 0.45, inner: 5.5, outer: 2.4, depth: 0.9 }, end: { from: 24, len: 12 } };   // the dark face's fold line: primary exponent and boost at the outer foot
 export const WAVE = { amp: 4.5, l1: 190, l2x: 260, l2y: 110, period: 7.5, c1: 0.55, c2: 0.45, centre: 0.55 };
 export const WEAVE = { pitch: 3 };
 export const MOVE = { ease: [0.55, 0, 0.25, 1], back: [0.45, 0, 0.55, 1], D1: 0.56, Dn: 0.16, backS: 0.18,
@@ -31,8 +37,9 @@ export const REDUCED = { fold: 2, ms: 160 };
 export const SR = 48000;
 export const SOUND = {
   rustle: { seed: 0x016, fc: 2600, fcSpan: 1800, q: 0.9, gain: 0.030, rate: 240 },
-  settle: { from: 220, to: 165, tau: 0.04, attack: 0.002, end: 0.14, peak: 0.08, noiseHz: 3200, noiseQ: 1.2, noiseTau: 0.006, noiseGain: 0.35, gap: 0.12 },
-  limit: 1.2, out: 0.8, off: 0.02,   // out: the limiter's tanh(1.2x)/tanh(1.2) lifts quiet input 1.44×; this trims the result back under −20 dBFS
+  settle: { from: 220, to: 165, tau: 0.04, attack: 0.002, end: 0.14, peak: 0.08, noiseHz: 3200, noiseQ: 1.2, noiseTau: 0.006, noiseGain: 0.35, gap: 0.12,
+    trim: 0.78 },   // trim: the limiter lifts quiet input 1.44×, so the settle note goes in lower to keep the peak under −20 dBFS
+  limit: 1.2, out: 1.0, off: 0.02,
 };
 
 // ?rec loop
@@ -152,7 +159,8 @@ export function makeLimiter(ctx, out) {
 // the settle note: a short low sine that falls a fourth, with a tiny band of noise on its front
 export function playSettle(ctx, out, when, pan) {
   const S = SOUND.settle, end = when + S.end;
-  const p = ctx.createStereoPanner(); p.pan.value = clamp(pan || 0, -1, 1); p.connect(out);
+  const tg = ctx.createGain(); tg.gain.value = S.trim; tg.connect(out);
+  const p = ctx.createStereoPanner(); p.pan.value = clamp(pan || 0, -1, 1); p.connect(tg);
   const o = ctx.createOscillator(); o.type = 'sine';
   o.frequency.setValueAtTime(S.from, when); o.frequency.setTargetAtTime(S.to, when, S.tau);
   const g = ctx.createGain(); g.gain.setValueAtTime(0, when);
@@ -245,13 +253,17 @@ const float PI = 3.14159265;
 float sst(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 float s5(float v) { v = clamp(v, 0., 1.); return v * v * v * (v * (v * 6. - 15.) + 10.); }
 float ds5(float v) { if (v <= 0. || v >= 1.) return 0.; return 30. * v * v * (v - 1.) * (v - 1.); }
+float tone(float c) { return pow(1. - exp(-1.6 * c), 1. / 2.2); }
+float hash1(float n) { return fract(sin(n * 12.9898 + 4.1414) * 43758.5453); }
 
-// one fold: adds height, its x/y slope, the valley shade and the ridge weight
+// one fold: adds height and its x/y slope, the valley shade and the ridge weight.
 // gd: on the dark face the front of a moving fold carries one highlight line (its outer, concave foot). The convex part
 // nearer the crest would light a second line, and the two would join at the ends into a closed loop that reads as an
-// outline; gd fades the primary lobe there, gone at the inflection where the loop would close, full again past it.
-// ff marks that outer foot, where the remaining line gets a wider lobe and the same boost as the crest.
-void fold(float x, float y, float e, float a, float sg, float wt, inout vec3 hd, inout float ao, inout float kr, inout float gd, inout float ff) {
+// outline; gd fades the primary lobe there, and fades the remaining line to nothing over its last 12u at both ends (wnd).
+// ff marks that outer foot, where the remaining line gets a wider lobe and the crest's boost. zf: the zone a fold lights on
+// the dark face (zero at rest, so the resting dark face has no broad glow). The roll: at rest each edge is a small curl,
+// the strip turning over on itself, so the selected segment reads as the same silk and not as an inlay.
+void fold(float x, float y, float e, float a, float sg, float wt, float wnd, inout vec3 hd, inout float ao, inout float kr, inout float gd, inout float ff, inout float zf, inout float rr) {
   float hh = uSize.y * 0.5, q = (y - hh) / hh;
   float H = (${f(FOLD.H0)} + ${f(FOLD.H1)} * a) * uG;
   float wa = (${f(FOLD.wa0)} + ${f(FOLD.wa1)} * a) * uG, wb = (${f(FOLD.wb0)} + ${f(FOLD.wb1)} * a) * uG;
@@ -264,14 +276,24 @@ void fold(float x, float y, float e, float a, float sg, float wt, inout vec3 hd,
   float tr = -${f(FOLD.valley)} * H * a * vv;
   float dds = H * m * g * (-2. * s / (w * w)) + tr * (-2. * dv / (0.9 * wa));
   float dmy = H * g * (-2.2 * q * q * q) / hh;
+  // the roll, (1 − x²)² over ±R, gone once the fold moves
+  float R = ${f(SILK.roll.R)} * uG, xr = s / R, rw = (1. - a);
+  float rh = 0.;
+  if (abs(xr) < 1.) { float o = 1. - xr * xr; rh = rw * ${f(SILK.roll.H)} * uG * o * o; dds += rw * ${f(SILK.roll.H)} * uG * (-4. * xr * o) / R; }
+  float rs = (s - R) / (0.6 * R);
+  ao -= wt * rw * ${f(SILK.roll.shadow)} * sst(0., R, s) * exp(-rs * rs);   // the curl's shadow on the face below it
+  float rq = s / (s < 0. ? ${f(SILK.roll.inner)} * uG : ${f(SILK.roll.outer)} * uG); rr = max(rr, wt * rw * exp(-rq * rq));
   float dsx = sg, dsy = 2. * b * q / hh;
-  hd += wt * vec3(H * g * m + tr, dds * dsx, dds * dsy + dmy);
+  hd += wt * vec3(H * g * m + tr + rh, dds * dsx, dds * dsy + dmy);
   ao -= wt * ${f(FOLD.aoK)} * a * vv;
   kr = max(kr, wt * a * g);
-  gd *= 1. - wt * a * sst(-1.5, 0., s) * (1. - sst(0.85, 1.2, s / wa));
   float r = s / wa;
+  gd *= 1. - wt * a * sst(-1.5, 0., s) * (1. - sst(0.85, 1.2, r));
+  gd *= 1. - wt * a * sst(-1.5, 0., s) * (1. - sst(2.4, 3.2, r)) * (1. - wnd);
   float rf = (r - 1.5) / 0.45;
   ff = max(ff, wt * a * sst(0.85, 1.2, r) * exp(-rf * rf));
+  float zw = s / (2.5 * w);
+  zf = max(zf, wt * a * exp(-zw * zw) * (s < 0. ? 0.7 : 1.));
 }
 // where a fold turns the strip over: the crest line, a little bowed
 float crest(float e, float a, float sg, float y) {
@@ -280,27 +302,8 @@ float crest(float e, float a, float sg, float y) {
   return e - sg * ${f(FOLD.bow)} * a * uG * q * q;
 }
 float faceMask(float x, float y, float eL, float eR) {
-  return sst(-1.5, 1.5, x - crest(eL, uAmt.x, uAmt.z, y)) * sst(-1.5, 1.5, crest(eR, uAmt.y, uAmt.w, y) - x);
-}
-// Kajiya-Kay with two lobes for one face; t0 is that face's thread direction
-vec3 face(vec3 n, vec3 t0, vec3 V, vec3 L1, vec3 L2, float ao, float K, float wvs, float wvd, float gate, float ff) {
-  float e1 = mix(80., ${f(FOOT.expo/2)}, ff), k1 = K * (1. + ${f(FOOT.gain)} * ff);
-  vec3 T = normalize(t0 - dot(t0, n) * n);
-  vec3 T1 = normalize(T - 0.05 * n), T2 = normalize(T + 0.12 * n);
-  vec3 c = vec3(0.);
-  for (int i = 0; i < 2; i++) {
-    vec3 L = i == 0 ? L1 : L2;
-    vec3 H = normalize(L + V);
-    float d1 = dot(T1, H), d2 = dot(T2, H), dl = dot(T, L);
-    float nl = dot(n, L);
-    float sp1 = pow(max(1. - d1 * d1, 0.), e1) * sst(-0.1, 0.25, nl) * gate;
-    float sp2 = pow(max(1. - d2 * d2, 0.), 11.);
-    float df = (0.25 + 0.75 * sqrt(max(1. - dl * dl, 0.))) * clamp(0.5 * nl + 0.5, 0., 1.);
-    c += 0.5 * (vec3(0.008, 0.0076, 0.0084) * (0.06 + 0.55 * df) * ao * wvd
-      + 1.4 * k1 * sp1 * wvs * ao * vec3(1., 0.975, 0.94)
-      + 0.03 * sp2 * wvs * ao * vec3(0.62, 0.56, 0.50));
-  }
-  return c;
+  float k = ${f(SILK.roll.mask)} * uG;
+  return sst(-k, k, x - crest(eL, uAmt.x, uAmt.z, y)) * sst(-k, k, crest(eR, uAmt.y, uAmt.w, y) - x);
 }
 float weaveTerm(float across, float along, out float inter) {
   float psi = across / uPitch;
@@ -328,13 +331,15 @@ void main() {
   vec3 hd = vec3(A * (${f(WAVE.c1)} * sin(a1) + ${f(WAVE.c2)} * sin(a2)),
                  A * (${f(WAVE.c1)} * k1 * cos(a1) + ${f(WAVE.c2)} * k2 * cos(a2)),
                  A * ${f(WAVE.c2)} * k3 * cos(a2));
-  float ao = 1., kr = 0., gd = 1., ff = 0.;
-  fold(x, y, uEdge.x, uAmt.x, uAmt.z, uMix, hd, ao, kr, gd, ff);
-  fold(x, y, uEdge.y, uAmt.y, uAmt.w, uMix, hd, ao, kr, gd, ff);
+  float e0 = ${f(SILK.end.from)} * G, el = ${f(SILK.end.len)} * G;
+  float wnd = sst(e0, e0 + el, y) * sst(e0, e0 + el, uSize.y - y);
+  float ao = 1., kr = 0., gd = 1., ff = 0., zf = 0., rr = 0.;
+  fold(x, y, uEdge.x, uAmt.x, uAmt.z, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
+  fold(x, y, uEdge.y, uAmt.y, uAmt.w, uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
   float fA = faceMask(x, y, uEdge.x, uEdge.y);
   if (uMix < 0.999) {
-    fold(x, y, uEdge.z, uAmt.x, uAmt.z, 1. - uMix, hd, ao, kr, gd, ff);
-    fold(x, y, uEdge.w, uAmt.y, uAmt.w, 1. - uMix, hd, ao, kr, gd, ff);
+    fold(x, y, uEdge.z, uAmt.x, uAmt.z, 1. - uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
+    fold(x, y, uEdge.w, uAmt.y, uAmt.w, 1. - uMix, wnd, hd, ao, kr, gd, ff, zf, rr);
     fA = mix(faceMask(x, y, uEdge.z, uEdge.w), fA, uMix);
   }
   float hx = axdx * ay * hd.x + em * hd.y;
@@ -343,17 +348,62 @@ void main() {
   float K = 1. + uKf * kr;
   vec3 V = normalize(vec3(0., -0.12, 0.993));
   vec3 L1 = normalize(vec3(0.58 + uLx, 0.55, 0.75)), L2 = normalize(vec3(-0.58 + uLx, 0.55, 0.75));
-  // weave, pinned to device pixels (no time term)
+  vec3 H1 = normalize(L1 + V), H2 = normalize(L2 + V);
+  // the soft boxes are wide and tall, so each thread family always finds a part of them in its glint direction:
+  // horizontal threads see the light without its x offset, vertical threads without its y offset
+  vec3 Hh = normalize(vec3(0., H1.yz)), Hv1 = normalize(vec3(H1.x, 0., H1.z)), Hv2 = normalize(vec3(H2.x, 0., H2.z));
+    // weave and threads, pinned to device pixels (no time term)
   float iS, iD;
-  float thS = weaveTerm(px.x, px.y, iS), thD = weaveTerm(px.y, px.x, iD);
-  float wvsB = 1. - uFade * (0.18 * (1. - thS) + 0.06 * iS), wvdB = 1. - uFade * (0.10 * (1. - thS) + 0.15 * iS);
-  float wvsD = 1. - uFade * (0.18 * (1. - thD) + 0.06 * iD), wvdD = 1. - uFade * (0.10 * (1. - thD) + 0.15 * iD);
-  vec3 c = vec3(0.);
-  if (fA > 0.001) c += fA * face(n, vec3(0., 1., 0.), V, L1, L2, ao, K, wvsB, wvdB, 1., 0.);
-  if (fA < 0.999) c += (1. - fA) * face(n, vec3(1., 0., 0.), V, L1, L2, ao, K, wvsD, wvdD, gd, ff);
-  vec3 col = pow(1. - exp(-1.6 * c), vec3(1. / 2.2));
+  float thS = weaveTerm(px.x, px.y, iS);
+  float wvs = 1. - uFade * (0.18 * (1. - thS) + 0.06 * iS);
+  // shade: the curl; the bright face turns down and away over its last few u, the dark face comes out from under it
+  float v = 0., shade = 1. - ${f(SILK.roll.depth)} * rr;
+  if (fA > 0.001) {
+    // bright face: warp threads vertical; soft anisotropic bands over a raised floor, plus the glint of the horizontal threads
+    vec3 T = normalize(vec3(0., 1., 0.) - n.y * n);
+    vec3 T1 = normalize(T - 0.05 * n), T2 = normalize(T + 0.12 * n);
+    float cb = ${f(SILK.ambient)};
+    for (int i = 0; i < 2; i++) {
+      vec3 L = i == 0 ? L1 : L2; vec3 H = i == 0 ? H1 : H2;
+      float d1 = dot(T1, H), d2 = dot(T2, H), nl = dot(n, L);
+      // the band: a gentle ramp over |T·H| from 0 to bandFar, about twice as wide as the old lobe, so its edges are soft
+      // but it still reaches the floor between bands
+      float sp1 = (1. - sst(0., ${f(SILK.bandFar)}, abs(d1))) * sst(-0.1, 0.25, nl);
+      float sp2 = pow(max(1. - d2 * d2, 0.), 11.);
+      cb += 0.5 * (${f(SILK.band)} * K * sp1 * wvs + 0.03 * sp2 * wvs);
+    }
+    float py = px.y / uPitch, var = 1. + ${f(SILK.threadVar)} * (2. * hash1(floor(py)) - 1.);
+    float pr = 0.5 + 0.5 * cos(2. * PI * py); pr *= pr;
+    vec3 Th = normalize(vec3(1., 0., 0.) - n.x * n); float dh = dot(Th, Hh);
+    float hl = pow(max(1. - dh * dh, 0.), ${f(SILK.threadExp / 2)});
+    // in display terms: each thread a little brighter or darker than its neighbours, a fine gap between threads,
+    // and the thin glint along each horizontal thread laid over the darker parts
+    float vb = tone(cb * ao * shade) * var * (1. - ${f(SILK.threadGap)} * (1. - pr));
+    vb += ${f(SILK.threadGain)} * hl * pr * (1. - vb);
+    v += fA * clamp(vb, 0., 1.);
+  }
+  if (fA < 0.999) {
+    // dark face: weft threads horizontal; at rest only the vertical threads glint, weakly. A moving fold adds its line.
+    float pxx = px.x / uPitch, var = 1. + ${f(SILK.threadVar)} * (2. * hash1(floor(pxx) + 517.) - 1.);
+    float pr = 0.5 + 0.5 * cos(2. * PI * pxx); pr *= pr; pr *= pr;
+    vec3 Tv = normalize(vec3(0., 1., 0.) - n.y * n); float v1 = dot(Tv, Hv1), v2 = dot(Tv, Hv2);
+    float lv = 0.5 * (pow(max(1. - v1 * v1, 0.), ${f(SILK.darkExp / 2)}) + pow(max(1. - v2 * v2, 0.), ${f(SILK.darkExp / 2)}));
+    float cd = ${f(SILK.darkBase)} + ${f(SILK.darkGain)} * var * pr * lv;
+    if (zf > 0.001) {
+      vec3 T = normalize(vec3(1., 0., 0.) - n.x * n), T1 = normalize(T - 0.05 * n);
+      float e1 = mix(80., ${f(FOOT.expo / 2)}, ff), k1 = K * (1. + ${f(FOOT.gain)} * ff);
+      for (int i = 0; i < 2; i++) {
+        vec3 L = i == 0 ? L1 : L2; vec3 H = i == 0 ? H1 : H2;
+        float d1 = dot(T1, H);
+        cd += 0.5 * ${f(SILK.darkFold)} * zf * k1 * gd * pow(max(1. - d1 * d1, 0.), e1) * sst(-0.1, 0.25, dot(n, L));
+      }
+    }
+    v += (1. - fA) * tone(cd * ao * shade);
+  }
+  vec3 col = mix(vec3(${SILK.lo.map(f).join(', ')}), vec3(${SILK.hi.map(f).join(', ')}), v);
   gl_FragColor = vec4(col * cov, cov);
 }`;
+
 export function makeSilkGL(canvas) {
   const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true, premultipliedAlpha: true, alpha: true });
   if (!gl) return null;
