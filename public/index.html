@@ -603,8 +603,11 @@ footer a:hover { color: var(--fg); }
 .xv-pv { position: relative; background: var(--bg-pv); min-height: 0; }
 .xv-pv-frame { position: absolute; inset: 0; }
 .xv-pv iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-.xv-replay {
-  position: absolute; right: 16px; bottom: 16px; z-index: 3;
+.xv-pv-ctrls {
+  position: absolute; right: 16px; bottom: 16px; z-index: 4;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.xv-pvbtn {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 12px; border-radius: 999px;
   border: 1px solid rgba(255,255,255,.14);
@@ -614,25 +617,37 @@ footer a:hover { color: var(--fg); }
   font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace;
   transition: border-color 220ms var(--ease), color 220ms var(--ease), background-color 220ms var(--ease), transform 220ms var(--ease);
 }
-.xv-replay:hover { border-color: var(--amber-rim); color: #FFB547; background: rgba(14,14,16,.88); }
-.xv-replay:active { transform: scale(.95); }
-.xv-replay svg { display: block; transition: transform 480ms var(--ease); }
-.xv-replay.spin svg { transform: rotate(-360deg); }
+.xv-pvbtn:hover { border-color: var(--amber-rim); color: #FFB547; background: rgba(14,14,16,.88); }
+.xv-pvbtn:active { transform: scale(.95); }
+.xv-pvbtn svg { display: block; transition: transform 480ms var(--ease); }
+.xv-pvbtn.spin svg { transform: rotate(-360deg); }
+.xv-p.fs {
+  inset: 0; max-width: none; border-radius: 0;
+  grid-template-columns: 1fr;
+}
+.xv-p.fs .xv-side { display: none; }
+.xv-p.fs .xv-pv { height: 100%; }
+.xv-p.fs .xv-x {
+  background: rgba(14,14,16,.74); border-color: rgba(255,255,255,.16); color: #EDEDED;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+.xv-p.fs .xv-x:hover { border-color: var(--amber-rim); color: #FFB547; background: rgba(14,14,16,.9); }
 .xv-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
-.xv-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 28px 68px 18px 28px; }
+.xv-hd { padding: 28px 28px 18px 28px; }
+.xv-hd-top { padding-right: 44px; }
 .xv-hd h2 { font-size: clamp(28px, 3vw, 44px); line-height: 1; letter-spacing: -.045em; margin-top: 8px; color: var(--fg); }
 .xv-hd .no { color: var(--amber-text); }
 .xv-sub { margin-top: 10px; font-size: 14px; line-height: 1.45; font-weight: 400; letter-spacing: -.015em; color: var(--fg-soft); }
 .xv-sub[hidden] { display: none; }
-.xv-hd-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
-.xv-open { display: inline-block; transition: color 240ms var(--ease); }
-.xv-open:hover { color: var(--fg); }
-.xv-share {
-  display: inline-flex; align-items: center; gap: 5px;
+.xv-hd-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.xv-hd-links { display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.xv-open, .xv-share {
+  display: inline-flex; align-items: center; gap: 4px;
   background: none; border: 0; padding: 0; color: var(--dim);
   transition: color 240ms var(--ease);
 }
-.xv-share:hover { color: var(--fg); }
+.xv-open:hover, .xv-share:hover { color: var(--fg); }
 .xv-share.ok { color: var(--amber-text); }
 .xv-note {
   margin: 0 28px 14px; padding: 11px 14px; border-radius: 10px;
@@ -642,23 +657,33 @@ footer a:hover { color: var(--fg); }
 .xv-note[hidden] { display: none; }
 .xv-note-lbl { flex: 0 0 auto; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--amber-text); }
 .xv-note p { font-size: 13px; line-height: 1.5; font-weight: 400; letter-spacing: -.01em; color: var(--fg-soft); }
-.xv-nav { display: inline-flex; gap: 6px; margin-left: auto; }
-.xv-navbtn {
-  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border-strong);
-  background: var(--surface); color: var(--fg); display: grid; place-items: center;
-  font: 400 13px/1 "JetBrains Mono", ui-monospace, monospace;
-  transition: border-color 200ms, background-color 200ms, color 200ms, transform 200ms var(--ease);
+.xv-nav {
+  display: inline-flex; align-items: center; margin-left: auto;
+  height: 28px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  overflow: hidden;
+  transition: border-color 220ms var(--ease);
 }
-.xv-navbtn:hover { border-color: var(--amber-rim); color: var(--amber-text); background: var(--surface-hover); }
-.xv-navbtn:active { transform: scale(.92); }
+.xv-nav:hover { border-color: var(--amber-rim); }
+.xv-navbtn {
+  width: 34px; height: 100%; border: 0; background: transparent; color: var(--fg-soft);
+  display: grid; place-items: center;
+  transition: background-color 200ms var(--ease), color 200ms var(--ease);
+}
+.xv-navbtn + .xv-navbtn { border-left: 1px solid var(--border); }
+.xv-navbtn svg { display: block; transition: transform 200ms var(--ease); }
+.xv-navbtn:hover { background: var(--surface-hover); color: var(--amber-text); }
+.xv-navbtn[data-dir="-1"]:hover svg { transform: translateX(-1.5px); }
+.xv-navbtn[data-dir="1"]:hover svg { transform: translateX(1.5px); }
+.xv-navbtn:active { background: var(--surface-hover); }
 .xv-x {
-  position: absolute; top: 16px; right: 16px; z-index: 5; width: 40px; height: 40px; border-radius: 50%;
+  position: absolute; top: 16px; right: 16px; z-index: 6; width: 40px; height: 40px; border-radius: 50%;
   border: 1px solid var(--border); background: var(--surface); color: var(--fg);
   display: grid; place-items: center;
-  transition: background 280ms var(--ease), transform 280ms var(--ease), border-color 280ms var(--ease);
+  transition: background 280ms var(--ease), transform 280ms var(--ease), border-color 280ms var(--ease), color 280ms var(--ease);
 }
 .xv-x:hover { background: var(--surface-hover); border-color: var(--border-strong); transform: rotate(90deg); }
-.xv-x:focus-visible, .xv-tab:focus-visible, .xv-btn:focus-visible, .xv-navbtn:focus-visible, .xv-replay:focus-visible, .xv-share:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+.xv-x:focus-visible, .xv-tab:focus-visible, .xv-btn:focus-visible, .xv-navbtn:focus-visible, .xv-pvbtn:focus-visible, .xv-open:focus-visible, .xv-share:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
 .xv-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--border); }
 .xv-tabs { position: relative; display: flex; gap: 18px; flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .xv-tabs::-webkit-scrollbar { display: none; }
@@ -687,10 +712,14 @@ footer a:hover { color: var(--fg); }
 
 @media (max-width: 760px) {
   .xv-p { inset: 5vh 0 0; border-radius: 20px 20px 0 0; grid-template-columns: 1fr; grid-template-rows: 42vh auto; overflow-y: auto; overscroll-behavior: contain; display: block; }
+  .xv-p.fs { inset: 0; border-radius: 0; overflow: hidden; }
+  .xv-p.fs::before { display: none; }
   .xv-pv { height: 42vh; }
-  .xv-replay { right: 12px; bottom: 12px; }
+  .xv-p.fs .xv-pv { height: 100%; }
+  .xv-pv-ctrls { right: 12px; bottom: 12px; }
   .xv-side { border-left: 0; border-top: 1px solid var(--border); }
-  .xv-hd { padding: 22px 58px 16px 20px; }
+  .xv-hd { padding: 22px 20px 16px 20px; }
+  .xv-hd-top { padding-right: 38px; }
   .xv-note { margin: 0 20px 12px; }
   .xv-bar { padding: 0 20px; flex-wrap: wrap; align-items: flex-end; }
   .xv-tabs { flex: 1 1 100%; }
@@ -803,24 +832,37 @@ footer a:hover { color: var(--fg); }
     <button class="xv-x" id="xvx" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
     <div class="xv-pv st" id="xvpv">
       <div class="xv-pv-frame" id="xvpvframe"></div>
-      <button class="xv-replay" id="xvreplay" type="button" aria-label="Replay study" title="Replay (R)">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-        <span>Replay</span>
-      </button>
+      <div class="xv-pv-ctrls">
+        <button class="xv-pvbtn" id="xvreplay" type="button" aria-label="Replay study" title="Replay (R)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Replay</span>
+        </button>
+        <button class="xv-pvbtn" id="xvfsbtn" type="button" aria-label="Toggle full screen" title="Full screen (F)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          <span id="xvfslbl">Full screen</span>
+        </button>
+      </div>
     </div>
     <div class="xv-side">
       <div class="xv-hd st">
-        <div style="min-width:0;flex:1">
+        <div class="xv-hd-top">
           <span class="mono no" id="xvno"></span>
           <h2 id="xvt"></h2>
           <p class="xv-sub" id="xvsub" hidden></p>
-          <div class="xv-hd-meta">
-            <a class="mono xv-open" id="xvopen" href="#">Open full screen ↗</a>
-            <button class="mono xv-share" id="xvshare" type="button" aria-label="Copy link to this study" title="Copy direct link">Share ↗</button>
-            <div class="xv-nav">
-              <button class="xv-navbtn" id="xvprev" type="button" aria-label="Previous study" title="Previous (←)">←</button>
-              <button class="xv-navbtn" id="xvnext" type="button" aria-label="Next study" title="Next (→)">→</button>
-            </div>
+        </div>
+        <div class="xv-hd-meta">
+          <div class="xv-hd-links">
+            <button class="mono xv-open" id="xvfs" type="button" title="Full screen (F)">Full screen ⤢</button>
+            <a class="mono xv-open" id="xvopen" href="#" target="_blank" rel="noopener">New tab ↗</a>
+            <button class="mono xv-share" id="xvshare" type="button" aria-label="Copy link to this study" title="Copy direct link">Share</button>
+          </div>
+          <div class="xv-nav" role="group" aria-label="Navigate studies">
+            <button class="xv-navbtn" id="xvprev" data-dir="-1" type="button" aria-label="Previous study" title="Previous (←)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+            </button>
+            <button class="xv-navbtn" id="xvnext" data-dir="1" type="button" aria-label="Next study" title="Next (→)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+            </button>
           </div>
         </div>
       </div>
@@ -1374,7 +1416,20 @@ footer a:hover { color: var(--fg); }
     cp.textContent = 'Copied ✓'; cp.classList.add('ok'); clearTimeout(cp._t); cp._t = setTimeout(() => { cp.textContent = 'Copy'; cp.classList.remove('ok'); }, 1600);
   });
 
-  const pvFrame = $('xvpvframe'), replayBtn = $('xvreplay'), shareBtn = $('xvshare');
+  const pvFrame = $('xvpvframe'), replayBtn = $('xvreplay'), shareBtn = $('xvshare'), fsBtn = $('xvfsbtn'), fsLbl = $('xvfslbl'), fsHdrBtn = $('xvfs');
+  let isFs = false;
+
+  function setFullscreen(on) {
+    isFs = Boolean(on);
+    P.classList.toggle('fs', isFs);
+    fsLbl.textContent = isFs ? 'Exit' : 'Full screen';
+    fsBtn.setAttribute('aria-label', isFs ? 'Exit full screen' : 'Enter full screen');
+    fsBtn.title = isFs ? 'Exit full screen (Esc / F)' : 'Full screen (F)';
+    $('xvx').setAttribute('aria-label', isFs ? 'Exit full screen' : 'Close');
+    if (!isFs) requestAnimationFrame(moveInk);
+  }
+  fsBtn.addEventListener('click', () => setFullscreen(!isFs));
+  fsHdrBtn.addEventListener('click', () => setFullscreen(true));
 
   function mountModalPreview(p) {
     pvFrame.innerHTML = `<iframe src="/${p.slug}/" title="${p.title} live preview"></iframe>`;
@@ -1393,10 +1448,10 @@ footer a:hover { color: var(--fg); }
     if (!cur) return;
     const url = `${location.origin}${location.pathname}#${cur.slug}`;
     try { await navigator.clipboard.writeText(url); } catch { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-    shareBtn.textContent = 'Link copied ✓';
+    shareBtn.textContent = 'Copied ✓';
     shareBtn.classList.add('ok');
     clearTimeout(shareBtn._t);
-    shareBtn._t = setTimeout(() => { shareBtn.textContent = 'Share ↗'; shareBtn.classList.remove('ok'); }, 1600);
+    shareBtn._t = setTimeout(() => { shareBtn.textContent = 'Share'; shareBtn.classList.remove('ok'); }, 1600);
   });
 
   function populate(p) {
@@ -1407,7 +1462,7 @@ footer a:hover { color: var(--fg); }
     const noteWrap = $('xvnote'), noteTxt = $('xvnotetxt');
     if (p.note) { noteTxt.textContent = p.note; noteWrap.hidden = false; } else { noteTxt.textContent = ''; noteWrap.hidden = true; }
     $('xvopen').href = `/${p.slug}/`;
-    shareBtn.textContent = 'Share ↗'; shareBtn.classList.remove('ok');
+    shareBtn.textContent = 'Share'; shareBtn.classList.remove('ok');
     mountModalPreview(p);
     [...$('xvtabs').querySelectorAll('.xv-tab')].forEach(b => {
       const has = Boolean(p.code && p.code[b.dataset.k]);
@@ -1447,6 +1502,7 @@ footer a:hover { color: var(--fg); }
     if (busy || cur) return; cur = data[slug]; if (!cur) return location.assign(`/${slug}/`);
     card = el && el.classList.contains('card') ? el : null;
     busy = true;
+    setFullscreen(false);
     window.__lumenModalOpen = true;
     window.__lumenHibernate && window.__lumenHibernate();
     document.documentElement.style.overflow = 'hidden';
@@ -1466,6 +1522,7 @@ footer a:hover { color: var(--fg); }
   function close(fromPop) {
     if (!cur || busy) return;
     if (!fromPop && history.state && history.state.lumen) return history.back();
+    setFullscreen(false);
     busy = true;
     const end = () => {
       xv.classList.remove('open'); xv.setAttribute('aria-hidden', 'true');
@@ -1492,14 +1549,16 @@ footer a:hover { color: var(--fg); }
   }
   $('grid').addEventListener('click', onPieceClick);
   $('idxlist').addEventListener('click', onPieceClick);
-  $('xvx').addEventListener('click', () => close());
-  bd.addEventListener('click', () => close());
+  $('xvx').addEventListener('click', () => isFs ? setFullscreen(false) : close());
+  bd.addEventListener('click', () => isFs ? setFullscreen(false) : close());
   addEventListener('popstate', () => { if (cur) close(true); });
-  addEventListener('resize', () => cur && moveInk());
+  addEventListener('resize', () => cur && !isFs && moveInk());
   document.addEventListener('keydown', e => {
     if (!cur) return;
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); replay(); }
+    const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    if (e.key === 'Escape') { e.preventDefault(); isFs ? setFullscreen(false) : close(); }
+    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) { e.preventDefault(); replay(); }
+    if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !inField) { e.preventDefault(); setFullscreen(!isFs); }
     if (e.key === 'ArrowLeft' && !$('xvtabs').contains(document.activeElement)) { e.preventDefault(); step(-1); }
     if (e.key === 'ArrowRight' && !$('xvtabs').contains(document.activeElement)) { e.preventDefault(); step(1); }
     if (e.key === 'Tab') {
