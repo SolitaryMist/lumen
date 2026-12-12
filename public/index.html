@@ -274,7 +274,7 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
 /* tactile dual-position optical shutter theme switch */
 .top-r { justify-self: end; display: flex; align-items: center; gap: 8px; }
 .theme-switch {
-  position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; align-items: center;
+  position: relative; display: inline-grid; grid-template-columns: 26px 26px; justify-content: space-between; align-items: center;
   width: 68px; height: 34px; padding: 3px; border-radius: 999px;
   border: 1px solid var(--border-strong); background: var(--surface);
   transition: border-color 260ms var(--ease), background-color 260ms var(--ease), box-shadow 260ms var(--ease);
@@ -296,7 +296,7 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   width: 26px; height: 26px; color: var(--dim);
   transition: color 280ms var(--ease), transform 360ms var(--ease);
 }
-.theme-slot svg { width: 13.5px; height: 13.5px; }
+.theme-slot svg { width: 14px; height: 14px; display: block; }
 [data-theme="dark"] .slot-moon { color: var(--amber); transform: scale(1.05); }
 [data-theme="light"] .slot-sun { color: var(--amber-text); transform: rotate(24deg) scale(1.05); }
 
@@ -331,7 +331,9 @@ body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: rise 900m
 
 /* delicate optical telemetry bar at bottom of hero */
 .hero-foot {
-  position: absolute; left: clamp(20px, 5vw, 72px); right: clamp(20px, 5vw, 72px); bottom: 26px;
+  position: absolute; left: 0; right: 0; bottom: 26px;
+  width: 100%; max-width: 1440px; margin: 0 auto;
+  padding: 0 clamp(20px, 5vw, 72px);
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
 .telemetry { display: inline-flex; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
