@@ -52,11 +52,12 @@ export const SOUND = {
   limit: 1.2, out: 1.0, ramp: 0.02,
 };
 
-// ?rec loop: frame 0 is the on-switch 470 ms in (p = 0.6); the off-switch leaves 0.78 s of still off-state before the loop ends
-// holdOn: the dial rests 1.35 s after switching on; holdOff: 0.78 s of still off-state; the two moves share what is left
-export const REC = { fps: 30, frames: 225, ms: 7500, dt: 1 / 240, stepsPerFrame: 8, preroll: 2, p0: 0.6, holdOn: 1.35, holdOff: 0.78,
-  shutter: 0.25, sub: 24, still: 5 };
-REC.D = (7.5 - REC.holdOn - REC.holdOff) / 2 - MOVE.backS;   // 2.465 s per scripted move
+// ?rec loop (7.5 s): frame 0 is the on-switch 470 ms in (p = 0.6). After it settles the dial rests holdA, then a guided
+// drag carries it from p = 1 back to p = 0.5 and home again over drag s (raised cosine, so each leg eases in and out),
+// rests holdB, switches off, and rests holdOff before the next on-switch. All moves are the 1100 ms flip.
+export const REC = { fps: 30, frames: 225, ms: 7500, dt: 1 / 240, stepsPerFrame: 8, preroll: 2, p0: 0.6,
+  holdA: 0.6, drag: 2.7, dragTo: 0.5, holdB: 0.78, holdOff: 0.78, shutter: 0.25, sub: 24, still: 5 };
+REC.D = MOVE.D;
 
 // ---------- math ----------
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -78,9 +79,13 @@ export const pOf = cx => (cx - CX0) / TRAVEL;
 // The direct term never exceeds its value at the first recorded frame (p = 0.6, mid-kick), so that
 // frame stays the brightest one; the sun is a little more frontal mid-sweep, and this holds it level.
 let peakRef = null;
+// 1% under the first frame's own level, so the frames that lead into it (more frontal sun) stay just below it
+const PEAK_MARGIN = 0.99;
+let kRef0 = null;
+export const kCap = () => (kRef0 ??= recK(0));
 export function directOf(tx, ty, k) { return (1 + LIGHT.kWall * k) / Math.hypot(tx, ty, 1); }
 export function peakCap(tx, ty, k) {
-  const ref = peakRef ??= directOf(...tau(REC.p0), recK(0));
+  const ref = peakRef ??= directOf(...tau(REC.p0), recK(0)) * PEAK_MARGIN;
   return (1 + LIGHT.kWall * k) * Math.min(1, ref / directOf(tx, ty, k));
 }
 // the drift as a fraction 0…1 of its travel, u s after it starts: ease in over a, steady for L, ease out over b
@@ -138,24 +143,27 @@ const TA = (() => {   // time from the on-switch's start to p = 0.6
   for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (movePos(m, mid) < want) lo = mid; else hi = mid; }
   return (lo + hi) / 2;
 })();
-const OFF_AT = -TA + REC.D + MOVE.backS + REC.holdOn;   // the off move starts here (≈ 2.98 s)
+const DRAG_AT = -TA + REC.D + MOVE.backS + REC.holdA;            // the guided drag starts here (≈ 1.45 s)
+const OFF_AT = DRAG_AT + REC.drag + REC.holdB;                     // the off move starts here (≈ 4.93 s)
+// the guided drag: p = 1 − (1 − dragTo)·(1 − cos 2πu)/2 over u = 0…1
+export const dragX = u => CX1 - TRAVEL * (1 - REC.dragTo) * (1 - Math.cos(TAU * clamp(u, 0, 1))) / 2;
 const A_MOVE = makeMove(-TA, CX0, 0, true, REC.D), A_NEXT = makeMove(7.5 - TA, CX0, 0, true, REC.D), B_MOVE = makeMove(OFF_AT, CX1, 0, false, REC.D);
 function recMove(t) { return t >= 7.5 - TA ? A_NEXT : t >= OFF_AT ? B_MOVE : A_MOVE; }
 // the drift in the loop: starts during the on move, eases out during the off move, and returns to zero once the
 // off move has put the sun below the window (gate 0), so frame 224 leads into frame 0 exactly
 const DR_S = -TA + DRIFT.start * REC.D, DR_L = OFF_AT - DR_S - DRIFT.rampIn, DR_RESET = OFF_AT + REC.D;
 export function recDrift(t) { t = mod(t, 7.5); return t >= DR_RESET ? 0 : driftProfile(t - DR_S, DRIFT.rampIn, DR_L, DRIFT.rampOut); }
-export function recX(t) { t = mod(t, 7.5); return movePos(recMove(t), t); }
+export function recX(t) { t = mod(t, 7.5); return t >= DRAG_AT && t < DRAG_AT + REC.drag ? dragX((t - DRAG_AT) / REC.drag) : movePos(recMove(t), t); }
 export function recV(t) { const h = 1 / 4800; return (recX(t + h) - recX(t - h)) / (2 * h); }
-// the loop's moves are slower than a click's; the motion lift is read against the move's own pace so the stirred air
-// (shaft, motes, sound) is as strong as in a 1.1 s flip
-export const recK = t => kOf(recV(t) * REC.D / MOVE.D);
+export const recK = t => kOf(recV(t));
 export const recChecked = t => { t = mod(t, 7.5); return t < OFF_AT || t >= 7.5 - TA; };
 export function recEvents() {
   const q = ms => Math.round(ms * SR / 1000) / SR * 1000;
   const ev = [
     { tMs: q(mod(-TA, 7.5) * 1000), type: 'start', dir: 'on' },
     { tMs: q(mod(-TA + REC.D, 7.5) * 1000), type: 'settle', dir: 'on' },
+    { tMs: q(DRAG_AT * 1000), type: 'drag', dir: 'start' },
+    { tMs: q((DRAG_AT + REC.drag) * 1000), type: 'drag', dir: 'end' },
     { tMs: q(OFF_AT * 1000), type: 'start', dir: 'off' },
     { tMs: q((OFF_AT + REC.D) * 1000), type: 'settle', dir: 'off' },
   ];
@@ -518,6 +526,8 @@ const STYLE = `
 .sn-sound:hover, .sn-sound:focus-visible { color: #E8E6E1; }
 .sn-sound:focus-visible { outline: 2px solid rgba(232, 230, 225, 0.6); outline-offset: 4px; }
 .sn-og .sn-hint, .sn-og .sn-sound { display: none; }
+/* the share card: a soft vignette carries the page to all four edges */
+.sn-card { background: radial-gradient(75% 95% at 50% 48%, #101011 0%, #0B0B0C 60%, #060607 100%); }
 @media (prefers-reduced-motion: reduce) {
   .sn-body, .sn-label, .sn-hint { transition: none; }
   .sn-label { transform: none; }
@@ -556,7 +566,7 @@ export function mountSunlight(root, opts = {}) {
   const rec = !!opts.rec, og = !!opts.og, still = rec || og;
   injectStyle();
   const host = document.createElement('div');
-  host.className = 'sn-root' + (still ? ' sn-og' : '');
+  host.className = 'sn-root' + (still ? ' sn-og' : '') + (og ? ' sn-card' : '');
   host.style.cssText = 'position:absolute;inset:0;';
   const uid = `sn${++INSTANCES}`;
   host.innerHTML = TEMPLATE(uid);
@@ -612,7 +622,8 @@ export function mountSunlight(root, opts = {}) {
   // one drawn frame: samples [{ x (landscape cx), k, w }], dust time
   function sampleOf(x, k, w, dr = 0) {
     const p = pOf(x), [tx0, ty] = tau(p), tx = tx0 + dr * DRIFT_TX, D = Lyt.dial, sc = Lyt.sc;
-    return { tx, ty, cx: (D.cx0 + p * (D.cx1 - D.cx0)) / sc, w, g: gateOf(p), kw: peakCap(tx, ty, k), kv: 1 + LIGHT.kVol * k, kd: 1 + LIGHT.kDust * k, p };
+    const kc = Math.min(k, kCap());   // the shaft and motes never lift past their level at the first recorded frame
+    return { tx, ty, cx: (D.cx0 + p * (D.cx1 - D.cx0)) / sc, w, g: gateOf(p), kw: peakCap(tx, ty, k), kv: 1 + LIGHT.kVol * kc, kd: 1 + LIGHT.kDust * kc, p };
   }
   function paint(samples, dustT, dotP) {
     const T = Lyt.track, sc = Lyt.sc, H = T.h / sc;
@@ -651,9 +662,11 @@ export function mountSunlight(root, opts = {}) {
 
   // ---------- live ----------
   // mode: 'move' (scripted curve), 'spring' (after a release), 'drag', 'rest'
-  const S = { t: 0, acc: 0, checked: false, mode: 'rest', dr: { r0: 0, t0: Infinity, frozen: 0 }, x: CX0, v: 0, m: null, lpV: 0, dustT: 0, rm: null, demo: null, entry: null, shown: false, settled: true };
-  function curX() { return S.mode === 'move' ? movePos(S.m, S.t) : S.mode === 'spring' ? shown(S.x) : S.x; }
-  function curV() { return S.mode === 'move' ? moveVel(S.m, S.t) : S.mode === 'drag' ? S.lpV : S.v; }
+  const S = { t: 0, acc: 0, checked: false, mode: 'rest', dr: { r0: 0, t0: Infinity, frozen: 0 }, g0: 0, x: CX0, v: 0, m: null, lpV: 0, dustT: 0, rm: null, demo: null, entry: null, shown: false, settled: true };
+  // 'guide': the autoplay drag of the loop, a pure function of time
+  const guideX = t => dragX((t - S.g0) / REC.drag);
+  function curX() { return S.mode === 'move' ? movePos(S.m, S.t) : S.mode === 'spring' ? shown(S.x) : S.mode === 'guide' ? guideX(S.t) : S.x; }
+  function curV() { return S.mode === 'move' ? moveVel(S.m, S.t) : S.mode === 'drag' ? S.lpV : S.mode === 'guide' ? (guideX(S.t + 1e-3) - guideX(S.t - 1e-3)) / 2e-3 : S.v; }
   function syncAria() { sw.setAttribute('aria-checked', String(S.checked)); }
   function toggleTo(onState, src) {
     if (onState === S.checked && S.mode !== 'spring' && S.mode !== 'drag') return;
@@ -663,9 +676,10 @@ export function mountSunlight(root, opts = {}) {
       if (src !== 'demo' && src !== 'entry') settleSound(onState, S.x);
       return;
     }
-    const x = curX(), v = curV(), D = src === 'demo' ? REC.D : MOVE.D;
+    const x = curX(), v = curV(), D = MOVE.D;
     S.m = makeMove(S.t, x, v, onState, D); S.mode = 'move';
-    if (onState) driftOn(S.t + DRIFT.start * D); else driftOff(); S.settled = false; S.quiet = src === 'demo' || src === 'entry'; S.dir = onState;
+    if (onState) driftOn(S.t + DRIFT.start * D); else driftOff();
+    S.settled = false; S.quiet = src === 'demo' || src === 'entry'; S.dir = onState;
   }
   // sound
   let ctx = null, master = null, lim = null, air = null, soundOn = true, lastSettle = -1e9;
@@ -747,6 +761,8 @@ export function mountSunlight(root, opts = {}) {
       S.v += a * dt; S.x += S.v * dt;
       if (!S.settled && Math.abs(S.x - S.target) < 0.5) { S.settled = true; settleSound(S.dir, S.x); }
       if (Math.abs(S.x - S.target) < 0.01 && Math.abs(S.v) < 0.5) { S.x = S.target; S.v = 0; S.mode = 'rest'; }
+    } else if (S.mode === 'guide') {
+      if (S.t - S.g0 >= REC.drag) { S.x = CX1; S.v = 0; S.mode = 'rest'; }
     } else if (S.mode === 'move') {
       const r = S.t - S.m.t0;
       if (!S.settled && r >= S.m.D) { S.settled = true; if (!S.quiet) settleSound(S.m.on, movePos(S.m, S.t)); }
@@ -758,8 +774,13 @@ export function mountSunlight(root, opts = {}) {
   function driftNow(t) { const d = S.dr; if (reduced) return 0; if (d.t0 === Infinity) return d.frozen; return d.r0 + (1 - d.r0) * driftProfile(t - d.t0, DRIFT.rampIn, DR_L, DRIFT.rampOut); }
   function driftOn(t0) { const r = driftNow(S.t); S.dr = { r0: r, t0, frozen: r }; }
   function driftOff() { const r = driftNow(S.t); S.dr = { r0: r, t0: Infinity, frozen: r }; }
-  const restOn = () => REC.holdOn;     // on-state hold of the loop
-  const restOff = () => REC.holdOff;   // off-state hold of the loop
+  // autoplay without a mouse follows the loop: on → rest holdA → guided drag → rest holdB → off → rest holdOff → on …
+  function demoStep(t) {
+    const d = S.demo;
+    if (d.phase === 'on') { toggleTo(true, 'demo'); d.phase = 'drag'; d.next = t + MOVE.D + MOVE.backS + REC.holdA; }
+    else if (d.phase === 'drag') { S.g0 = t; S.x = CX1; S.v = 0; S.mode = 'guide'; d.phase = 'off'; d.next = t + REC.drag + REC.holdB; }
+    else { toggleTo(false, 'demo'); d.phase = 'on'; d.next = t + MOVE.D + MOVE.backS + REC.holdOff; }
+  }
   let lastNow = 0;
   function frameLive(now) {
     const el = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;
@@ -767,12 +788,10 @@ export function mountSunlight(root, opts = {}) {
     while (S.acc >= REC.dt && n < 48) { stepLive(REC.dt); S.acc -= REC.dt; n++; }
     if (n === 48) S.acc = 0;
     const t = S.t;
-    if (S.entry && t >= S.entry.at) { S.entry = null; toggleTo(true, 'entry'); if (S.demoPlan) S.demo = { next: t + MOVE.D + MOVE.backS + restOn() }; }
-    if (S.demo && t >= S.demo.next && S.mode === 'rest') {
-      const to = !S.checked; toggleTo(to, 'demo'); S.demo.next = t + REC.D + MOVE.backS + (to ? restOn() : restOff());
-    }
+    if (S.entry && t >= S.entry.at) { S.entry = null; toggleTo(true, 'entry'); if (S.demoPlan) S.demo = { phase: 'drag', next: t + MOVE.D + MOVE.backS + REC.holdA }; }
+    if (S.demo && t >= S.demo.next && S.mode === 'rest') demoStep(t);
     if (!S.shown) { S.shown = true; host.classList.add('sn-shown'); }
-    const x = curX(), v = curV(), k = reduced ? 0 : kOf(S.mode === 'move' ? v * S.m.D / MOVE.D : v);
+    const x = curX(), v = curV(), k = reduced ? 0 : kOf(v);
     let samples, dotP = pOf(x);
     if (S.rm) {
       const m = clamp((t - S.rm.t0) / (REDUCED.ms / 1000), 0, 1);
