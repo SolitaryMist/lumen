@@ -423,11 +423,13 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
 }
 .card.in:hover::after { opacity: 1; }
 
-.pv { position: absolute; inset: 0; filter: var(--pv-unlit); transition: filter 340ms var(--ease), transform 500ms var(--ease); }
+.pv { position: absolute; inset: 0; background: var(--bg-pv); filter: var(--pv-unlit); transition: filter 340ms var(--ease), transform 500ms var(--ease); }
 .card.lit .pv, .card:hover .pv { filter: none; }
 .card.ph-card .pv { filter: grayscale(1) brightness(.3); }
 .card.ph-card.lit .pv, .card.ph-card:hover .pv { filter: grayscale(1) brightness(.85); }
-.pv iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
+.pv-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.pv iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; opacity: 0; transition: opacity 280ms var(--ease); }
+.pv iframe.ready { opacity: 1; }
 
 .meta {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
@@ -599,14 +601,47 @@ footer a:hover { color: var(--fg); }
 }
 .xv-sw.b { top: auto; bottom: 0; }
 .xv-pv { position: relative; background: var(--bg-pv); min-height: 0; }
+.xv-pv-frame { position: absolute; inset: 0; }
 .xv-pv iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.xv-replay {
+  position: absolute; right: 16px; bottom: 16px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(14,14,16,.72); color: #EDEDED;
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 220ms var(--ease), color 220ms var(--ease), background-color 220ms var(--ease), transform 220ms var(--ease);
+}
+.xv-replay:hover { border-color: var(--amber-rim); color: #FFB547; background: rgba(14,14,16,.88); }
+.xv-replay:active { transform: scale(.95); }
+.xv-replay svg { display: block; transition: transform 480ms var(--ease); }
+.xv-replay.spin svg { transform: rotate(-360deg); }
 .xv-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
-.xv-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 28px 68px 20px 28px; }
+.xv-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 28px 68px 18px 28px; }
 .xv-hd h2 { font-size: clamp(28px, 3vw, 44px); line-height: 1; letter-spacing: -.045em; margin-top: 8px; color: var(--fg); }
 .xv-hd .no { color: var(--amber-text); }
-.xv-hd-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.xv-sub { margin-top: 10px; font-size: 14px; line-height: 1.45; font-weight: 400; letter-spacing: -.015em; color: var(--fg-soft); }
+.xv-sub[hidden] { display: none; }
+.xv-hd-meta { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
 .xv-open { display: inline-block; transition: color 240ms var(--ease); }
 .xv-open:hover { color: var(--fg); }
+.xv-share {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: none; border: 0; padding: 0; color: var(--dim);
+  transition: color 240ms var(--ease);
+}
+.xv-share:hover { color: var(--fg); }
+.xv-share.ok { color: var(--amber-text); }
+.xv-note {
+  margin: 0 28px 14px; padding: 11px 14px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface);
+  display: flex; align-items: baseline; gap: 10px;
+}
+.xv-note[hidden] { display: none; }
+.xv-note-lbl { flex: 0 0 auto; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--amber-text); }
+.xv-note p { font-size: 13px; line-height: 1.5; font-weight: 400; letter-spacing: -.01em; color: var(--fg-soft); }
 .xv-nav { display: inline-flex; gap: 6px; margin-left: auto; }
 .xv-navbtn {
   width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border-strong);
@@ -623,12 +658,14 @@ footer a:hover { color: var(--fg); }
   transition: background 280ms var(--ease), transform 280ms var(--ease), border-color 280ms var(--ease);
 }
 .xv-x:hover { background: var(--surface-hover); border-color: var(--border-strong); transform: rotate(90deg); }
-.xv-x:focus-visible, .xv-tab:focus-visible, .xv-btn:focus-visible, .xv-navbtn:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+.xv-x:focus-visible, .xv-tab:focus-visible, .xv-btn:focus-visible, .xv-navbtn:focus-visible, .xv-replay:focus-visible, .xv-share:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
 .xv-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 28px; border-bottom: 1px solid var(--border); }
 .xv-tabs { position: relative; display: flex; gap: 18px; flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .xv-tabs::-webkit-scrollbar { display: none; }
-.xv-tab { flex: 0 0 auto; background: none; border: 0; color: var(--dim); font: 400 12px/1 "JetBrains Mono", ui-monospace, monospace; padding: 14px 0; transition: color 200ms; }
-.xv-tab[aria-selected=true] { color: var(--fg); }
+.xv-tab { flex: 0 0 auto; background: none; border: 0; color: var(--dim); font: 400 12px/1 "JetBrains Mono", ui-monospace, monospace; padding: 14px 0; transition: color 200ms, opacity 200ms; }
+.xv-tab.unavail { opacity: .34; }
+.xv-tab.unavail:hover { opacity: .58; }
+.xv-tab[aria-selected=true] { color: var(--fg); opacity: 1; }
 .xv-ink { position: absolute; left: 0; bottom: -1px; height: 1.5px; width: 10px; background: var(--amber); box-shadow: 0 0 8px var(--amber-glow-shadow); transform-origin: 0 0; transition: transform 400ms var(--ease); }
 .xv-acts { display: flex; gap: 6px; }
 .xv-btn { background: none; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--fg); font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace; padding: 7px 12px; transition: border-color 200ms, color 200ms, background-color 200ms; white-space: nowrap; }
@@ -651,8 +688,10 @@ footer a:hover { color: var(--fg); }
 @media (max-width: 760px) {
   .xv-p { inset: 5vh 0 0; border-radius: 20px 20px 0 0; grid-template-columns: 1fr; grid-template-rows: 42vh auto; overflow-y: auto; overscroll-behavior: contain; display: block; }
   .xv-pv { height: 42vh; }
+  .xv-replay { right: 12px; bottom: 12px; }
   .xv-side { border-left: 0; border-top: 1px solid var(--border); }
   .xv-hd { padding: 22px 58px 16px 20px; }
+  .xv-note { margin: 0 20px 12px; }
   .xv-bar { padding: 0 20px; flex-wrap: wrap; align-items: flex-end; }
   .xv-tabs { flex: 1 1 100%; }
   .xv-acts { padding-bottom: 10px; }
@@ -762,14 +801,22 @@ footer a:hover { color: var(--fg); }
   <div class="xv-p" id="xvp" role="dialog" aria-modal="true" aria-labelledby="xvt">
     <div class="xv-rim" id="xvrim"></div><div class="xv-sw" id="xvsw"></div><div class="xv-sw b" id="xvsw2"></div>
     <button class="xv-x" id="xvx" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
-    <div class="xv-pv st" id="xvpv"></div>
+    <div class="xv-pv st" id="xvpv">
+      <div class="xv-pv-frame" id="xvpvframe"></div>
+      <button class="xv-replay" id="xvreplay" type="button" aria-label="Replay study" title="Replay (R)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        <span>Replay</span>
+      </button>
+    </div>
     <div class="xv-side">
       <div class="xv-hd st">
         <div style="min-width:0;flex:1">
           <span class="mono no" id="xvno"></span>
           <h2 id="xvt"></h2>
+          <p class="xv-sub" id="xvsub" hidden></p>
           <div class="xv-hd-meta">
             <a class="mono xv-open" id="xvopen" href="#">Open full screen ↗</a>
+            <button class="mono xv-share" id="xvshare" type="button" aria-label="Copy link to this study" title="Copy direct link">Share ↗</button>
             <div class="xv-nav">
               <button class="xv-navbtn" id="xvprev" type="button" aria-label="Previous study" title="Previous (←)">←</button>
               <button class="xv-navbtn" id="xvnext" type="button" aria-label="Next study" title="Next (→)">→</button>
@@ -777,6 +824,7 @@ footer a:hover { color: var(--fg); }
           </div>
         </div>
       </div>
+      <div class="xv-note st" id="xvnote" hidden><span class="mono xv-note-lbl">Note</span><p id="xvnotetxt"></p></div>
       <div class="xv-bar st">
         <div class="xv-tabs" role="tablist" id="xvtabs"><button class="xv-tab" role="tab" data-k="web">Web</button><button class="xv-tab" role="tab" data-k="swiftui">SwiftUI</button><button class="xv-tab" role="tab" data-k="compose">Compose</button><button class="xv-tab" role="tab" data-k="react">React</button><button class="xv-tab" role="tab" data-k="vue">Vue</button><i class="xv-ink" id="xvink"></i></div>
         <div class="xv-acts"><a class="xv-btn" id="xvgh" target="_blank" rel="noopener">GitHub ↗</a><button class="xv-btn" id="xvcp">Copy</button></div>
@@ -906,6 +954,7 @@ footer a:hover { color: var(--fg); }
     grid.hidden = mode !== 'grid';
     idxList.hidden = mode !== 'index';
     idxFloat.classList.remove('show');
+    if (mode !== 'grid') unmountAllFrames();
     requestAnimationFrame(measure);
   }
   vGridBtn.addEventListener('click', () => setView('grid'));
@@ -913,22 +962,101 @@ footer a:hover { color: var(--fg); }
   navStudies && navStudies.addEventListener('click', () => setView('grid'));
   navIndex && navIndex.addEventListener('click', () => setView('index'));
 
-  // 3D specular tilt on active card (fine pointer only)
-  function attachTilt(el) {
-    if (mobile || reduce) return;
-    el.addEventListener('pointermove', e => {
-      const r = el.getBoundingClientRect();
-      const nx = (e.clientX - r.left) / r.width;
-      const ny = (e.clientY - r.top) / r.height;
-      el.style.setProperty('--rx', ((.5 - ny) * 6).toFixed(2) + 'deg');
-      el.style.setProperty('--ry', ((nx - .5) * 6).toFixed(2) + 'deg');
-      el.style.setProperty('--mx', (nx * 100).toFixed(1) + '%');
-      el.style.setProperty('--my', (ny * 100).toFixed(1) + '%');
-    }, { passive: true });
-    el.addEventListener('pointerleave', () => {
-      el.style.setProperty('--rx', '0deg');
-      el.style.setProperty('--ry', '0deg');
-    }, { passive: true });
+  // Dynamic framework label formatter per study
+  const FW_ORDER = ['web', 'swiftui', 'compose', 'react', 'vue'];
+  const FW_LABEL = { web: 'Web', swiftui: 'SwiftUI', compose: 'Compose', react: 'React', vue: 'Vue' };
+  const fmtFrameworks = code => {
+    const ks = FW_ORDER.filter(k => code && code[k]);
+    return ks.length ? ks.map(k => FW_LABEL[k]).join(' · ') : TAGS;
+  };
+
+  // On-demand live iframe manager with LRU cap & offscreen hibernation
+  const MAX_LIVE = 2;
+  const activeFrames = new Map(); // cardEl -> { iframe, leaveTimer }
+  const hoverTimers = new WeakMap();
+  let visIO = null;
+
+  function unmountFrame(cardEl) {
+    const ht = hoverTimers.get(cardEl);
+    if (ht) { clearTimeout(ht); hoverTimers.delete(cardEl); }
+    const entry = activeFrames.get(cardEl);
+    if (!entry) return;
+    if (entry.leaveTimer) clearTimeout(entry.leaveTimer);
+    try { entry.iframe.src = 'about:blank'; } catch {}
+    entry.iframe.remove();
+    activeFrames.delete(cardEl);
+  }
+
+  function unmountAllFrames() {
+    for (const cardEl of [...activeFrames.keys()]) unmountFrame(cardEl);
+  }
+
+  function mountFrame(cardEl) {
+    if (!cardEl || !cardEl.dataset.slug || activeFrames.has(cardEl)) return;
+    if (viewMode !== 'grid' || window.__lumenModalOpen || document.hidden) return;
+    if ((mobile || reduce) && cardEl.dataset.hasPoster === '1') return;
+    if (activeFrames.size >= MAX_LIVE) {
+      const oldest = activeFrames.keys().next().value;
+      if (oldest && oldest !== cardEl) unmountFrame(oldest);
+    }
+    const pv = cardEl.querySelector('.pv');
+    if (!pv) return;
+    const iframe = document.createElement('iframe');
+    iframe.src = `/${cardEl.dataset.slug}/`;
+    iframe.tabIndex = -1;
+    iframe.title = '';
+    iframe.addEventListener('load', () => iframe.classList.add('ready'), { once: true });
+    pv.appendChild(iframe);
+    activeFrames.set(cardEl, { iframe, leaveTimer: null });
+  }
+
+  function scheduleMount(cardEl) {
+    const entry = activeFrames.get(cardEl);
+    if (entry && entry.leaveTimer) { clearTimeout(entry.leaveTimer); entry.leaveTimer = null; return; }
+    if (entry) return;
+    const ht = hoverTimers.get(cardEl);
+    if (ht) clearTimeout(ht);
+    hoverTimers.set(cardEl, setTimeout(() => {
+      hoverTimers.delete(cardEl);
+      mountFrame(cardEl);
+    }, 140));
+  }
+
+  function scheduleUnmount(cardEl, delay = 1600) {
+    const ht = hoverTimers.get(cardEl);
+    if (ht) { clearTimeout(ht); hoverTimers.delete(cardEl); }
+    const entry = activeFrames.get(cardEl);
+    if (!entry) return;
+    if (entry.leaveTimer) clearTimeout(entry.leaveTimer);
+    entry.leaveTimer = setTimeout(() => unmountFrame(cardEl), delay);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) unmountAllFrames(); });
+  window.__lumenHibernate = unmountAllFrames;
+
+  // 3D specular tilt + on-demand live preview on active card (fine pointer only)
+  function attachCardEvents(el) {
+    if (!mobile && !reduce) {
+      el.addEventListener('pointerenter', e => {
+        if (e.pointerType === 'mouse' || e.pointerType === 'pen') scheduleMount(el);
+      }, { passive: true });
+      el.addEventListener('focusin', () => scheduleMount(el), { passive: true });
+      el.addEventListener('pointermove', e => {
+        const r = el.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width;
+        const ny = (e.clientY - r.top) / r.height;
+        el.style.setProperty('--rx', ((.5 - ny) * 6).toFixed(2) + 'deg');
+        el.style.setProperty('--ry', ((nx - .5) * 6).toFixed(2) + 'deg');
+        el.style.setProperty('--mx', (nx * 100).toFixed(1) + '%');
+        el.style.setProperty('--my', (ny * 100).toFixed(1) + '%');
+      }, { passive: true });
+      el.addEventListener('pointerleave', () => {
+        el.style.setProperty('--rx', '0deg');
+        el.style.setProperty('--ry', '0deg');
+        scheduleUnmount(el);
+      }, { passive: true });
+      el.addEventListener('focusout', () => scheduleUnmount(el, 600), { passive: true });
+    }
   }
 
   function filteredItems() {
@@ -937,6 +1065,7 @@ footer a:hover { color: var(--fg); }
   }
 
   function renderFiltered() {
+    unmountAllFrames();
     const items = filteredItems();
     const list = items.length ? items : [
       { no:'001', title:'Coming soon', ph:'orbit' }, { no:'002', title:'Coming soon', ph:'bars' }, { no:'003', title:'Coming soon', ph:'blob' }
@@ -946,18 +1075,26 @@ footer a:hover { color: var(--fg); }
     lit.clear();
 
     list.forEach((p, i) => {
-      // Grid card
+      // Grid card (lightweight poster by default; live iframe mounts on hover/focus)
       const a = document.createElement(p.slug ? 'a' : 'div');
       a.className = p.slug ? 'card' : 'card ph-card';
-      if (p.slug) a.href = `/${p.slug}/`;
+      if (p.slug) {
+        a.href = `/${p.slug}/`;
+        a.dataset.slug = p.slug;
+        a.dataset.hasPoster = p.poster ? '1' : '0';
+      }
       const kind = p.ph || PH[i % 3];
       const n = kind === 'bars' ? 9 : kind === 'orbit' ? 8 : 0;
       const ph = kind === 'blob' ? '<span></span>' : Array.from({length:n}, (_, k) => `<i style="--i:${k}"></i>`).join('');
-      const pv = p.slug ? `<iframe src="/${p.slug}/" loading="lazy" tabindex="-1" title=""></iframe>` : `<div class="ph ph-${kind}">${ph}</div>`;
+      const pv = p.slug
+        ? (p.poster ? `<img class="pv-poster" src="${p.poster}" alt="" loading="lazy" decoding="async">` : `<div class="ph ph-${kind}">${ph}</div>`)
+        : `<div class="ph ph-${kind}">${ph}</div>`;
       const dt = p.date ? fmt(p.date) : '';
-      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="mono no">No. ${p.no}</span>${dt ? `<span class="mono dt">${dt}</span>` : ''}</div><h3></h3><span class="mono tags">${TAGS}</span></div>`;
+      const fws = p.slug ? fmtFrameworks(p.code) : TAGS;
+      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="mono no">No. ${p.no}</span>${dt ? `<span class="mono dt">${dt}</span>` : ''}</div><h3></h3><span class="mono tags"></span></div>`;
       a.querySelector('h3').textContent = p.title;
-      attachTilt(a);
+      a.querySelector('.tags').textContent = fws;
+      if (p.slug) attachCardEvents(a);
       grid.appendChild(a);
 
       // Editorial index row
@@ -1014,7 +1151,7 @@ footer a:hover { color: var(--fg); }
     });
   }
 
-  // Scroll-in stagger
+  // Scroll-in stagger + offscreen iframe hibernation
   function observe() {
     const io = new IntersectionObserver(es => {
       let k = 0;
@@ -1024,7 +1161,14 @@ footer a:hover { color: var(--fg); }
         io.unobserve(e.target);
       }
     }, { threshold: .12 });
-    cards.forEach(c => io.observe(c));
+    if (visIO) visIO.disconnect();
+    visIO = new IntersectionObserver(es => {
+      for (const e of es) {
+        if (!e.isIntersecting) unmountFrame(e.target);
+        else if (e.target.dataset.slug && e.target.dataset.hasPoster === '0') mountFrame(e.target);
+      }
+    }, { rootMargin: '120px 0px' });
+    cards.forEach(c => { io.observe(c); visIO.observe(c); });
   }
 
   // Cached geometry
@@ -1230,11 +1374,47 @@ footer a:hover { color: var(--fg); }
     cp.textContent = 'Copied ✓'; cp.classList.add('ok'); clearTimeout(cp._t); cp._t = setTimeout(() => { cp.textContent = 'Copy'; cp.classList.remove('ok'); }, 1600);
   });
 
+  const pvFrame = $('xvpvframe'), replayBtn = $('xvreplay'), shareBtn = $('xvshare');
+
+  function mountModalPreview(p) {
+    pvFrame.innerHTML = `<iframe src="/${p.slug}/" title="${p.title} live preview"></iframe>`;
+  }
+
+  function replay() {
+    if (!cur) return;
+    replayBtn.classList.remove('spin');
+    void replayBtn.offsetWidth;
+    replayBtn.classList.add('spin');
+    mountModalPreview(cur);
+  }
+  replayBtn.addEventListener('click', replay);
+
+  shareBtn.addEventListener('click', async () => {
+    if (!cur) return;
+    const url = `${location.origin}${location.pathname}#${cur.slug}`;
+    try { await navigator.clipboard.writeText(url); } catch { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    shareBtn.textContent = 'Link copied ✓';
+    shareBtn.classList.add('ok');
+    clearTimeout(shareBtn._t);
+    shareBtn._t = setTimeout(() => { shareBtn.textContent = 'Share ↗'; shareBtn.classList.remove('ok'); }, 1600);
+  });
+
   function populate(p) {
     $('xvno').textContent = `No. ${p.no}`;
     $('xvt').textContent = p.title;
+    const subEl = $('xvsub');
+    if (p.subtitle) { subEl.textContent = p.subtitle; subEl.hidden = false; } else { subEl.textContent = ''; subEl.hidden = true; }
+    const noteWrap = $('xvnote'), noteTxt = $('xvnotetxt');
+    if (p.note) { noteTxt.textContent = p.note; noteWrap.hidden = false; } else { noteTxt.textContent = ''; noteWrap.hidden = true; }
     $('xvopen').href = `/${p.slug}/`;
-    $('xvpv').innerHTML = `<iframe src="/${p.slug}/" title="${p.title} live preview"></iframe>`;
+    shareBtn.textContent = 'Share ↗'; shareBtn.classList.remove('ok');
+    mountModalPreview(p);
+    [...$('xvtabs').querySelectorAll('.xv-tab')].forEach(b => {
+      const has = Boolean(p.code && p.code[b.dataset.k]);
+      b.classList.toggle('unavail', !has);
+      b.setAttribute('aria-disabled', String(!has));
+      b.title = has ? '' : 'Not yet implemented for this study';
+    });
     show(p.code && p.code[tab] ? tab : (p.code && p.code.web ? 'web' : 'swiftui'));
   }
 
@@ -1267,6 +1447,8 @@ footer a:hover { color: var(--fg); }
     if (busy || cur) return; cur = data[slug]; if (!cur) return location.assign(`/${slug}/`);
     card = el && el.classList.contains('card') ? el : null;
     busy = true;
+    window.__lumenModalOpen = true;
+    window.__lumenHibernate && window.__lumenHibernate();
     document.documentElement.style.overflow = 'hidden';
     xv.classList.add('open'); xv.setAttribute('aria-hidden', 'false'); P.scrollTop = 0;
     history.pushState({ lumen: slug }, '', `#${slug}`);
@@ -1289,9 +1471,10 @@ footer a:hover { color: var(--fg); }
       xv.classList.remove('open'); xv.setAttribute('aria-hidden', 'true');
       P.getAnimations().forEach(a => a.cancel()); bd.getAnimations().forEach(a => a.cancel());
       stag().forEach(e => { e.getAnimations().forEach(a => a.cancel()); e.style.opacity = ''; });
-      bd.style.opacity = ''; P.style.transform = ''; $('xvpv').innerHTML = ''; code.innerHTML = '';
+      bd.style.opacity = ''; P.style.transform = ''; pvFrame.innerHTML = ''; code.innerHTML = '';
       document.documentElement.style.overflow = '';
       if (card) { card.style.visibility = ''; card.focus({ preventScroll: true }); }
+      window.__lumenModalOpen = false;
       cur = card = null; busy = false;
     };
     if (reduce) return end();
@@ -1316,6 +1499,7 @@ footer a:hover { color: var(--fg); }
   document.addEventListener('keydown', e => {
     if (!cur) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); replay(); }
     if (e.key === 'ArrowLeft' && !$('xvtabs').contains(document.activeElement)) { e.preventDefault(); step(-1); }
     if (e.key === 'ArrowRight' && !$('xvtabs').contains(document.activeElement)) { e.preventDefault(); step(1); }
     if (e.key === 'Tab') {

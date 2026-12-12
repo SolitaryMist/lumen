@@ -13,7 +13,8 @@ for (const d of readdirSync('pieces', { withFileTypes: true })) {
   const code = {};
   const pick = (k, dir, re) => { const dd = `pieces/${d.name}${dir}`; if (!existsSync(dd)) return; const f = readdirSync(dd).find(n => re.test(n)); if (f) code[k] = `/${d.name}${dir}/${f}`; };
   pick('web', '', /^index\.html$/); pick('swiftui', '/swiftui', /\.swift$/); pick('compose', '/android', /\.kt$/); pick('react', '/react', /\.jsx$/); pick('vue', '/vue', /\.vue$/);
-  list.push({ code, slug: d.name, no: d.name.slice(0, 3), title: meta.title || d.name.slice(4).replace(/-/g, ' '), date: meta.date || '', tags: meta.tags || [] });
+  const poster = existsSync(`pieces/${d.name}/og.png`) ? `/${d.name}/og.png` : (existsSync(`pieces/${d.name}/preview.gif`) ? `/${d.name}/preview.gif` : '');
+  list.push({ code, slug: d.name, no: d.name.slice(0, 3), title: meta.title || d.name.slice(4).replace(/-/g, ' '), subtitle: meta.subtitle || '', note: meta.note || '', date: meta.date || '', tags: meta.tags || [], poster });
 }
 list.sort((a, b) => b.slug.localeCompare(a.slug));
 writeFileSync(`${out}/pieces.json`, JSON.stringify(list, null, 2));
