@@ -69,10 +69,10 @@ static float3 vnoise(float2 x, float cell, uint seed) {
 
 // one sun sample: wall, dial, shaft and motes, tone-mapped
 static float3 shade(float X, float Y, float2 tv, float dialX, float g, float kw, float kv, float dialR, float dialCy,
-                    float3 alb, float3 n, float msky, float off, float dust) {
+                    float3 alb, float3 n, float msky, float off, float dust, float pxS) {
     float3 s = normalize(float3(tv, 1.0));
     float2 pd = float2(X - dialX, Y - dialCy); float r0 = length(pd);
-    float inside = sst(dialR + 0.75, dialR - 0.75, r0);
+    float inside = sst(dialR + 0.75 / pxS, dialR - 0.75 / pxS, r0); // 0.75 device px, as on the web
     float e = clamp((r0 - (dialR - DIAL_EDGE)) / DIAL_EDGE, 0.0, 0.999);
     float hz = DIAL_H - DIAL_EDGE * (1.0 - sqrt(1.0 - e * e)), slope = e / sqrt(1.0 - e * e);
     float3 nt = normalize(float3(pd / max(r0, 1e-4) * slope, 1.0));
@@ -102,6 +102,7 @@ static float3 shade(float X, float Y, float2 tv, float dialX, float g, float kw,
 [[ stitchable ]] half4 sunlight(float2 position, half4 color, float2 size, float ptPerU, float dpr,
                                 float4 sunA, float4 sunB, float4 lift, float mixB, float3 dial, float grain,
                                 device const float *bn, int bnCount, device const float *motes, int moteCount) {
+    float pxS = ptPerU * dpr; // device px per scene unit
     float X = position.x / ptPerU, Y = (size.y - position.y) / ptPerU;
     float2 wallU = size / ptPerU;
     float pillR = dial.z;
@@ -125,9 +126,9 @@ static float3 shade(float X, float Y, float2 tv, float dialX, float g, float kw,
         float2 d = ft - float2(motes[i], motes[i + 1]); float r2 = dot(d, d), s2 = motes[i + 2] * motes[i + 2];
         if (r2 < 25.0 * s2) dust += motes[i + 3] * exp(-r2 / (2.0 * s2));
     }
-    float3 col = shade(X, Y, sunA.xy, sunA.z, sunA.w, lift.x, lift.y, dial.x, dial.y, alb, n, msky, off, dust);
+    float3 col = shade(X, Y, sunA.xy, sunA.z, sunA.w, lift.x, lift.y, dial.x, dial.y, alb, n, msky, off, dust, pxS);
     if (mixB > 0.0) {
-        float3 cb = shade(X, Y, sunB.xy, sunB.z, sunB.w, lift.z, lift.w, dial.x, dial.y, alb, n, msky, off, dust);
+        float3 cb = shade(X, Y, sunB.xy, sunB.z, sunB.w, lift.z, lift.w, dial.x, dial.y, alb, n, msky, off, dust, pxS);
         col = mix(col, cb, mixB);
     }
     col *= 1.0 - TOP_K * exp(-(wallU.y - Y) / TOP_LEN);
