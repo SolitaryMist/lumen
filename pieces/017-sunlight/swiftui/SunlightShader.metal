@@ -14,7 +14,9 @@ using namespace metal;
 
 // scene constants (synced with sunlight.js)
 constant float ZB = 150.0, KT = 0.5;
-constant float WX0 = 40.0, WX1 = 360.0, WY0 = 95.0, WY1 = 288.0, BAR = 10.0, TRANSOM = 0.58;
+// the opening reaches past the capsule's right-end arc (x1 360 → 384, y0 95 → 71, y1 288 → 314); the bars keep their places
+constant float WX0 = 40.0, WX1 = 384.0, WY0 = 71.0, WY1 = 314.0, BAR = 10.0, C1 = 146.66667, C2 = 253.33333, YC = 206.94;
+constant float RIM = 0.03;   // inner rim along the track edge, 1 u wide: col = mix(col, 1, rim)
 constant float PEN_A = 0.045, PEN_T0 = 215.0, PEN_MIN = 1.5, PEN_MAX = 14.0;
 constant float SKY_TX = -0.55, SKY_TY = 0.36, SKY_A = 0.20;
 constant float DIAL_H = 14.0, DIAL_EDGE = 7.0, DIAL_SHADOW = 1.4, AO_K = 0.55, AO_LEN = 9.0;
@@ -35,10 +37,9 @@ static float winMask(float3 X, float2 tv, float skyA) {
     float Qx = X.x + lam * tv.x, Qy = X.y + lam * tv.y, t = lam * sqrt(1.0 + dot(tv, tv));
     float w = skyA > 0.0 ? max(skyA * t, 0.8) : clamp(PEN_A * (t - PEN_T0), PEN_MIN, PEN_MAX);
     float m = sbox(Qx, WX0, WX1, w) * sbox(Qy, WY0, WY1, w);
-    float c1 = WX0 + (WX1 - WX0) / 3.0, c2 = WX0 + 2.0 * (WX1 - WX0) / 3.0, yc = WY0 + TRANSOM * (WY1 - WY0);
-    m *= 1.0 - sbox(Qx, c1 - BAR * 0.5, c1 + BAR * 0.5, w);
-    m *= 1.0 - sbox(Qx, c2 - BAR * 0.5, c2 + BAR * 0.5, w);
-    return m * (1.0 - sbox(Qy, yc - BAR * 0.5, yc + BAR * 0.5, w));
+    m *= 1.0 - sbox(Qx, C1 - BAR * 0.5, C1 + BAR * 0.5, w);
+    m *= 1.0 - sbox(Qx, C2 - BAR * 0.5, C2 + BAR * 0.5, w);
+    return m * (1.0 - sbox(Qy, YC - BAR * 0.5, YC + BAR * 0.5, w));
 }
 // for the shaft: x = the opening without its bars, y = with them
 static float2 winMask2(float3 X, float2 tv) {
@@ -47,9 +48,8 @@ static float2 winMask2(float3 X, float2 tv) {
     float Qx = X.x + lam * tv.x, Qy = X.y + lam * tv.y, t = lam * sqrt(1.0 + dot(tv, tv));
     float w = clamp(PEN_A * (t - PEN_T0), PEN_MIN, PEN_MAX);
     float o = sbox(Qx, WX0, WX1, w) * sbox(Qy, WY0, WY1, w);
-    float c1 = WX0 + (WX1 - WX0) / 3.0, c2 = WX0 + 2.0 * (WX1 - WX0) / 3.0, yc = WY0 + TRANSOM * (WY1 - WY0);
-    float b = (1.0 - sbox(Qx, c1 - BAR * 0.5, c1 + BAR * 0.5, w)) * (1.0 - sbox(Qx, c2 - BAR * 0.5, c2 + BAR * 0.5, w))
-            * (1.0 - sbox(Qy, yc - BAR * 0.5, yc + BAR * 0.5, w));
+    float b = (1.0 - sbox(Qx, C1 - BAR * 0.5, C1 + BAR * 0.5, w)) * (1.0 - sbox(Qx, C2 - BAR * 0.5, C2 + BAR * 0.5, w))
+            * (1.0 - sbox(Qy, YC - BAR * 0.5, YC + BAR * 0.5, w));
     return float2(o, o * b);
 }
 // integer hash, the same bits as the web shader
@@ -96,10 +96,10 @@ static float3 shade(float X, float Y, float2 tv, float dialX, float g, float kw,
     return pow(1.0 - exp(-EXPO * c), float3(1.0 / 2.2));
 }
 
-// size: the wall in points. ptPerU: points per scene unit. sunA / sunB: tx, ty, dial x (scene u), gate.
+// size: the wall in points. ptPerU: points per scene unit. rimPx: device px per body unit (the rim's width). sunA / sunB: tx, ty, dial x (scene u), gate.
 // liftA / liftB: wall lift, shaft lift. mixB: weight of sample B (the reduced-motion crossfade), else 0.
 // dial: R, cy, pill radius (scene u). grain: grain cell in scene u. motes: x, y (device px from the top-left), σ, b.
-[[ stitchable ]] half4 sunlight(float2 position, half4 color, float2 size, float ptPerU, float dpr,
+[[ stitchable ]] half4 sunlight(float2 position, half4 color, float2 size, float ptPerU, float dpr, float rimPx,
                                 float4 sunA, float4 sunB, float4 lift, float mixB, float3 dial, float grain,
                                 device const float *bn, int bnCount, device const float *motes, int moteCount) {
     float pxS = ptPerU * dpr; // device px per scene unit
@@ -132,6 +132,9 @@ static float3 shade(float X, float Y, float2 tv, float dialX, float g, float kw,
         col = mix(col, cb, mixB);
     }
     col *= 1.0 - TOP_K * exp(-(wallU.y - Y) / TOP_LEN);
+    // a 1 u inner rim along the capsule edge: a lift of about 6 levels over a dark wall that fades out on bright light
+    float depth = -sd * ptPerU * dpr, rim = clamp(depth * 2.0, 0.0, 1.0) * (1.0 - clamp(depth - (max(rimPx, 1.0) - 0.5), 0.0, 1.0));
+    col = mix(col, float3(1.0), rim * RIM);
     col += (2.0 / 255.0) * (bnv - 0.5);
     return half4(half3(col * cov), half(cov));
 }

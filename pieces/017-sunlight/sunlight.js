@@ -18,11 +18,15 @@ const LAYOUT = {
 // scene (landscape wall units, wall at z = 0, x right, y up from the track bottom, z towards the viewer)
 export const SCENE = {
   ZB: 150, K: 0.5,                              // skylight plane z = ZB + K·y
-  win: { x0: 40, x1: 360, y0: 95, y1: 288, bar: 10, transom: 0.58 },
+  // the opening is larger than the first cut (x1 360 → 384, y0 95 → 71, y1 288 → 314), so with the sun fully on the patch covers
+  // the capsule's whole right-end arc (the lower-right edge and the top of it were cut) and stays clear of it while the sun
+  // drifts. The bars keep their places.
+  win: { x0: 40, x1: 384, y0: 71, y1: 314, bar: 10, bars: [146.66667, 253.33333], yc: 206.94 },
   pen: { a: 0.045, t0: 215, min: 1.5, max: 14 },  // penumbra w = clamp(a·(t − t0), min, max)
   sky: { tx: -0.55, ty: 0.36, a: 0.20 },          // the fixed skylight direction and its very soft edge
   dialH: 14, dialEdge: 7, dialShadow: 1.4, aoK: 0.55, aoLen: 9,
   topShade: { k: 0.45, len: 6 },
+  rim: 0.03,                                      // inner rim highlight along the track edge, 1 u wide: col += (1 − col)·rim
 };
 // sun: p is the dial's travel 0…1; h = 1 − (1 − p)²
 export const SUN = { tx0: 1.8, tx1: -1.0, ty: 0.42, tyArc: 0.03, gate: 0.08 };
@@ -79,14 +83,15 @@ export const pOf = cx => (cx - CX0) / TRAVEL;
 // The direct term never exceeds its value at the first recorded frame (p = 0.6, mid-kick), so that
 // frame stays the brightest one; the sun is a little more frontal mid-sweep, and this holds it level.
 let peakRef = null;
-// 1% under the first frame's own level, so the frames that lead into it (more frontal sun) stay just below it
-const PEAK_MARGIN = 0.99;
+// frames whose sun is more frontal than the first frame's are held 1% under its level (fully from 2% more frontal), so the
+// first frame is strictly the brightest, not tied with the frames that lead into it
+const PEAK_STEP = 0.01;
 let kRef0 = null;
 export const kCap = () => (kRef0 ??= recK(0));
 export function directOf(tx, ty, k) { return (1 + LIGHT.kWall * k) / Math.hypot(tx, ty, 1); }
 export function peakCap(tx, ty, k) {
-  const ref = peakRef ??= directOf(...tau(REC.p0), recK(0)) * PEAK_MARGIN;
-  return (1 + LIGHT.kWall * k) * Math.min(1, ref / directOf(tx, ty, k));
+  const ref = peakRef ??= directOf(...tau(REC.p0), recK(0)), d = directOf(tx, ty, k);
+  return (1 + LIGHT.kWall * k) * Math.min(1, ref / d) * (1 - PEAK_STEP * sstep(1.0005, 1.02, d / ref));
 }
 // the drift as a fraction 0…1 of its travel, u s after it starts: ease in over a, steady for L, ease out over b
 export function driftProfile(u, a, L, b) {
@@ -115,8 +120,8 @@ export function winMask(x, y, z, tx, ty, skyA = 0) {
   const Qx = x + lam * tx, Qy = y + lam * ty, t = lam * Math.sqrt(1 + tx * tx + ty * ty);
   const w = skyA > 0 ? Math.max(skyA * t, 0.8) : clamp(SCENE.pen.a * (t - SCENE.pen.t0), SCENE.pen.min, SCENE.pen.max);
   let m = sbox(Qx, W.x0, W.x1, w) * sbox(Qy, W.y0, W.y1, w);
-  for (let k = 1; k <= 2; k++) { const c = W.x0 + k * (W.x1 - W.x0) / 3; m *= 1 - sbox(Qx, c - W.bar / 2, c + W.bar / 2, w); }
-  const yc = W.y0 + W.transom * (W.y1 - W.y0);
+  for (const c of W.bars) m *= 1 - sbox(Qx, c - W.bar / 2, c + W.bar / 2, w);
+  const yc = W.yc;
   return m * (1 - sbox(Qy, yc - W.bar / 2, yc + W.bar / 2, w));
 }
 
@@ -286,7 +291,7 @@ export async function renderLoopAudio(opts = {}) {
 // ---------- the wall shader ----------
 const f = v => (Number.isInteger(v) ? v.toFixed(1) : v.toFixed(5));
 const v3 = a => `vec3(${a.map(f).join(', ')})`;
-const W_ = SCENE.win, YC = W_.y0 + W_.transom * (W_.y1 - W_.y0);
+const W_ = SCENE.win, YC = W_.yc, B1 = W_.bars[0], B2 = W_.bars[1];
 const VS = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
 const FS = `#version 300 es
@@ -296,6 +301,7 @@ uniform vec2 uRes;        // canvas, device px
 uniform float uPxS;       // device px per scene unit
 uniform vec2 uSize;       // wall, scene units
 uniform float uPillR;
+uniform float uRim;       // width of the edge highlight, device px
 uniform vec2 uDial;       // R, cy (scene units)
 uniform float uGrain;     // grain cell, scene units
 uniform int uN;           // samples (24 across the shutter in ?rec while moving, 2 for the reduced-motion crossfade, else 1)
@@ -314,8 +320,8 @@ float winMask(vec3 X, vec2 tv, float skyA) {
   float Qx = X.x + lam * tv.x, Qy = X.y + lam * tv.y, t = lam * sqrt(1. + dot(tv, tv));
   float w = skyA > 0. ? max(skyA * t, 0.8) : clamp(${f(SCENE.pen.a)} * (t - ${f(SCENE.pen.t0)}), ${f(SCENE.pen.min)}, ${f(SCENE.pen.max)});
   float m = sbox(Qx, ${f(W_.x0)}, ${f(W_.x1)}, w) * sbox(Qy, ${f(W_.y0)}, ${f(W_.y1)}, w);
-  m *= 1. - sbox(Qx, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w);
-  m *= 1. - sbox(Qx, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w);
+  m *= 1. - sbox(Qx, ${f(B1 - W_.bar / 2)}, ${f(B1 + W_.bar / 2)}, w);
+  m *= 1. - sbox(Qx, ${f(B2 - W_.bar / 2)}, ${f(B2 + W_.bar / 2)}, w);
   return m * (1. - sbox(Qy, ${f(YC - W_.bar / 2)}, ${f(YC + W_.bar / 2)}, w));
 }
 // the same window for the shaft: x = the opening without its bars, y = with them
@@ -325,8 +331,8 @@ vec2 winMask2(vec3 X, vec2 tv) {
   float Qx = X.x + lam * tv.x, Qy = X.y + lam * tv.y, t = lam * sqrt(1. + dot(tv, tv));
   float w = clamp(${f(SCENE.pen.a)} * (t - ${f(SCENE.pen.t0)}), ${f(SCENE.pen.min)}, ${f(SCENE.pen.max)});
   float o = sbox(Qx, ${f(W_.x0)}, ${f(W_.x1)}, w) * sbox(Qy, ${f(W_.y0)}, ${f(W_.y1)}, w);
-  float b = (1. - sbox(Qx, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w))
-          * (1. - sbox(Qx, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 - W_.bar / 2)}, ${f(W_.x0 + 2 * (W_.x1 - W_.x0) / 3 + W_.bar / 2)}, w))
+  float b = (1. - sbox(Qx, ${f(B1 - W_.bar / 2)}, ${f(B1 + W_.bar / 2)}, w))
+          * (1. - sbox(Qx, ${f(B2 - W_.bar / 2)}, ${f(B2 + W_.bar / 2)}, w))
           * (1. - sbox(Qy, ${f(YC - W_.bar / 2)}, ${f(YC + W_.bar / 2)}, w));
   return vec2(o, o * b);
 }
@@ -405,6 +411,9 @@ void main() {
   // the recess lip over the top of the wall, then a static ±1 step blue-noise dither
   float dTop = uSize.y - Y;
   vec3 col = acc * (1. - ${f(SCENE.topShade.k)} * exp(-dTop / ${f(SCENE.topShade.len)}));
+  // a 1 u inner rim along the capsule edge, a screen-style lift of about 6 levels over a dark wall that fades out on bright light
+  float depth = -sd * uPxS, rim = clamp(depth * 2., 0., 1.) * (1. - clamp(depth - (max(uRim, 1.) - 0.5), 0., 1.));
+  col = mix(col, vec3(1.), rim * ${f(SCENE.rim)});
   col += ${f(2 / 255)} * (bn - .5);
   outColor = vec4(col * cov, cov);
 }`;
@@ -439,7 +448,7 @@ export function makeWallGL(canvas) {
   gl.useProgram(pr);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; for (const n of ['uRes', 'uPxS', 'uSize', 'uPillR', 'uDial', 'uGrain', 'uN', 'uA', 'uB', 'uMN', 'uMote', 'uBN']) U[n] = gl.getUniformLocation(pr, n);
+  const U = {}; for (const n of ['uRes', 'uPxS', 'uSize', 'uPillR', 'uRim', 'uDial', 'uGrain', 'uN', 'uA', 'uB', 'uMN', 'uMote', 'uBN']) U[n] = gl.getUniformLocation(pr, n);
   const bt = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bt);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 64, 64, 0, gl.RED, gl.UNSIGNED_BYTE, blueNoise64());
@@ -450,7 +459,7 @@ export function makeWallGL(canvas) {
   return {
     draw(s) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(U.uRes, canvas.width, canvas.height); gl.uniform1f(U.uPxS, s.pxS); gl.uniform2f(U.uSize, s.w, s.h); gl.uniform1f(U.uPillR, s.r);
+      gl.uniform2f(U.uRes, canvas.width, canvas.height); gl.uniform1f(U.uPxS, s.pxS); gl.uniform2f(U.uSize, s.w, s.h); gl.uniform1f(U.uPillR, s.r); gl.uniform1f(U.uRim, s.rim);
       gl.uniform2f(U.uDial, s.R, s.cy); gl.uniform1f(U.uGrain, s.grain);
       A.fill(0); B.fill(0);
       s.samples.forEach((q, j) => { A.set([q.tx, q.ty, q.cx, q.w], j * 4); B.set([q.g, q.kw, q.kv, 0], j * 4); });
@@ -563,10 +572,10 @@ const DOT_OFF = hex('#3A3A3C'), DOT_ON = hex(AMBER);
 let INSTANCES = 0;
 export function mountSunlight(root, opts = {}) {
   // opts: rec (deterministic loop), og (still card), soundEl (use the host's Sound button)
-  const rec = !!opts.rec, og = !!opts.og, still = rec || og;
+  const rec = !!opts.rec, og = !!opts.og, card = !!opts.card, still = rec || og || card;   // card: frame 0 in the page's own layout, for the home thumbnail
   injectStyle();
   const host = document.createElement('div');
-  host.className = 'sn-root' + (still ? ' sn-og' : '') + (og ? ' sn-card' : '');
+  host.className = 'sn-root' + (rec || og ? ' sn-og' : '') + (og ? ' sn-card' : '');
   host.style.cssText = 'position:absolute;inset:0;';
   const uid = `sn${++INSTANCES}`;
   host.innerHTML = TEMPLATE(uid);
@@ -591,9 +600,9 @@ export function mountSunlight(root, opts = {}) {
   const px = v => `${(v * u).toFixed(3)}px`;
   function layout() {
     const vw = host.clientWidth || innerWidth, vh = host.clientHeight || innerHeight;
-    const portrait = !still && vw < 600 && vh > vw;
+    const portrait = (!still || card) && vw < 600 && vh > vw;
     Lyt = portrait ? LAYOUT.port : LAYOUT.land;
-    if (still) u = (vh * 0.80) / Lyt.bh;
+    if (still && !card) u = (vh * 0.80) / Lyt.bh;
     else { const W = Math.min(720, vw * 0.92); u = W / Lyt.bw; u = Math.min(u, (vh * (portrait ? 0.80 : 0.86)) / Lyt.bh); }
     const T = Lyt.track;
     Object.assign(body.style, { width: px(Lyt.bw), height: px(Lyt.bh), borderRadius: px(Lyt.br) });
@@ -634,7 +643,7 @@ export function mountSunlight(root, opts = {}) {
       b *= m.b; if (b < 0.002) continue;
       motes.push([x * pxS, (H - y) * pxS, sig * m.r, b]);
     }
-    if (gl) gl.draw({ pxS, w: T.w / sc, h: H, r: T.r / sc, R: Lyt.dial.R / sc, cy: Lyt.dial.cy / sc,
+    if (gl) gl.draw({ pxS, rim: u * dpr, w: T.w / sc, h: H, r: T.r / sc, R: Lyt.dial.R / sc, cy: Lyt.dial.cy / sc,
       grain: Lyt === LAYOUT.land ? GRAIN.cell1 : GRAIN.cell1 / (u * sc), samples, motes });
     paintDot(dotP);
     return motes.length;
@@ -820,7 +829,7 @@ export function mountSunlight(root, opts = {}) {
       host.classList.add('sn-shown', 'sn-still');
       recStep(0);
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      stage.classList.add('sn-ready'); if (rec) window.__sunReady = true; resolveReady();
+      stage.classList.add('sn-ready'); if (rec || card) window.__sunReady = true; resolveReady();
       return;
     }
     if (reduced) { S.checked = true; S.x = CX1; syncAria(); }
@@ -842,7 +851,7 @@ export function mountSunlight(root, opts = {}) {
       offs.splice(0).forEach(fn => fn());
       if (gl) gl.release();
       host.remove();
-      if (rec) window.__sunReady = false;
+      if (rec || card) window.__sunReady = false;
     },
   };
   return api;

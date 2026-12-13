@@ -80,9 +80,9 @@
   <script type="module">
     import { mountSunlight } from './sunlight.js';
     const q = new URLSearchParams(location.search);
-    const og = q.has('og'), rec = q.has('rec');
+    const og = q.has('og'), rec = q.has('rec'), card = q.has('card');
     if (og || rec) document.body.classList.add('og');
-    window.__sun = mountSunlight(document.getElementById('app'), { og, rec, soundEl: document.querySelector('.links .sound') });
+    window.__sun = mountSunlight(document.getElementById('app'), { og, rec, card, soundEl: document.querySelector('.links .sound') });
   </script>
 
   <script defer src="/_vercel/insights/script.js"></script>

@@ -103,7 +103,10 @@ object SunP {
     val land = Layout(720.0, 432.0, 28.0, 28.0, 60.0, 120.0, 600.0, 176.0, 88.0, 64.0, 88.0, 88.0, 512.0, 1.0, 64)
     val port = Layout(360.0, 440.0, 24.0, 24.0, 20.0, 160.0, 320.0, 96.0, 48.0, 34.0, 48.0, 48.0, 272.0, 320.0 / 600.0, 40)
     const val ZB = 150.0; const val K = 0.5
-    const val WX0 = 40.0; const val WX1 = 360.0; const val WY0 = 95.0; const val WY1 = 288.0; const val BAR = 10.0; const val TRANSOM = 0.58
+    // the opening reaches past the capsule's right-end arc (x1 360 → 384, y0 95 → 71, y1 288 → 314); the bars keep their places
+    const val WX0 = 40.0; const val WX1 = 384.0; const val WY0 = 71.0; const val WY1 = 314.0; const val BAR = 10.0
+    const val BAR1 = 146.66667; const val BAR2 = 253.33333; const val YC = 206.94
+    const val RIM = 0.03   // inner rim along the track edge, 1 u wide: col = mix(col, 1, rim)
     // sun: h = 1 − (1 − p)², τx = 1.8 − 2.8h, τy = 0.42 + 0.03·sin(πp)
     const val TX0 = 1.8; const val TX1 = -1.0; const val TY = 0.42; const val TY_ARC = 0.03; const val GATE = 0.08
     // the westward drift after switching on: 6 u at y = 88 (0.7° of azimuth)
@@ -163,8 +166,8 @@ object Sun {
     fun pan(p: Double) = clampD(SunP.AIR_PAN * (bladeX(p) - 300) / 300, -1.0, 1.0)
     // the loop's first frame (p = 0.6 mid-move, k 0.854) caps the direct term, the shaft and the motes
     const val K0 = 0.854
-    private val peakRef: Double by lazy { val (tx, ty) = tau(0.6); 0.99 * (1 + SunP.K_WALL * K0) / sqrt(tx * tx + ty * ty + 1) }
-    fun wallLift(tx: Double, ty: Double, k: Double): Double { val d = (1 + SunP.K_WALL * k) / sqrt(tx * tx + ty * ty + 1); return (1 + SunP.K_WALL * k) * min(1.0, peakRef / d) }
+    private val peakRef: Double by lazy { val (tx, ty) = tau(0.6); (1 + SunP.K_WALL * K0) / sqrt(tx * tx + ty * ty + 1) }
+    fun wallLift(tx: Double, ty: Double, k: Double): Double { val d = (1 + SunP.K_WALL * k) / sqrt(tx * tx + ty * ty + 1); return (1 + SunP.K_WALL * k) * min(1.0, peakRef / d) * (1 - 0.01 * sstep(1.0005, 1.02, d / peakRef)) }   // frames with a more frontal sun are held 1% under the first frame's level
     fun driftProfile(u: Double, a: Double, L: Double, b: Double): Double {
         if (u <= 0) return 0.0
         val tot = a / 2 + L + b / 2
@@ -181,8 +184,8 @@ object Sun {
         val w = clampD(0.045 * (t - 215), 1.5, 14.0)
         fun box(v: Double, lo: Double, hi: Double) = sstep(lo - w / 2, lo + w / 2, v) * (1 - sstep(hi - w / 2, hi + w / 2, v))
         var m = box(qx, SunP.WX0, SunP.WX1) * box(qy, SunP.WY0, SunP.WY1)
-        for (k in 1..2) { val c = SunP.WX0 + k * (SunP.WX1 - SunP.WX0) / 3; m *= 1 - box(qx, c - SunP.BAR / 2, c + SunP.BAR / 2) }
-        val yc = SunP.WY0 + SunP.TRANSOM * (SunP.WY1 - SunP.WY0)
+        for (c in doubleArrayOf(SunP.BAR1, SunP.BAR2)) m *= 1 - box(qx, c - SunP.BAR / 2, c + SunP.BAR / 2)
+        val yc = SunP.YC
         return m * (1 - box(qy, yc - SunP.BAR / 2, yc + SunP.BAR / 2))
     }
 }
@@ -254,6 +257,7 @@ private const val SUN_AGSL = """
 uniform float2 uSize;     // wall, scene units
 uniform float uPxS;       // device px per scene unit
 uniform float uPillR;
+uniform float uRim;       // width of the edge highlight, device px
 uniform float2 uDial;     // R, cy
 uniform float uGrain;     // grain cell, scene units
 uniform float4 uSunA;     // tx, ty, dial x, gate
@@ -265,7 +269,7 @@ uniform float4 uMote[64]; // x, y (device px from the top-left), σ (device px),
 uniform shader uBN;       // 64×64 blue-noise ranks, raw
 
 const float ZB = 150.0; const float KT = 0.5;
-const float WX0 = 40.0; const float WX1 = 360.0; const float WY0 = 95.0; const float WY1 = 288.0; const float BAR = 10.0;
+const float WX0 = 40.0; const float WX1 = 384.0; const float WY0 = 71.0; const float WY1 = 314.0; const float BAR = 10.0;
 const float C1 = 146.66667; const float C2 = 253.33333; const float YC = 206.94;
 const float3 CSUN = float3(1.0, 0.90, 0.76); const float3 CSKY = float3(0.66, 0.76, 0.95); const float3 CAMB = float3(0.85, 0.82, 0.78);
 const float3 ALB = float3(0.74, 0.71, 0.665);
@@ -353,6 +357,9 @@ half4 main(float2 px) {
   float3 col = shade(X, Y, uSunA, uLift.x, uLift.y, alb, n, msky, off, dust);
   if (uMixB > 0.0) col = mix(col, shade(X, Y, uSunB, uLift.z, uLift.w, alb, n, msky, off, dust), uMixB);
   col *= 1.0 - 0.45 * exp(-(uSize.y - Y) / 6.0);
+  // a 1 u inner rim along the capsule edge: a lift of about 6 levels over a dark wall that fades out on bright light
+  float depth = -sd * uPxS; float rim = clamp(depth * 2.0, 0.0, 1.0) * (1.0 - clamp(depth - (max(uRim, 1.0) - 0.5), 0.0, 1.0));
+  col = mix(col, float3(1.0), rim * 0.03);
   col += (2.0 / 255.0) * (bn - 0.5);
   return half4(half3(col * cov), half(cov));
 }
@@ -369,9 +376,9 @@ private class SunShader {
         shader.setInputBuffer("uBN", BitmapShader(bn, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { filterMode = BitmapShader.FILTER_MODE_NEAREST })
         paint.shader = shader
     }
-    fun update(L: SunP.Layout, pxS: Float, grain: Float, a: Sample, b: Sample, mixB: Double, moteList: List<FloatArray>) {
+    fun update(L: SunP.Layout, pxS: Float, rimPx: Float, grain: Float, a: Sample, b: Sample, mixB: Double, moteList: List<FloatArray>) {
         shader.setFloatUniform("uSize", (L.tw / L.sc).toFloat(), (L.th / L.sc).toFloat())
-        shader.setFloatUniform("uPxS", pxS); shader.setFloatUniform("uPillR", (L.tr / L.sc).toFloat())
+        shader.setFloatUniform("uPxS", pxS); shader.setFloatUniform("uRim", rimPx); shader.setFloatUniform("uPillR", (L.tr / L.sc).toFloat())
         shader.setFloatUniform("uDial", (L.R / L.sc).toFloat(), (L.cy / L.sc).toFloat()); shader.setFloatUniform("uGrain", grain)
         shader.setFloatUniform("uSunA", a.tx.toFloat(), a.ty.toFloat(), a.dialX.toFloat(), a.g.toFloat())
         shader.setFloatUniform("uSunB", b.tx.toFloat(), b.ty.toFloat(), b.dialX.toFloat(), b.g.toFloat())
@@ -391,8 +398,8 @@ private fun DrawScope.drawFallbackWall(L: SunP.Layout, s: Sample) {
         val y = qy * (1 - SunP.K * s.ty) - s.ty * SunP.ZB; val lam = (SunP.ZB + SunP.K * y) / (1 - SunP.K * s.ty)
         return Offset(((qx - lam * s.tx) * k).toFloat(), ((H - y) * k).toFloat())
     }
-    val c1 = SunP.WX0 + (SunP.WX1 - SunP.WX0) / 3; val c2 = SunP.WX0 + 2 * (SunP.WX1 - SunP.WX0) / 3
-    val yc = SunP.WY0 + SunP.TRANSOM * (SunP.WY1 - SunP.WY0); val hb = SunP.BAR / 2
+    val c1 = SunP.BAR1; val c2 = SunP.BAR2
+    val yc = SunP.YC; val hb = SunP.BAR / 2
     val xs = listOf(SunP.WX0 to c1 - hb, c1 + hb to c2 - hb, c2 + hb to SunP.WX1); val ys = listOf(SunP.WY0 to yc - hb, yc + hb to SunP.WY1)
     val light = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.argb((255 * clampD(s.g * min(1.0, s.kw), 0.0, 1.0)).toInt(), 237, 222, 199)
@@ -417,6 +424,15 @@ private fun DrawScope.drawFallbackWall(L: SunP.Layout, s: Sample) {
         cv.nativeCanvas.restore()
     }
     drawCircle(Color((0.36 + 0.5 * s.g).toFloat(), (0.36 + 0.45 * s.g).toFloat(), (0.37 + 0.38 * s.g).toFloat()), (R * k).toFloat(), Offset((s.dialX * k).toFloat(), (cy * k).toFloat()))
+    // the 1 u inner rim along the capsule edge: white at 3%, about 6 levels over a dark wall
+    val bu = (size.height / L.th).toFloat(); val ph = size.height / 2
+    val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb((255 * SunP.RIM).toInt(), 255, 255, 255) }
+    val rp = Path().apply {
+        fillType = Path.FillType.EVEN_ODD
+        addRoundRect(android.graphics.RectF(0f, 0f, size.width, size.height), ph, ph, Path.Direction.CW)
+        addRoundRect(android.graphics.RectF(bu, bu, size.width - bu, size.height - bu), ph - bu, ph - bu, Path.Direction.CW)
+    }
+    drawIntoCanvas { it.nativeCanvas.drawPath(rp, ring) }
 }
 
 // MARK: sound: an AudioTrack float stream at 48 kHz, air and the settle knock through tanh(1.2x)/tanh(1.2)
@@ -701,7 +717,7 @@ fun Sunlight(modifier: Modifier = Modifier) {
                             }
                         }
                         val grain = if (L.sc == 1.0) 2f else (2.0 / (u * L.sc)).toFloat()
-                        shader.update(L, pxS, grain, a, b, if (f.fadeFrom != null) f.fadeMix else 0.0, motes)
+                        shader.update(L, pxS, (u * dpx).toFloat(), grain, a, b, if (f.fadeFrom != null) f.fadeMix else 0.0, motes)
                         drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, shader.paint) }
                     } else drawFallbackWall(L, b)
                     // the recess lip over the top of the wall

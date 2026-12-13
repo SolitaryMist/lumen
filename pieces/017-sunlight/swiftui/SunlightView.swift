@@ -22,7 +22,9 @@ enum SunP {
                              R: 34, cy: 48, cx0: 48, cx1: 272, sc: 320.0 / 600.0, motes: 40)
     // scene (landscape wall units)
     static let ZB = 150.0, K = 0.5
-    static let wx0 = 40.0, wx1 = 360.0, wy0 = 95.0, wy1 = 288.0, bar = 10.0, transom = 0.58
+    // the opening reaches past the capsule's right-end arc (x1 360 → 384, y0 95 → 71, y1 288 → 314); the bars keep their places
+    static let wx0 = 40.0, wx1 = 384.0, wy0 = 71.0, wy1 = 314.0, bar = 10.0, bar1 = 146.66667, bar2 = 253.33333, yc = 206.94
+    static let rim = 0.03   // inner rim along the track edge, 1 u wide: col = mix(col, 1, rim)
     // sun: p is the dial's travel; h = 1 − (1 − p)², τx = 1.8 − 2.8h, τy = 0.42 + 0.03·sin(πp)
     static let tx0 = 1.8, tx1 = -1.0, ty = 0.42, tyArc = 0.03, gate = 0.08
     // the westward drift after switching on: 6 u at y = 88 (0.7° of azimuth)
@@ -91,10 +93,11 @@ enum Sun {
     static func pan(_ p: Double) -> Double { clampD(SunP.airPan * (bladeX(p) - 300) / 300, -1, 1) }
     /// the loop's first frame (p = 0.6 mid-move, k 0.854) caps the direct term (with 1% margin), the shaft and the motes
     static let k0 = 0.854
-    static let peakRef: Double = { let (tx, ty) = tau(0.6); return 0.99 * (1 + SunP.kWall * k0) / (tx * tx + ty * ty + 1).squareRoot() }()
+    static let peakRef: Double = { let (tx, ty) = tau(0.6); return (1 + SunP.kWall * k0) / (tx * tx + ty * ty + 1).squareRoot() }()
     static func wallLift(_ tx: Double, _ ty: Double, _ k: Double) -> Double {
         let d = (1 + SunP.kWall * k) / (tx * tx + ty * ty + 1).squareRoot()
-        return (1 + SunP.kWall * k) * min(1, peakRef / d)
+        // frames with a more frontal sun than the first frame's are held 1% under it, so the first frame is strictly the brightest
+        return (1 + SunP.kWall * k) * min(1, peakRef / d) * (1 - 0.01 * sstep(1.0005, 1.02, d / peakRef))
     }
     /// the drift as 0…1 of its travel, u s after it starts: ease in over a, steady for L, ease out over b
     static func driftProfile(_ u: Double, _ a: Double, _ L: Double, _ b: Double) -> Double {
@@ -187,8 +190,8 @@ fileprivate func winMask(_ x: Double, _ y: Double, _ z: Double, _ tx: Double, _ 
     let w = clampD(0.045 * (t - 215), 1.5, 14)
     func box(_ v: Double, _ lo: Double, _ hi: Double) -> Double { sstep(lo - w / 2, lo + w / 2, v) * (1 - sstep(hi - w / 2, hi + w / 2, v)) }
     var m = box(Qx, SunP.wx0, SunP.wx1) * box(Qy, SunP.wy0, SunP.wy1)
-    for k in 1...2 { let c = SunP.wx0 + Double(k) * (SunP.wx1 - SunP.wx0) / 3; m *= 1 - box(Qx, c - SunP.bar / 2, c + SunP.bar / 2) }
-    let yc = SunP.wy0 + SunP.transom * (SunP.wy1 - SunP.wy0)
+    for c in [SunP.bar1, SunP.bar2] { m *= 1 - box(Qx, c - SunP.bar / 2, c + SunP.bar / 2) }
+    let yc = SunP.yc
     return m * (1 - box(Qy, yc - SunP.bar / 2, yc + SunP.bar / 2))
 }
 
@@ -577,13 +580,13 @@ struct SunlightToggleStyle: ToggleStyle {
             let scale = Double(UIScreen.main.scale)
             Rectangle().fill(Color(red: 0.04, green: 0.04, blue: 0.045))
                 .colorEffect(ShaderLibrary.sunlight(
-                    .float2(CGSize(width: tw, height: th)), .float(ptPerU), .float(scale),
+                    .float2(CGSize(width: tw, height: th)), .float(ptPerU), .float(scale), .float(u * scale),
                     .float4(A.tx, A.ty, A.dialX, A.g), .float4(b.tx, b.ty, b.dialX, b.g),
                     .float4(A.kw, A.kv, b.kw, b.kv), .float(f.fadeFrom != nil ? f.fadeMix : 0),
                     .float3(L.R / L.sc, L.cy / L.sc, L.tr / L.sc), .float(L.sc == 1 ? 2.0 : 2.0 / (u * L.sc)),
                     .floatArray(SunNoise.blue), .floatArray(motes(f: f, s: b, ptPerU: ptPerU, scale: scale))))
         } else {
-            SunFallbackWall(s: b, L: L)
+            SunFallbackWall(s: b, L: L, u: u)
         }
     }
 
@@ -643,6 +646,7 @@ private struct NameWidth: PreferenceKey {
 struct SunFallbackWall: View {
     let s: SunlightToggleStyle.Sample
     let L: SunP.Layout
+    let u: Double
     var body: some View {
         Canvas { ctx, size in
             let k = size.width / (L.tw / L.sc), H = L.th / L.sc
@@ -651,8 +655,8 @@ struct SunFallbackWall: View {
                 let y = qy * (1 - SunP.K * s.ty) - s.ty * SunP.ZB, lam = (SunP.ZB + SunP.K * y) / (1 - SunP.K * s.ty)
                 return CGPoint(x: (qx - lam * s.tx) * k, y: (H - y) * k)
             }
-            let c1 = SunP.wx0 + (SunP.wx1 - SunP.wx0) / 3, c2 = SunP.wx0 + 2 * (SunP.wx1 - SunP.wx0) / 3
-            let yc = SunP.wy0 + SunP.transom * (SunP.wy1 - SunP.wy0), hb = SunP.bar / 2
+            let c1 = SunP.bar1, c2 = SunP.bar2
+            let yc = SunP.yc, hb = SunP.bar / 2
             let xs = [(SunP.wx0, c1 - hb), (c1 + hb, c2 - hb), (c2 + hb, SunP.wx1)], ys = [(SunP.wy0, yc - hb), (yc + hb, SunP.wy1)]
             var light = ctx
             light.addFilter(.blur(radius: 4))
@@ -673,6 +677,10 @@ struct SunFallbackWall: View {
             sh.fill(cap, with: .color(.black))
             ctx.fill(Path(ellipseIn: CGRect(x: (s.dialX - R) * k, y: (cy - R) * k, width: 2 * R * k, height: 2 * R * k)),
                      with: .color(Color(red: 0.36 + 0.5 * s.g, green: 0.36 + 0.45 * s.g, blue: 0.37 + 0.38 * s.g)))
+            // the 1 u inner rim along the capsule edge: white at 3%, about 6 levels over a dark wall
+            var ring = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: size.height / 2)
+            ring.addPath(Path(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: u, dy: u), cornerRadius: size.height / 2 - u))
+            ctx.fill(ring, with: .color(.white.opacity(SunP.rim)), style: FillStyle(eoFill: true))
         }
     }
 }
