@@ -1,6 +1,12 @@
 {
   "title": "Sunlight",
   "date": "2026-12-13",
-  "tags": ["switch", "toggle", "webgl", "audio"],
-  "subtitle": "A switch that lets the sun in."
+  "tags": [
+    "switch",
+    "toggle",
+    "webgl",
+    "audio"
+  ],
+  "subtitle": "A switch that lets the sun in.",
+  "subtitle_zh": "让阳光照进来的开关。"
 }
