@@ -330,13 +330,15 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   position: relative; z-index: 1; min-height: 100svh;
   display: flex; flex-direction: column; justify-content: center; align-items: center;
   text-align: center; padding: 96px 6vw 64px;
+  overflow: clip;
   --hp: 0;
 }
 .word-wrap {
   position: relative;
-  transform: translate3d(var(--px), calc(var(--py) - var(--hp) * 42px), 0) scale(calc(1 - var(--hp) * 0.065));
-  opacity: calc(1 - var(--hp) * 1.15);
-  will-change: transform, opacity;
+  transform: translate3d(var(--px), calc(var(--py) + var(--hp) * 150px), 0) scale(calc(1 - var(--hp) * 0.18));
+  opacity: calc(1 - var(--hp) * 1.12);
+  filter: blur(calc(var(--hp) * 12px));
+  will-change: transform, opacity, filter;
 }
 .word {
   position: relative; font-size: clamp(88px, 18vw, 280px);
@@ -354,12 +356,14 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   margin-top: clamp(22px, 2.8vw, 40px); font-size: clamp(18px, 2vw, 28px);
   color: var(--fg); font-weight: 600; letter-spacing: -.035em;
   opacity: calc(1 - var(--hp) * 1.35);
-  transform: translate3d(0, calc(var(--hp) * -22px), 0);
+  transform: translate3d(0, calc(var(--hp) * 90px), 0) scale(calc(1 - var(--hp) * 0.08));
+  filter: blur(calc(var(--hp) * 7px));
+  will-change: transform, opacity, filter;
 }
 .issue {
   margin-top: 12px; display: inline-flex; align-items: center; gap: 10px;
-  opacity: calc(1 - var(--hp) * 1.5);
-  transform: translate3d(0, calc(var(--hp) * -14px), 0);
+  opacity: calc(1 - var(--hp) * 1.55);
+  transform: translate3d(0, calc(var(--hp) * 56px), 0);
 }
 .issue .sep { opacity: .45; }
 body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: rise 900ms var(--ease) 600ms both; }
@@ -371,7 +375,8 @@ body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: rise 900m
   width: 100%; max-width: 1440px; margin: 0 auto;
   padding: 0 clamp(20px, 5vw, 72px);
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  opacity: calc(1 - var(--hp) * 2.2);
+  opacity: calc(1 - var(--hp) * 2.4);
+  transform: translate3d(0, calc(var(--hp) * 28px), 0);
   pointer-events: auto;
 }
 .telemetry { display: inline-flex; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
@@ -901,6 +906,44 @@ footer a:hover { color: var(--fg); }
   padding: 9px 14px; border-top: 1px solid var(--border);
   font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--dim);
 }
+
+/* Subscribe / RSS modal additions (reuses .ab shell) */
+.subm-form { margin-top: 16px; display: flex; gap: 8px; }
+.subm-in {
+  flex: 1; min-width: 0; height: 40px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--fg); font: 400 14px/1 Geist, Inter, system-ui, sans-serif; outline: 0;
+  transition: border-color 220ms var(--ease), box-shadow 220ms var(--ease);
+}
+.subm-in::placeholder { color: var(--dim); }
+.subm-in:focus { border-color: var(--amber-rim); box-shadow: 0 0 0 3px var(--amber-mid); }
+.subm-in.err { border-color: #FF5A5A; }
+.subm-btn {
+  flex: 0 0 auto; height: 40px; padding: 0 16px; border-radius: 999px;
+  border: 1px solid var(--amber-rim); background: var(--amber-soft); color: var(--amber-text);
+  font: 500 12.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  transition: background-color 220ms var(--ease), transform 180ms var(--ease);
+}
+.subm-btn:hover { background: var(--amber-mid); }
+.subm-btn:active { transform: scale(.96); }
+.subm-msg { margin-top: 10px; font-size: 12px; line-height: 1.5; color: var(--amber-text); }
+.subm-msg[hidden] { display: none; }
+.subm-rss {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 6px 6px 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface);
+}
+.subm-rss-url {
+  flex: 1; min-width: 0; font-size: 11.5px; color: var(--fg-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.subm-cp {
+  flex: 0 0 auto; padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--fg);
+  font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 200ms var(--ease), color 200ms var(--ease);
+}
+.subm-cp:hover, .subm-cp.ok { border-color: var(--amber-rim); color: var(--amber-text); }
 </style>
 </head>
 <body class="intro">
@@ -1001,7 +1044,7 @@ footer a:hover { color: var(--fg); }
   <span>Built by <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a> · UX Developer &amp; Designer</span>
   <nav class="mono">
     <a href="#about" id="ft-about">About</a>
-    <a href="/rss.xml" target="_blank" rel="noopener">RSS</a>
+    <a href="#subscribe" id="ft-sub">Subscribe / RSS</a>
     <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
     <a href="https://x.com/aldininin" target="_blank" rel="noopener">X</a>
   </nav>
@@ -1086,7 +1129,7 @@ footer a:hover { color: var(--fg); }
       <div class="ab-links">
         <a class="ab-link" href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub ↗</a>
         <a class="ab-link" href="https://x.com/aldininin" target="_blank" rel="noopener">X / @aldininin ↗</a>
-        <a class="ab-link" href="/rss.xml" target="_blank" rel="noopener">RSS Feed ↗</a>
+        <button class="ab-link" id="ab-sub" type="button">Subscribe / RSS</button>
       </div>
     </div>
     <div class="ab-sec">
@@ -1097,6 +1140,37 @@ footer a:hover { color: var(--fg); }
         <span><kbd>M</kbd>Sound</span>
         <span><kbd>R</kbd>Replay</span>
         <span><kbd>F</kbd>Full screen</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ab" id="subm" aria-hidden="true">
+  <div class="ab-bd" id="submbd"></div>
+  <div class="ab-p" role="dialog" aria-modal="true" aria-labelledby="submtitle">
+    <div class="ab-top">
+      <span class="ab-badge"><i class="ab-dot" aria-hidden="true"></i>Stay Updated</span>
+      <button class="ab-x" id="submx" type="button" aria-label="Close subscribe"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
+    </div>
+    <h2 class="ab-title" id="submtitle">One piece a week.</h2>
+    <p class="ab-bio" style="margin-top:8px">No spam, just light. Leave your email for new motion studies, or copy the RSS feed into your favorite reader.</p>
+    <form class="subm-form" id="submform" novalidate>
+      <input class="subm-in" id="submin" type="email" name="email" placeholder="you@email.com" autocomplete="email" required aria-label="Email address">
+      <button class="subm-btn" id="submbtn" type="submit">Subscribe →</button>
+    </form>
+    <p class="subm-msg mono" id="submmsg" role="status" hidden></p>
+    <div class="ab-sec">
+      <span class="ab-lbl mono">RSS Feed (Reeder · NetNewsWire · Feedly · Follow)</span>
+      <div class="subm-rss">
+        <span class="mono subm-rss-url" id="submrssurl">https://lumen-motion.vercel.app/rss.xml</span>
+        <button class="subm-cp" id="submcp" type="button">Copy URL</button>
+      </div>
+    </div>
+    <div class="ab-sec">
+      <span class="ab-lbl mono">Also Follow</span>
+      <div class="ab-links">
+        <a class="ab-link" href="https://x.com/aldininin" target="_blank" rel="noopener">Follow @aldininin ↗</a>
+        <a class="ab-link" href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">Watch on GitHub ↗</a>
       </div>
     </div>
   </div>
@@ -1262,7 +1336,7 @@ footer a:hover { color: var(--fg); }
     const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
     rail.style.transform = `scaleX(${Math.min(1, Math.max(0, sy / max)).toFixed(4)})`;
     if (heroEl && !reduce) {
-      const hp = Math.min(1, Math.max(0, sy / Math.max(1, innerHeight * 0.72)));
+      const hp = Math.min(1, Math.max(0, sy / Math.max(1, innerHeight * 0.65)));
       heroEl.style.setProperty('--hp', hp.toFixed(4));
     }
   }
@@ -1955,7 +2029,7 @@ footer a:hover { color: var(--fg); }
   // deep link
   addEventListener('load', () => {
     const s = location.hash.slice(1);
-    if (!s || s === 'gallery' || s === 'top' || s === 'about') return;
+    if (!s || s === 'gallery' || s === 'top' || s === 'about' || s === 'subscribe') return;
     const t = setInterval(() => {
       const a = document.querySelector(`a.card[href="/${s}/"]`);
       if (a && data[s]) { clearInterval(t); history.replaceState(null, '', location.pathname + location.search); open(s, a); }
@@ -1975,8 +2049,26 @@ footer a:hover { color: var(--fg); }
   const ftAbout = document.getElementById('ft-about');
   let abOpen = false;
 
+  // --- Subscribe / RSS modal ---
+  const subm = document.getElementById('subm');
+  const submBd = document.getElementById('submbd');
+  const submX = document.getElementById('submx');
+  const submForm = document.getElementById('submform');
+  const submIn = document.getElementById('submin');
+  const submBtn = document.getElementById('submbtn');
+  const submMsg = document.getElementById('submmsg');
+  const submCp = document.getElementById('submcp');
+  const submUrl = document.getElementById('submrssurl');
+  const ftSub = document.getElementById('ft-sub');
+  const abSub = document.getElementById('ab-sub');
+  const SUBSCRIBE_ENDPOINT = ''; // Optional: set your Buttondown / Formspree endpoint URL here
+  let submOpen = false;
+
+  if (submUrl) submUrl.textContent = `${location.origin}/rss.xml`;
+
   function openAbout() {
     if (abOpen) return;
+    if (submOpen) closeSub();
     abOpen = true;
     window.__lumenSfx && window.__lumenSfx.pop();
     window.__lumenHibernate && window.__lumenHibernate();
@@ -1990,12 +2082,76 @@ footer a:hover { color: var(--fg); }
     abOpen = false;
     ab.classList.remove('open');
     ab.setAttribute('aria-hidden', 'true');
-    if (!window.__lumenModalOpen) document.documentElement.style.overflow = '';
+    if (!window.__lumenModalOpen && !submOpen) document.documentElement.style.overflow = '';
   }
+
+  function openSub() {
+    if (submOpen) return;
+    if (abOpen) closeAbout();
+    submOpen = true;
+    window.__lumenSfx && window.__lumenSfx.pop();
+    window.__lumenHibernate && window.__lumenHibernate();
+    subm.classList.add('open');
+    subm.setAttribute('aria-hidden', 'false');
+    document.documentElement.style.overflow = 'hidden';
+    requestAnimationFrame(() => submIn && submIn.focus());
+  }
+  function closeSub() {
+    if (!submOpen) return;
+    submOpen = false;
+    subm.classList.remove('open');
+    subm.setAttribute('aria-hidden', 'true');
+    if (!window.__lumenModalOpen && !abOpen) document.documentElement.style.overflow = '';
+  }
+
   navAbout && navAbout.addEventListener('click', openAbout);
   ftAbout && ftAbout.addEventListener('click', e => { e.preventDefault(); openAbout(); });
   abBd.addEventListener('click', closeAbout);
   abX.addEventListener('click', closeAbout);
+
+  ftSub && ftSub.addEventListener('click', e => { e.preventDefault(); openSub(); });
+  abSub && abSub.addEventListener('click', openSub);
+  submBd && submBd.addEventListener('click', closeSub);
+  submX && submX.addEventListener('click', closeSub);
+
+  submCp && submCp.addEventListener('click', async () => {
+    const u = submUrl ? submUrl.textContent : `${location.origin}/rss.xml`;
+    window.__lumenSfx && window.__lumenSfx.pop();
+    try { await navigator.clipboard.writeText(u); } catch { const t = document.createElement('textarea'); t.value = u; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    submCp.textContent = 'Copied ✓';
+    submCp.classList.add('ok');
+    clearTimeout(submCp._t);
+    submCp._t = setTimeout(() => { submCp.textContent = 'Copy URL'; submCp.classList.remove('ok'); }, 1600);
+  });
+
+  submForm && submForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const em = submIn.value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) {
+      submIn.classList.add('err');
+      submMsg.textContent = 'Please enter a valid email address.';
+      submMsg.hidden = false;
+      return;
+    }
+    submIn.classList.remove('err');
+    window.__lumenSfx && window.__lumenSfx.pop();
+    if (SUBSCRIBE_ENDPOINT) {
+      submBtn.textContent = 'Sending…';
+      try {
+        await fetch(SUBSCRIBE_ENDPOINT, { method: 'POST', mode: 'no-cors', body: new FormData(submForm) });
+        submMsg.textContent = "You're in. See you next week.";
+        submIn.value = '';
+      } catch {
+        submMsg.textContent = 'Could not submit right now — please use the RSS feed below.';
+      }
+      submBtn.textContent = 'Subscribe →';
+    } else {
+      try { localStorage.setItem('lumen-sub-email', em); } catch {}
+      submMsg.textContent = "Saved! Copy the RSS URL below or follow @aldininin on X for instant updates.";
+      submIn.value = '';
+    }
+    submMsg.hidden = false;
+  });
 
   // --- Command Palette (Cmd+K / Ctrl+K / /) ---
   const cmd = document.getElementById('cmd');
@@ -2028,7 +2184,7 @@ footer a:hover { color: var(--fg); }
         window.__lumenToggleSound && window.__lumenToggleSound();
       }},
       { type: 'act', title: 'About & Colophon', sub: '@aldininin · UX Developer & Designer', k: 'Bio', run: openAbout },
-      { type: 'act', title: 'Open RSS feed', sub: '/rss.xml', k: '↗', run: () => window.open('/rss.xml', '_blank', 'noopener') },
+      { type: 'act', title: 'Subscribe / RSS', sub: 'Email updates & one-click RSS feed', k: 'Feed', run: openSub },
       { type: 'act', title: 'Open GitHub repository', sub: 'SolitaryMist/lumen', k: '↗', run: () => window.open('https://github.com/SolitaryMist/lumen', '_blank', 'noopener') }
     ];
   }
@@ -2087,6 +2243,7 @@ footer a:hover { color: var(--fg); }
   function openCmd() {
     if (cmdOpen) return;
     if (abOpen) closeAbout();
+    if (submOpen) closeSub();
     cmdOpen = true;
     window.__lumenSfx && window.__lumenSfx.pop();
     cmd.classList.add('open');
@@ -2136,6 +2293,11 @@ footer a:hover { color: var(--fg); }
       else if (e.key === 'Enter') { e.preventDefault(); execCmd(selIdx); }
       return;
     }
+    if (submOpen && e.key === 'Escape') {
+      e.preventDefault();
+      closeSub();
+      return;
+    }
     if (abOpen && e.key === 'Escape') {
       e.preventDefault();
       closeAbout();
@@ -2148,6 +2310,7 @@ footer a:hover { color: var(--fg); }
   }, true);
 
   if (location.hash === '#about') addEventListener('load', openAbout);
+  if (location.hash === '#subscribe') addEventListener('load', openSub);
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
