@@ -303,7 +303,7 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
 .cmd-trigger:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
 .cmd-trigger kbd { font: inherit; color: var(--fg-soft); letter-spacing: .02em; }
 .cmd-trigger .cmd-ico { display: none; width: 14px; height: 14px; }
-.mag { transform: translate3d(var(--mgx, 0px), var(--mgy, 0px), 0); transition: transform 320ms var(--ease), border-color 240ms var(--ease), color 240ms var(--ease), background-color 240ms var(--ease); }
+.mag { transform: translate3d(var(--mgx, 0px), var(--mgy, 0px), 0); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 240ms var(--ease), color 240ms var(--ease), background-color 240ms var(--ease); }
 .snd-btn {
   width: 34px; height: 34px; border-radius: 50%;
   display: grid; place-items: center;
@@ -577,7 +577,7 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
 /* floating live preview for index view */
 .idx-float {
   position: fixed; top: 0; left: 0; z-index: 25; pointer-events: none;
-  width: 280px; aspect-ratio: 16/10; border-radius: 12px; overflow: hidden;
+  width: 224px; aspect-ratio: 4/5; border-radius: 14px; overflow: hidden;
   background: var(--bg-elev); box-shadow: var(--card-shadow-lit);
   opacity: 0; transform: translate3d(-9999px, -9999px, 0) scale(.92);
   transition: opacity 220ms var(--ease);
@@ -1674,23 +1674,36 @@ footer a:hover { color: var(--fg); }
     renderFiltered();
   });
 
-  // Subtle magnetic pull on key focal buttons (fine pointer desktop only)
-  function attachMagnetic(el, max = 3.5) {
+  // Subtle magnetic pull on key focal buttons (fine pointer desktop only; locked resting rect prevents jitter)
+  function attachMagnetic(el, max = 3) {
     if (!el || mobile || reduce) return;
-    el.addEventListener('pointermove', e => {
+    let rect = null;
+    el.addEventListener('pointerenter', () => {
       const r = el.getBoundingClientRect();
-      const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * max;
-      const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * max;
-      el.style.setProperty('--mgx', dx.toFixed(2) + 'px');
-      el.style.setProperty('--mgy', dy.toFixed(2) + 'px');
+      const ox = parseFloat(el.style.getPropertyValue('--mgx')) || 0;
+      const oy = parseFloat(el.style.getPropertyValue('--mgy')) || 0;
+      rect = {
+        cx: r.left - ox + r.width / 2,
+        cy: r.top - oy + r.height / 2,
+        hw: Math.max(1, r.width / 2),
+        hy: Math.max(1, r.height / 2)
+      };
+    }, { passive: true });
+    el.addEventListener('pointermove', e => {
+      if (!rect) return;
+      const nx = Math.max(-1, Math.min(1, (e.clientX - rect.cx) / rect.hw));
+      const ny = Math.max(-1, Math.min(1, (e.clientY - rect.cy) / rect.hy));
+      el.style.setProperty('--mgx', (nx * max).toFixed(2) + 'px');
+      el.style.setProperty('--mgy', (ny * max).toFixed(2) + 'px');
     }, { passive: true });
     el.addEventListener('pointerleave', () => {
+      rect = null;
       el.style.setProperty('--mgx', '0px');
       el.style.setProperty('--mgy', '0px');
     }, { passive: true });
   }
-  attachMagnetic(document.getElementById('brand'), 3.5);
-  attachMagnetic(document.getElementById('scrollcue'), 4);
+  attachMagnetic(document.getElementById('brand'), 3);
+  attachMagnetic(document.getElementById('scrollcue'), 3.5);
 
   function buildFilters(items) {
     const freq = new Map();
@@ -1909,6 +1922,7 @@ footer a:hover { color: var(--fg); }
         row.className = 'idx-row';
         row.href = `/${p.slug}/`;
         row.dataset.slug = p.slug;
+        row.dataset.poster = p.poster || `/${p.slug}/og.png`;
         const tagHtml = (p.tags || []).slice(0, 4).map(t => `<span class="idx-tag">${t}</span>`).join('');
         row.innerHTML = `<span class="mono idx-no">No. ${p.no}</span><span class="idx-title"></span><span class="idx-tags">${tagHtml}</span><span class="mono idx-date">${dt}</span><span class="mono idx-ar">↗</span>`;
         row.querySelector('.idx-title').textContent = p.title;
@@ -1932,27 +1946,42 @@ footer a:hover { color: var(--fg); }
     renderFiltered();
   }
 
-  // Index view floating preview with velocity tilt
-  let fx = 0, fy = 0, ftx = 0, fty = 0, fRot = 0, fShow = false;
+  // Index view floating preview with instant card.webp switch + velocity tilt
+  let fx = 0, fy = 0, ftx = 0, fty = 0, fRot = 0, fShow = false, fSlug = '', fGifTimer = null;
   if (!mobile && !reduce) {
     idxList.addEventListener('pointerover', e => {
       const row = e.target.closest('.idx-row');
       if (!row) return;
       const slug = row.dataset.slug;
-      const gif = `/${slug}/preview.gif`;
-      if (!idxImg.src.endsWith(gif)) {
+      if (slug !== fSlug) {
+        fSlug = slug;
+        clearTimeout(fGifTimer);
+        const poster = row.dataset.poster || `/${slug}/card.webp`;
         idxImg.onerror = () => { idxImg.onerror = null; idxImg.src = `/${slug}/og.png`; };
-        idxImg.src = gif;
+        idxImg.src = poster;
+        // Lazily upgrade to animated preview.gif only if pointer stays on this row
+        fGifTimer = setTimeout(() => {
+          if (!fShow || fSlug !== slug) return;
+          const pre = new Image();
+          pre.onload = () => { if (fShow && fSlug === slug) idxImg.src = pre.src; };
+          pre.src = `/${slug}/preview.gif`;
+        }, 380);
+      }
+      if (!fShow) {
+        fx = ftx = Math.min(innerWidth - 248, e.clientX + 26);
+        fy = fty = Math.min(innerHeight - 304, Math.max(68, e.clientY - 140));
       }
       fShow = true;
       idxFloat.classList.add('show');
     });
     idxList.addEventListener('pointermove', e => {
-      ftx = Math.min(innerWidth - 304, e.clientX + 26);
-      fty = Math.min(innerHeight - 196, Math.max(68, e.clientY - 88));
+      ftx = Math.min(innerWidth - 248, e.clientX + 26);
+      fty = Math.min(innerHeight - 304, Math.max(68, e.clientY - 140));
     }, { passive: true });
     idxList.addEventListener('pointerleave', () => {
       fShow = false;
+      fSlug = '';
+      clearTimeout(fGifTimer);
       idxFloat.classList.remove('show');
     });
   }

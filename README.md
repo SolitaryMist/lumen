@@ -1,6 +1,8 @@
 # Lumen
 
-A collection of interaction, motion and 3D studies — GSAP, WebGL, shaders, physics, generative work.
+English | [简体中文](./README.zh-CN.md)
+
+*Where light learns to move.* — A collection of interaction, motion and 3D studies across Web, SwiftUI, Jetpack Compose, React, and Vue — shaders, spring physics, WebGL, and tactile micro-interactions.
 
 Live: https://lumen-motion.vercel.app
 
