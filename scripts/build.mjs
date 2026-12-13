@@ -18,4 +18,31 @@ for (const d of readdirSync('pieces', { withFileTypes: true })) {
 }
 list.sort((a, b) => b.slug.localeCompare(a.slug));
 writeFileSync(`${out}/pieces.json`, JSON.stringify(list, null, 2));
-console.log(`Built ${list.length} piece(s).`);
+
+const SITE = 'https://lumen-motion.vercel.app';
+const escXml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const rssItems = list.map(p => {
+  const pub = p.date ? new Date(`${p.date}T00:00:00Z`).toUTCString() : new Date().toUTCString();
+  const desc = p.subtitle || p.note || `Motion & interaction study No. ${p.no} — ${p.title}`;
+  return `    <item>
+      <title>${escXml(`No. ${p.no} — ${p.title}`)}</title>
+      <link>${SITE}/#${escXml(p.slug)}</link>
+      <guid isPermaLink="false">${SITE}/${escXml(p.slug)}/</guid>
+      <pubDate>${pub}</pubDate>
+      <description>${escXml(desc)}</description>
+    </item>`;
+}).join('\n');
+const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Lumen — Small interactions, finely tuned.</title>
+    <link>${SITE}/</link>
+    <atom:link href="${SITE}/rss.xml" rel="self" type="application/rss+xml"/>
+    <description>Motion, interaction and shader studies in Web, SwiftUI, Compose, React and Vue by @aldininin.</description>
+    <language>en</language>
+${rssItems}
+  </channel>
+</rss>
+`;
+writeFileSync(`${out}/rss.xml`, rss);
+console.log(`Built ${list.length} piece(s) + rss.xml.`);
