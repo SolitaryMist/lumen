@@ -6,6 +6,7 @@
 <title>Lumen — Small interactions, finely tuned.</title>
 <meta name="description" content="Lumen — small interactions, finely tuned. Motion studies in Web, React, Vue, SwiftUI and Compose by @aldininin.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0B0C'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='none' stroke='%23EDEDED' stroke-opacity='.25' stroke-width='1.1' stroke-dasharray='15 7'/%3E%3Cpath d='M16 6.2C16.7 12.1 19.9 15.3 25.8 16C19.9 16.7 16.7 19.9 16 25.8C15.3 19.9 12.1 16.7 6.2 16C12.1 15.3 15.3 12.1 16 6.2Z' fill='%23EDEDED'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23FFB547'/%3E%3C/svg%3E">
+<link rel="alternate" type="application/rss+xml" title="Lumen — Motion Studies" href="/rss.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script>
@@ -205,7 +206,7 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   transition: max-width 520ms var(--ease), background-color 360ms var(--ease), border-color 360ms var(--ease), box-shadow 420ms var(--ease), padding 420ms var(--ease);
 }
 .topbar.scrolled .topbar-in {
-  max-width: 720px;
+  max-width: 780px;
   padding: 6px 8px 6px 12px;
   background: var(--dock-bg);
   border-color: var(--dock-border);
@@ -259,20 +260,44 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   display: inline-flex; align-items: center; gap: 2px;
   padding: 3px; border-radius: 999px;
 }
-.top-nav a {
+.top-nav a, .top-nav button {
   display: inline-flex; align-items: center; gap: 5px;
-  padding: 6px 13px; border-radius: 999px;
+  padding: 6px 12px; border-radius: 999px; border: 0; background: transparent;
   font: 400 12.5px/1 "JetBrains Mono", ui-monospace, monospace;
   color: var(--dim);
   transition: color 220ms var(--ease), background-color 220ms var(--ease);
 }
-.top-nav a:hover { color: var(--fg); background: var(--surface); }
-.top-nav a.active { color: var(--fg); }
+.top-nav a:hover, .top-nav button:hover { color: var(--fg); background: var(--surface); }
+.top-nav a.active, .top-nav button.active { color: var(--fg); }
 .top-nav a .ext { font-size: 10.5px; opacity: .65; transition: transform 220ms var(--ease); }
 .top-nav a:hover .ext { transform: translate(1.5px, -1.5px); color: var(--amber-text); opacity: 1; }
 
-/* tactile dual-position optical shutter theme switch */
-.top-r { justify-self: end; display: flex; align-items: center; gap: 8px; }
+/* tactile header controls: command palette, sound shutter, theme switch */
+.top-r { justify-self: end; display: flex; align-items: center; gap: 7px; }
+.cmd-trigger {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 34px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--dim); font: 400 11.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 240ms var(--ease), color 240ms var(--ease), background-color 240ms var(--ease), box-shadow 240ms var(--ease);
+}
+.cmd-trigger:hover { border-color: var(--amber-rim); color: var(--fg); box-shadow: 0 0 0 3px var(--amber-mid); }
+.cmd-trigger:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+.cmd-trigger kbd { font: inherit; color: var(--fg-soft); letter-spacing: .02em; }
+.snd-btn {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--dim);
+  transition: border-color 240ms var(--ease), color 240ms var(--ease), background-color 240ms var(--ease), box-shadow 240ms var(--ease);
+}
+.snd-btn:hover { border-color: var(--amber-rim); color: var(--fg); box-shadow: 0 0 0 3px var(--amber-mid); }
+.snd-btn[aria-pressed="true"] { color: var(--amber-text); border-color: var(--amber-rim); }
+.snd-btn:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+.snd-btn svg { width: 14px; height: 14px; display: block; }
+.snd-btn .snd-on { display: none; }
+.snd-btn[aria-pressed="true"] .snd-on { display: block; }
+.snd-btn[aria-pressed="true"] .snd-off { display: none; }
 .theme-switch {
   position: relative; display: inline-grid; grid-template-columns: 26px 26px; justify-content: space-between; align-items: center;
   width: 68px; height: 34px; padding: 3px; border-radius: 999px;
@@ -305,11 +330,13 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   position: relative; z-index: 1; min-height: 100svh;
   display: flex; flex-direction: column; justify-content: center; align-items: center;
   text-align: center; padding: 96px 6vw 64px;
+  --hp: 0;
 }
 .word-wrap {
   position: relative;
-  transform: translate3d(var(--px), var(--py), 0);
-  will-change: transform;
+  transform: translate3d(var(--px), calc(var(--py) - var(--hp) * 42px), 0) scale(calc(1 - var(--hp) * 0.065));
+  opacity: calc(1 - var(--hp) * 1.15);
+  will-change: transform, opacity;
 }
 .word {
   position: relative; font-size: clamp(88px, 18vw, 280px);
@@ -323,8 +350,17 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   -webkit-mask: radial-gradient(circle var(--r) at calc(var(--x) - var(--hx, 0px)) calc(var(--y) - var(--hy, 0px)), #000 0, rgba(0,0,0,.62) 42%, transparent 100%);
           mask: radial-gradient(circle var(--r) at calc(var(--x) - var(--hx, 0px)) calc(var(--y) - var(--hy, 0px)), #000 0, rgba(0,0,0,.62) 42%, transparent 100%);
 }
-.sub { margin-top: clamp(22px, 2.8vw, 40px); font-size: clamp(18px, 2vw, 28px); color: var(--fg); font-weight: 600; letter-spacing: -.035em; }
-.issue { margin-top: 12px; display: inline-flex; align-items: center; gap: 10px; }
+.sub {
+  margin-top: clamp(22px, 2.8vw, 40px); font-size: clamp(18px, 2vw, 28px);
+  color: var(--fg); font-weight: 600; letter-spacing: -.035em;
+  opacity: calc(1 - var(--hp) * 1.35);
+  transform: translate3d(0, calc(var(--hp) * -22px), 0);
+}
+.issue {
+  margin-top: 12px; display: inline-flex; align-items: center; gap: 10px;
+  opacity: calc(1 - var(--hp) * 1.5);
+  transform: translate3d(0, calc(var(--hp) * -14px), 0);
+}
 .issue .sep { opacity: .45; }
 body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: rise 900ms var(--ease) 600ms both; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
@@ -335,6 +371,8 @@ body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: rise 900m
   width: 100%; max-width: 1440px; margin: 0 auto;
   padding: 0 clamp(20px, 5vw, 72px);
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  opacity: calc(1 - var(--hp) * 2.2);
+  pointer-events: auto;
 }
 .telemetry { display: inline-flex; align-items: center; gap: 14px; font-variant-numeric: tabular-nums; }
 .scroll-cue {
@@ -728,6 +766,140 @@ footer a:hover { color: var(--fg); }
   .xv-code .l { padding-left: 52px; }
   .xv-code .l::before { width: 32px; }
   .xv-p::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border-strong); z-index: 5; }
+  .cmd-trigger { display: none; }
+}
+
+/* About / Colophon modal */
+.ab {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center; padding: 20px;
+  visibility: hidden; opacity: 0; pointer-events: none;
+  transition: opacity 280ms var(--ease), visibility 0s linear 280ms;
+}
+.ab.open { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity 280ms var(--ease); }
+.ab-bd {
+  position: absolute; inset: 0; background: var(--bd-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(.95);
+  backdrop-filter: blur(14px) saturate(.95);
+}
+.ab-p {
+  position: relative; z-index: 1; width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+  border-radius: 20px; background: var(--bg-sheet); box-shadow: var(--sheet-shadow);
+  padding: 28px 28px 24px;
+  transform: translateY(14px) scale(.98);
+  transition: transform 340ms var(--ease);
+}
+.ab.open .ab-p { transform: none; }
+.ab-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ab-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--fg-soft);
+}
+.ab-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--amber);
+  box-shadow: 0 0 8px var(--amber-glow-shadow);
+}
+.ab-x {
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+  display: grid; place-items: center;
+  transition: background 240ms var(--ease), transform 240ms var(--ease), border-color 240ms var(--ease);
+}
+.ab-x:hover { background: var(--surface-hover); border-color: var(--border-strong); transform: rotate(90deg); }
+.ab-title { margin-top: 20px; font-size: clamp(24px, 3vw, 32px); line-height: 1.1; letter-spacing: -.04em; color: var(--fg); }
+.ab-role { margin-top: 6px; color: var(--amber-text); font-size: 13px; }
+.ab-bio { margin-top: 16px; font-size: 14.5px; line-height: 1.65; font-weight: 400; letter-spacing: -.01em; color: var(--fg-soft); }
+.ab-sec { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); }
+.ab-lbl { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin-bottom: 10px; }
+.ab-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-tag {
+  padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  font: 400 11.5px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--fg-soft);
+}
+.ab-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.ab-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 13px; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font: 400 12px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--fg);
+  transition: border-color 220ms var(--ease), color 220ms var(--ease), background-color 220ms var(--ease);
+}
+.ab-link:hover { border-color: var(--amber-rim); color: var(--amber-text); background: var(--surface-hover); }
+.ab-keys { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 11.5px; color: var(--dim); }
+.ab-keys kbd {
+  display: inline-block; padding: 2px 6px; margin-right: 4px; border-radius: 5px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font: 400 10.5px/1.2 "JetBrains Mono", ui-monospace, monospace; color: var(--fg-soft);
+}
+
+/* Command Palette (Cmd+K / /) */
+.cmd {
+  position: fixed; inset: 0; z-index: 65;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 13vh 16px 24px;
+  visibility: hidden; opacity: 0; pointer-events: none;
+  transition: opacity 200ms var(--ease), visibility 0s linear 200ms;
+}
+.cmd.open { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity 200ms var(--ease); }
+.cmd-bd {
+  position: absolute; inset: 0; background: var(--bd-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(.95);
+  backdrop-filter: blur(12px) saturate(.95);
+}
+.cmd-p {
+  position: relative; z-index: 1; width: 100%; max-width: 560px;
+  border-radius: 18px; background: var(--bg-sheet); box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  transform: translateY(-10px) scale(.985);
+  transition: transform 260ms var(--ease);
+}
+.cmd.open .cmd-p { transform: none; }
+.cmd-hd {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+}
+.cmd-hd svg { flex: 0 0 auto; color: var(--dim); }
+.cmd-in {
+  flex: 1; min-width: 0; background: none; border: 0; outline: 0;
+  color: var(--fg); font: 400 15px/1.3 Geist, Inter, system-ui, sans-serif; letter-spacing: -.015em;
+}
+.cmd-in::placeholder { color: var(--dim); }
+.cmd-esc {
+  padding: 3px 7px; border-radius: 6px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font: 400 10.5px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--dim);
+}
+.cmd-list { max-height: min(56vh, 420px); overflow-y: auto; padding: 6px; overscroll-behavior: contain; }
+.cmd-grp {
+  padding: 10px 10px 4px;
+  font: 400 10.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
+}
+.cmd-it {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 11px; border: 0; border-radius: 10px; background: transparent;
+  text-align: left; color: var(--fg-soft);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease);
+}
+.cmd-it[aria-selected="true"], .cmd-it:hover { background: var(--surface-hover); color: var(--fg); }
+.cmd-it-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cmd-it-no { flex: 0 0 auto; color: var(--dim); font-size: 11px; }
+.cmd-it[aria-selected="true"] .cmd-it-no { color: var(--amber-text); }
+.cmd-it-t { font-size: 14px; font-weight: 500; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-it-sub { font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd-it-k {
+  flex: 0 0 auto; padding: 2px 6px; border-radius: 5px;
+  border: 1px solid var(--border); background: var(--surface);
+  font: 400 10.5px/1.2 "JetBrains Mono", ui-monospace, monospace; color: var(--dim);
+}
+.cmd-empty { padding: 28px 16px; text-align: center; color: var(--dim); font-size: 13px; }
+.cmd-ft {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 14px; border-top: 1px solid var(--border);
+  font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--dim);
 }
 </style>
 </head>
@@ -757,10 +929,18 @@ footer a:hover { color: var(--fg); }
     <nav class="top-nav" aria-label="Primary">
       <a href="#gallery" id="nav-studies" class="active">Studies</a>
       <a href="#gallery" id="nav-index">Index</a>
+      <button type="button" id="nav-about">About</button>
       <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub <span class="ext" aria-hidden="true">↗</span></a>
     </nav>
 
     <div class="top-r">
+      <button class="cmd-trigger" id="cmdbtn" type="button" aria-label="Open command palette" title="Command palette (⌘K / /)">
+        <kbd>⌘K</kbd>
+      </button>
+      <button class="snd-btn" id="sndbtn" type="button" aria-label="Enable tactile sound" aria-pressed="false" title="Toggle tactile sound (M)">
+        <svg class="snd-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5Z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>
+        <svg class="snd-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+      </button>
       <button class="theme-switch" id="themebtn" type="button" aria-label="Switch color theme" aria-pressed="false" title="Switch theme (T)">
         <span class="theme-thumb" aria-hidden="true"></span>
         <span class="theme-slot slot-moon" aria-hidden="true">
@@ -818,10 +998,12 @@ footer a:hover { color: var(--fg); }
 </section>
 
 <footer>
-  <span>Built by <a href="https://x.com/aldininin">@aldininin</a></span>
+  <span>Built by <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a> · UX Developer &amp; Designer</span>
   <nav class="mono">
-    <a href="https://github.com/SolitaryMist/lumen">GitHub</a>
-    <a href="https://x.com/aldininin">X</a>
+    <a href="#about" id="ft-about">About</a>
+    <a href="/rss.xml" target="_blank" rel="noopener">RSS</a>
+    <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://x.com/aldininin" target="_blank" rel="noopener">X</a>
   </nav>
 </footer>
 
@@ -876,6 +1058,66 @@ footer a:hover { color: var(--fg); }
   </div>
 </div>
 
+<div class="ab" id="ab" aria-hidden="true">
+  <div class="ab-bd" id="abbd"></div>
+  <div class="ab-p" role="dialog" aria-modal="true" aria-labelledby="abtitle">
+    <div class="ab-top">
+      <span class="ab-badge"><i class="ab-dot" aria-hidden="true"></i>About &amp; Colophon</span>
+      <button class="ab-x" id="abx" type="button" aria-label="Close about"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
+    </div>
+    <h2 class="ab-title" id="abtitle">@aldininin</h2>
+    <p class="ab-role mono">UX Developer &amp; Designer</p>
+    <p class="ab-bio">Lumen is a personal laboratory of small interactions, finely tuned — exploring light, spring physics, shaders, and tactile micro-interactions across Web, SwiftUI, Jetpack Compose, React, and Vue.</p>
+    <div class="ab-sec">
+      <span class="ab-lbl mono">Craft &amp; Stack</span>
+      <div class="ab-tags">
+        <span class="ab-tag">UX Development</span>
+        <span class="ab-tag">Interaction Design</span>
+        <span class="ab-tag">WebGL / GLSL</span>
+        <span class="ab-tag">Spring Physics</span>
+        <span class="ab-tag">SwiftUI</span>
+        <span class="ab-tag">Jetpack Compose</span>
+        <span class="ab-tag">React &amp; Vue</span>
+        <span class="ab-tag">Web Audio</span>
+      </div>
+    </div>
+    <div class="ab-sec">
+      <span class="ab-lbl mono">Connect &amp; Subscribe</span>
+      <div class="ab-links">
+        <a class="ab-link" href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub ↗</a>
+        <a class="ab-link" href="https://x.com/aldininin" target="_blank" rel="noopener">X / @aldininin ↗</a>
+        <a class="ab-link" href="/rss.xml" target="_blank" rel="noopener">RSS Feed ↗</a>
+      </div>
+    </div>
+    <div class="ab-sec">
+      <span class="ab-lbl mono">Shortcuts</span>
+      <div class="ab-keys mono">
+        <span><kbd>⌘K</kbd>Command</span>
+        <span><kbd>T</kbd>Theme</span>
+        <span><kbd>M</kbd>Sound</span>
+        <span><kbd>R</kbd>Replay</span>
+        <span><kbd>F</kbd>Full screen</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cmd" id="cmd" aria-hidden="true">
+  <div class="cmd-bd" id="cmdbd"></div>
+  <div class="cmd-p" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="cmd-hd">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input class="cmd-in" id="cmdin" type="text" placeholder="Search studies, tags, or actions…" autocomplete="off" spellcheck="false" aria-label="Search studies and actions">
+      <span class="cmd-esc">ESC</span>
+    </div>
+    <div class="cmd-list" id="cmdlist" role="listbox"></div>
+    <div class="cmd-ft">
+      <span>↑↓ Navigate · ↵ Select</span>
+      <span id="cmdcnt"></span>
+    </div>
+  </div>
+</div>
+
 <script>
 (() => {
   const root = document.documentElement, body = document.body;
@@ -885,6 +1127,90 @@ footer a:hover { color: var(--fg); }
   const fmt = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? '' : `${MON[t.getMonth()]} ${t.getDate()}`; };
   const TAGS = 'Web · SwiftUI · Compose · React · Vue';
   const PH = ['orbit','bars','blob'];
+
+  // --- Tactile micro-sound FX (pure Web Audio API, opt-in) ---
+  const sndBtn = document.getElementById('sndbtn');
+  let sndOn = false, audioCtx = null;
+  try { sndOn = localStorage.getItem('lumen-sound') === 'on'; } catch {}
+  function syncSoundUI() {
+    if (!sndBtn) return;
+    sndBtn.setAttribute('aria-pressed', String(sndOn));
+    sndBtn.setAttribute('aria-label', sndOn ? 'Mute tactile sound' : 'Enable tactile sound');
+  }
+  syncSoundUI();
+
+  function getCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  const sfx = {
+    isEnabled: () => sndOn,
+    tick() {
+      if (!sndOn) return;
+      const ctx = getCtx(); if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1150, t);
+      osc.frequency.exponentialRampToValueAtTime(260, t + 0.014);
+      g.gain.setValueAtTime(0.055, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.018);
+    },
+    shutter() {
+      if (!sndOn) return;
+      const ctx = getCtx(); if (!ctx) return;
+      const t = ctx.currentTime;
+      // soft mechanical thock
+      const osc = ctx.createOscillator(), og = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(210, t);
+      osc.frequency.exponentialRampToValueAtTime(68, t + 0.045);
+      og.gain.setValueAtTime(0.075, t);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      osc.connect(og).connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.055);
+      // crisp filtered click burst
+      const len = Math.floor(ctx.sampleRate * 0.018);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
+      src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 1.6;
+      ng.gain.setValueAtTime(0.05, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+      src.connect(f).connect(ng).connect(ctx.destination);
+      src.start(t);
+    },
+    pop() {
+      if (!sndOn) return;
+      const ctx = getCtx(); if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(780, t + 0.055);
+      g.gain.setValueAtTime(0.038, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t); osc.stop(t + 0.075);
+    }
+  };
+  function toggleSound() {
+    sndOn = !sndOn;
+    try { localStorage.setItem('lumen-sound', sndOn ? 'on' : 'off'); } catch {}
+    syncSoundUI();
+    if (sndOn) sfx.tick();
+  }
+  sndBtn && sndBtn.addEventListener('click', toggleSound);
+  window.__lumenSfx = sfx;
+  window.__lumenToggleSound = toggleSound;
 
   // --- Theme toggle with radial View Transition light-wave ---
   const themeBtn = document.getElementById('themebtn');
@@ -897,6 +1223,7 @@ footer a:hover { color: var(--fg); }
 
   function setTheme(next, originEl) {
     if (root.dataset.theme === next) return;
+    sfx.shutter();
     const apply = () => {
       root.dataset.theme = next;
       try { localStorage.setItem('lumen-theme', next); } catch {}
@@ -912,60 +1239,84 @@ footer a:hover { color: var(--fg); }
     document.startViewTransition(apply);
   }
   themeBtn.addEventListener('click', () => setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', themeBtn));
+  window.__lumenSetTheme = setTheme;
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
     if (e.key === 't' || e.key === 'T') {
       e.preventDefault();
       setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', themeBtn);
+    } else if (e.key === 'm' || e.key === 'M') {
+      e.preventDefault();
+      toggleSound();
     }
   });
 
-  // --- Scroll progress & topbar frosted state ---
+  // --- Scroll progress, topbar frosted state & Hero scroll parallax ---
   const topbar = document.getElementById('topbar');
   const rail = document.getElementById('rail');
+  const heroEl = document.getElementById('top');
   function onScroll() {
     const sy = scrollY;
     topbar.classList.toggle('scrolled', sy > 36);
     const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
     rail.style.transform = `scaleX(${Math.min(1, Math.max(0, sy / max)).toFixed(4)})`;
+    if (heroEl && !reduce) {
+      const hp = Math.min(1, Math.max(0, sy / Math.max(1, innerHeight * 0.72)));
+      heroEl.style.setProperty('--hp', hp.toFixed(4));
+    }
   }
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
-  // --- Gallery state: items, tag filter, view mode ---
+  // --- Gallery state: items, dynamic tags, URL sync, view mode ---
   const grid = document.getElementById('grid');
   const idxList = document.getElementById('idxlist');
   const filtersEl = document.getElementById('filters');
-  const ftInk = document.getElementById('ftink');
   const vGridBtn = document.getElementById('vgrid');
   const vIndexBtn = document.getElementById('vindex');
   const idxFloat = document.getElementById('idxfloat');
   const idxImg = document.getElementById('idximg');
 
-  let allItems = [], activeTag = 'all', viewMode = 'grid', cards = [], rects = [];
-  const FILTER_DEFS = [
-    { key: 'webgl', label: 'WebGL' },
-    { key: 'spring', label: 'Spring' },
-    { key: 'audio', label: 'Audio' },
-    { key: 'light', label: 'Light' },
-    { key: '3d', label: '3D' }
-  ];
+  const initParams = new URLSearchParams(location.search);
+  let allItems = [];
+  let activeTag = (initParams.get('tag') || 'all').toLowerCase();
+  let viewMode = initParams.get('view') === 'index' ? 'index' : 'grid';
+  let cards = [], rects = [];
 
-  function moveFilterInk() {
-    const b = filtersEl.querySelector(`.ftab[aria-pressed="true"]`);
-    if (!b) return;
-    ftInk.style.transform = `translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth / 10})`;
+  const TAG_LABELS = { webgl: 'WebGL', '3d': '3D', ui: 'UI', glsl: 'GLSL', css: 'CSS', svg: 'SVG' };
+  const fmtTag = k => TAG_LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1));
+
+  function syncUrlState() {
+    const u = new URL(location.href);
+    if (activeTag && activeTag !== 'all') u.searchParams.set('tag', activeTag); else u.searchParams.delete('tag');
+    if (viewMode === 'index') u.searchParams.set('view', 'index'); else u.searchParams.delete('view');
+    const nextUrl = u.pathname + (u.search || '') + (u.hash || '');
+    if (nextUrl !== location.pathname + location.search + location.hash) {
+      history.replaceState(history.state, '', nextUrl);
+    }
   }
 
   function buildFilters(items) {
-    const counts = { all: items.length };
-    for (const def of FILTER_DEFS) {
-      counts[def.key] = items.filter(p => (p.tags || []).some(t => t.toLowerCase() === def.key)).length;
+    const freq = new Map();
+    for (const p of items) {
+      for (const raw of (p.tags || [])) {
+        const k = String(raw).toLowerCase();
+        freq.set(k, (freq.get(k) || 0) + 1);
+      }
     }
-    filtersEl.innerHTML = `<button class="ftab" type="button" data-tag="all" aria-pressed="${activeTag === 'all'}">All<em>${counts.all}</em></button>` +
-      FILTER_DEFS.filter(d => counts[d.key] > 0).map(d =>
-        `<button class="ftab" type="button" data-tag="${d.key}" aria-pressed="${activeTag === d.key}">${d.label}<em>${counts[d.key]}</em></button>`
+    const sorted = [...freq.entries()]
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10);
+    if (activeTag !== 'all' && !sorted.some(([k]) => k === activeTag)) {
+      const n = freq.get(activeTag) || 0;
+      if (n > 0) sorted.push([activeTag, n]);
+      else activeTag = 'all';
+    }
+    filtersEl.innerHTML = `<button class="ftab" type="button" data-tag="all" aria-pressed="${activeTag === 'all'}">All<em>${items.length}</em></button>` +
+      sorted.map(([k, n]) =>
+        `<button class="ftab" type="button" data-tag="${k}" aria-pressed="${activeTag === k}">${fmtTag(k)}<em>${n}</em></button>`
       ).join('') +
       `<i class="ft-ink" id="ftink"></i>`;
     requestAnimationFrame(() => {
@@ -978,16 +1329,20 @@ footer a:hover { color: var(--fg); }
   filtersEl.addEventListener('click', e => {
     const b = e.target.closest('.ftab');
     if (!b) return;
+    if (activeTag === b.dataset.tag) return;
+    sfx.tick();
     activeTag = b.dataset.tag;
     filtersEl.querySelectorAll('.ftab').forEach(btn => btn.setAttribute('aria-pressed', String(btn === b)));
     const ink = document.getElementById('ftink');
     if (ink) ink.style.transform = `translateX(${b.offsetLeft}px) scaleX(${b.offsetWidth / 10})`;
+    syncUrlState();
     renderFiltered();
   });
 
   const navStudies = document.getElementById('nav-studies');
   const navIndex = document.getElementById('nav-index');
-  function setView(mode) {
+  function setView(mode, silent) {
+    if (!silent && viewMode !== mode) sfx.tick();
     viewMode = mode;
     vGridBtn.setAttribute('aria-pressed', String(mode === 'grid'));
     vIndexBtn.setAttribute('aria-pressed', String(mode === 'index'));
@@ -997,12 +1352,16 @@ footer a:hover { color: var(--fg); }
     idxList.hidden = mode !== 'index';
     idxFloat.classList.remove('show');
     if (mode !== 'grid') unmountAllFrames();
+    if (!silent) syncUrlState();
     requestAnimationFrame(measure);
   }
   vGridBtn.addEventListener('click', () => setView('grid'));
   vIndexBtn.addEventListener('click', () => setView('index'));
   navStudies && navStudies.addEventListener('click', () => setView('grid'));
   navIndex && navIndex.addEventListener('click', () => setView('index'));
+  window.__lumenSetView = setView;
+  window.__lumenGetView = () => viewMode;
+  if (viewMode === 'index') setView('index', true);
 
   // Dynamic framework label formatter per study
   const FW_ORDER = ['web', 'swiftui', 'compose', 'react', 'vue'];
@@ -1437,6 +1796,7 @@ footer a:hover { color: var(--fg); }
 
   function replay() {
     if (!cur) return;
+    window.__lumenSfx && window.__lumenSfx.tick();
     replayBtn.classList.remove('spin');
     void replayBtn.offsetWidth;
     replayBtn.classList.add('spin');
@@ -1446,6 +1806,7 @@ footer a:hover { color: var(--fg); }
 
   shareBtn.addEventListener('click', async () => {
     if (!cur) return;
+    window.__lumenSfx && window.__lumenSfx.pop();
     const url = `${location.origin}${location.pathname}#${cur.slug}`;
     try { await navigator.clipboard.writeText(url); } catch { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
     shareBtn.textContent = 'Copied ✓';
@@ -1480,11 +1841,12 @@ footer a:hover { color: var(--fg); }
     const idx = list.findIndex(p => p.slug === cur.slug);
     const next = list[(idx + dir + list.length) % list.length];
     if (!next || next.slug === cur.slug) return;
+    window.__lumenSfx && window.__lumenSfx.tick();
     if (card) card.style.visibility = '';
     cur = next;
     card = document.querySelector(`a.card[href="/${next.slug}/"]`) || null;
     if (card && !card.closest('.grid').hidden) card.style.visibility = 'hidden';
-    history.replaceState({ lumen: next.slug }, '', `#${next.slug}`);
+    history.replaceState({ lumen: next.slug }, '', `${location.pathname}${location.search}#${next.slug}`);
     populate(next);
   }
   $('xvprev').addEventListener('click', () => step(-1));
@@ -1507,7 +1869,7 @@ footer a:hover { color: var(--fg); }
     window.__lumenHibernate && window.__lumenHibernate();
     document.documentElement.style.overflow = 'hidden';
     xv.classList.add('open'); xv.setAttribute('aria-hidden', 'false'); P.scrollTop = 0;
-    history.pushState({ lumen: slug }, '', `#${slug}`);
+    history.pushState({ lumen: slug }, '', `${location.pathname}${location.search}#${slug}`);
     populate(cur);
     const done = () => { busy = false; $('xvx').focus({ preventScroll: true }); };
     if (reduce) { bd.style.opacity = 1; stag().forEach(e => e.style.opacity = 1); return done(); }
@@ -1577,16 +1939,215 @@ footer a:hover { color: var(--fg); }
   P.addEventListener('touchmove', e => { if (sy == null || busy) return; dy = Math.max(0, e.touches[0].clientY - sy); P.style.transform = `translateY(${dy}px)`; }, { passive: true });
   P.addEventListener('touchend', () => { if (sy == null) return; sy = null; if (dy > 110) close(); else if (dy) { P.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 300, easing: EASE }); P.style.transform = ''; } });
 
+  window.__lumenOpenPiece = slug => {
+    const el = document.querySelector(`a.card[href="/${slug}/"]`) || null;
+    if (cur) {
+      if (cur.slug === slug) return;
+      cur = data[slug] || cur;
+      history.replaceState({ lumen: cur.slug }, '', `${location.pathname}${location.search}#${cur.slug}`);
+      populate(cur);
+      return;
+    }
+    open(slug, el);
+  };
+  window.__lumenAllPieces = () => order;
+
   // deep link
   addEventListener('load', () => {
     const s = location.hash.slice(1);
-    if (!s || s === 'gallery' || s === 'top') return;
+    if (!s || s === 'gallery' || s === 'top' || s === 'about') return;
     const t = setInterval(() => {
       const a = document.querySelector(`a.card[href="/${s}/"]`);
-      if (a && data[s]) { clearInterval(t); history.replaceState(null, '', location.pathname); open(s, a); }
+      if (a && data[s]) { clearInterval(t); history.replaceState(null, '', location.pathname + location.search); open(s, a); }
     }, 100);
     setTimeout(() => clearInterval(t), 4000);
   });
+})();
+</script>
+
+<script>
+(() => {
+  // --- About / Colophon modal ---
+  const ab = document.getElementById('ab');
+  const abBd = document.getElementById('abbd');
+  const abX = document.getElementById('abx');
+  const navAbout = document.getElementById('nav-about');
+  const ftAbout = document.getElementById('ft-about');
+  let abOpen = false;
+
+  function openAbout() {
+    if (abOpen) return;
+    abOpen = true;
+    window.__lumenSfx && window.__lumenSfx.pop();
+    window.__lumenHibernate && window.__lumenHibernate();
+    ab.classList.add('open');
+    ab.setAttribute('aria-hidden', 'false');
+    document.documentElement.style.overflow = 'hidden';
+    abX.focus({ preventScroll: true });
+  }
+  function closeAbout() {
+    if (!abOpen) return;
+    abOpen = false;
+    ab.classList.remove('open');
+    ab.setAttribute('aria-hidden', 'true');
+    if (!window.__lumenModalOpen) document.documentElement.style.overflow = '';
+  }
+  navAbout && navAbout.addEventListener('click', openAbout);
+  ftAbout && ftAbout.addEventListener('click', e => { e.preventDefault(); openAbout(); });
+  abBd.addEventListener('click', closeAbout);
+  abX.addEventListener('click', closeAbout);
+
+  // --- Command Palette (Cmd+K / Ctrl+K / /) ---
+  const cmd = document.getElementById('cmd');
+  const cmdBd = document.getElementById('cmdbd');
+  const cmdIn = document.getElementById('cmdin');
+  const cmdList = document.getElementById('cmdlist');
+  const cmdCnt = document.getElementById('cmdcnt');
+  const cmdBtn = document.getElementById('cmdbtn');
+  let cmdOpen = false, entries = [], selIdx = 0;
+
+  function getActions() {
+    const isLight = document.documentElement.dataset.theme === 'light';
+    const isIndex = window.__lumenGetView && window.__lumenGetView() === 'index';
+    const sndOn = window.__lumenSfx && window.__lumenSfx.isEnabled();
+    return [
+      { type: 'act', title: 'Open random study', sub: 'Jump to a surprise interaction', k: 'Shuffle', run: () => {
+        const list = (window.__lumenAllPieces && window.__lumenAllPieces()) || [];
+        if (!list.length) return;
+        const pick = list[Math.floor(Math.random() * list.length)];
+        window.__lumenOpenPiece && window.__lumenOpenPiece(pick.slug);
+      }},
+      { type: 'act', title: isLight ? 'Switch to Dark theme' : 'Switch to Light theme', sub: 'Radial light-wave transition', k: 'T', run: () => {
+        window.__lumenSetTheme && window.__lumenSetTheme(isLight ? 'dark' : 'light');
+      }},
+      { type: 'act', title: isIndex ? 'Switch to Gallery view' : 'Switch to Index view', sub: 'Change study layout', k: 'View', run: () => {
+        window.__lumenSetView && window.__lumenSetView(isIndex ? 'grid' : 'index');
+        document.getElementById('gallery')?.scrollIntoView({ behavior: 'smooth' });
+      }},
+      { type: 'act', title: sndOn ? 'Mute tactile sound' : 'Enable tactile sound', sub: 'Synthesized Web Audio clicks', k: 'M', run: () => {
+        window.__lumenToggleSound && window.__lumenToggleSound();
+      }},
+      { type: 'act', title: 'About & Colophon', sub: '@aldininin · UX Developer & Designer', k: 'Bio', run: openAbout },
+      { type: 'act', title: 'Open RSS feed', sub: '/rss.xml', k: '↗', run: () => window.open('/rss.xml', '_blank', 'noopener') },
+      { type: 'act', title: 'Open GitHub repository', sub: 'SolitaryMist/lumen', k: '↗', run: () => window.open('https://github.com/SolitaryMist/lumen', '_blank', 'noopener') }
+    ];
+  }
+
+  function renderCmd(q) {
+    const term = (q || '').trim().toLowerCase();
+    const pieces = (window.__lumenAllPieces && window.__lumenAllPieces()) || [];
+    const matchedPieces = pieces.filter(p => {
+      if (!term) return true;
+      const hay = `${p.no} ${p.title} ${p.subtitle || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
+      return hay.includes(term);
+    }).slice(0, term ? 16 : 6);
+
+    const matchedActs = getActions().filter(a => {
+      if (!term) return true;
+      return `${a.title} ${a.sub}`.toLowerCase().includes(term);
+    });
+
+    entries = [];
+    let html = '';
+    if (matchedPieces.length) {
+      html += '<div class="cmd-grp">Studies</div>';
+      for (const p of matchedPieces) {
+        const idx = entries.length;
+        entries.push({ run: () => window.__lumenOpenPiece && window.__lumenOpenPiece(p.slug) });
+        html += `<button class="cmd-it" type="button" role="option" data-i="${idx}" aria-selected="${idx === 0}"><span class="cmd-it-l"><span class="mono cmd-it-no">No. ${p.no}</span><span class="cmd-it-t">${p.title}</span></span><span class="cmd-it-k">${(p.tags && p.tags[0]) || 'Study'}</span></button>`;
+      }
+    }
+    if (matchedActs.length) {
+      html += '<div class="cmd-grp">Actions</div>';
+      for (const a of matchedActs) {
+        const idx = entries.length;
+        entries.push({ run: a.run });
+        html += `<button class="cmd-it" type="button" role="option" data-i="${idx}" aria-selected="${idx === 0}"><span class="cmd-it-l"><span class="cmd-it-t">${a.title}</span><span class="cmd-it-sub">${a.sub}</span></span><span class="cmd-it-k">${a.k}</span></button>`;
+      }
+    }
+    if (!entries.length) {
+      html = '<div class="cmd-empty mono">No matching studies or actions.</div>';
+    }
+    cmdList.innerHTML = html;
+    selIdx = 0;
+    cmdCnt.textContent = `${entries.length} result${entries.length === 1 ? '' : 's'}`;
+  }
+
+  function highlightCmd(next) {
+    if (!entries.length) return;
+    selIdx = (next + entries.length) % entries.length;
+    const items = cmdList.querySelectorAll('.cmd-it');
+    items.forEach((el, i) => {
+      const on = i === selIdx;
+      el.setAttribute('aria-selected', String(on));
+      if (on) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function openCmd() {
+    if (cmdOpen) return;
+    if (abOpen) closeAbout();
+    cmdOpen = true;
+    window.__lumenSfx && window.__lumenSfx.pop();
+    cmd.classList.add('open');
+    cmd.setAttribute('aria-hidden', 'false');
+    cmdIn.value = '';
+    renderCmd('');
+    requestAnimationFrame(() => cmdIn.focus());
+  }
+  function closeCmd() {
+    if (!cmdOpen) return;
+    cmdOpen = false;
+    cmd.classList.remove('open');
+    cmd.setAttribute('aria-hidden', 'true');
+  }
+  function execCmd(i) {
+    const item = entries[i];
+    if (!item) return;
+    window.__lumenSfx && window.__lumenSfx.tick();
+    closeCmd();
+    item.run();
+  }
+
+  cmdBtn && cmdBtn.addEventListener('click', openCmd);
+  cmdBd.addEventListener('click', closeCmd);
+  cmdIn.addEventListener('input', () => renderCmd(cmdIn.value));
+  cmdList.addEventListener('click', e => {
+    const it = e.target.closest('.cmd-it');
+    if (it) execCmd(Number(it.dataset.i));
+  });
+  cmdList.addEventListener('pointermove', e => {
+    const it = e.target.closest('.cmd-it');
+    if (!it) return;
+    const i = Number(it.dataset.i);
+    if (i !== selIdx) highlightCmd(i);
+  });
+
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      cmdOpen ? closeCmd() : openCmd();
+      return;
+    }
+    if (cmdOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeCmd(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); highlightCmd(selIdx + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); highlightCmd(selIdx - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); execCmd(selIdx); }
+      return;
+    }
+    if (abOpen && e.key === 'Escape') {
+      e.preventDefault();
+      closeAbout();
+      return;
+    }
+    if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !window.__lumenModalOpen && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
+      e.preventDefault();
+      openCmd();
+    }
+  }, true);
+
+  if (location.hash === '#about') addEventListener('load', openAbout);
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
