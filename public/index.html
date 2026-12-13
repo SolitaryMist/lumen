@@ -5,6 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lumen — Where light learns to move.</title>
 <meta name="description" content="Lumen — where light learns to move. Motion studies in Web, React, Vue, SwiftUI and Compose by @aldininin.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lumen">
+<meta property="og:title" content="Lumen — Where light learns to move.">
+<meta property="og:description" content="Motion, interaction and shader studies in Web, SwiftUI, Jetpack Compose, React and Vue by @aldininin.">
+<meta property="og:url" content="https://lumen-motion.vercel.app/">
+<meta property="og:image" content="https://lumen-motion.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:creator" content="@aldininin">
+<meta name="twitter:title" content="Lumen — Where light learns to move.">
+<meta name="twitter:description" content="Where light learns to move. Motion studies across Web, SwiftUI, Jetpack Compose, React and Vue.">
+<meta name="twitter:image" content="https://lumen-motion.vercel.app/og.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B0B0C'/%3E%3Ccircle cx='16' cy='16' r='11.5' fill='none' stroke='%23EDEDED' stroke-opacity='.25' stroke-width='1.1' stroke-dasharray='15 7'/%3E%3Cpath d='M16 6.2C16.7 12.1 19.9 15.3 25.8 16C19.9 16.7 16.7 19.9 16 25.8C15.3 19.9 12.1 16.7 6.2 16C12.1 15.3 15.3 12.1 16 6.2Z' fill='%23EDEDED'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23FFB547'/%3E%3C/svg%3E">
 <link rel="alternate" type="application/rss+xml" title="Lumen — Motion Studies" href="/rss.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -289,6 +302,8 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
 .cmd-trigger:hover { border-color: var(--amber-rim); color: var(--fg); box-shadow: 0 0 0 3px var(--amber-mid); }
 .cmd-trigger:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
 .cmd-trigger kbd { font: inherit; color: var(--fg-soft); letter-spacing: .02em; }
+.cmd-trigger .cmd-ico { display: none; width: 14px; height: 14px; }
+.mag { transform: translate3d(var(--mgx, 0px), var(--mgy, 0px), 0); transition: transform 320ms var(--ease), border-color 240ms var(--ease), color 240ms var(--ease), background-color 240ms var(--ease); }
 .snd-btn {
   width: 34px; height: 34px; border-radius: 50%;
   display: grid; place-items: center;
@@ -431,7 +446,18 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
   pointer-events: none;
 }
 
-.tb-right { display: flex; align-items: center; gap: 12px; }
+.tb-right { display: flex; align-items: center; gap: 10px; }
+.sort-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 30px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--dim);
+  font: 400 11.5px/1 "JetBrains Mono", ui-monospace, monospace;
+  transition: border-color 220ms var(--ease), color 220ms var(--ease), background-color 220ms var(--ease);
+}
+.sort-btn:hover { border-color: var(--amber-rim); color: var(--fg); background: var(--surface-hover); }
+.sort-btn:focus-visible { outline: 1px solid var(--amber); outline-offset: 2px; }
+.sort-btn i { font-style: normal; color: var(--amber-text); transition: transform 240ms var(--ease); display: inline-block; }
+.sort-btn[data-sort="oldest"] i { transform: rotate(180deg); }
 .vswitch {
   display: inline-flex; padding: 3px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface);
@@ -472,6 +498,18 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
 .card.in:hover {
   transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-5px);
 }
+/* 1px cursor-tracked amber rim light border (echoes 001 Rim Trace) */
+.card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  pointer-events: none; z-index: 4;
+  background: radial-gradient(circle 210px at var(--mx) var(--my), var(--amber), var(--amber-rim) 35%, transparent 72%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask-composite: exclude;
+  opacity: 0; transition: opacity 280ms var(--ease);
+}
+.card.in:hover::before { opacity: 1; }
 /* specular light sheen tracking pointer */
 .card::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; border-radius: inherit;
@@ -484,7 +522,8 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
 .card.lit .pv, .card:hover .pv { filter: none; }
 .card.ph-card .pv { filter: grayscale(1) brightness(.3); }
 .card.ph-card.lit .pv, .card.ph-card:hover .pv { filter: grayscale(1) brightness(.85); }
-.pv-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.pv-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; opacity: 0; transition: opacity 380ms var(--ease); }
+.pv-poster.loaded { opacity: 1; }
 .pv iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; opacity: 0; transition: opacity 280ms var(--ease); }
 .pv iframe.ready { opacity: 1; }
 
@@ -502,6 +541,8 @@ main { position: relative; z-index: 1; padding: 12px clamp(20px, 5vw, 72px) 120p
 [data-theme="light"] .meta { transform: none; }
 .card.lit .meta, .card:hover .meta { transform: none; }
 .meta-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.meta-l { display: inline-flex; align-items: center; gap: 6px; }
+.meta-feat { color: var(--amber-text); font-size: 11px; line-height: 1; }
 .meta .no { color: var(--card-meta-dim); transition: color 240ms var(--ease); }
 .card:hover .meta .no, .card.lit .meta .no { color: var(--amber-text); }
 .meta .dt { color: var(--card-meta-dim); font-size: 11px; }
@@ -608,7 +649,7 @@ footer a:hover { color: var(--fg); }
   .glow {
     background: radial-gradient(circle var(--r) at var(--x) var(--y), rgba(255,181,71,.22) 0%, rgba(255,181,71,.08) 60%, rgba(255,181,71,0) 100%);
   }
-  .card::after { display: none; }
+  .card::before, .card::after { display: none; }
   .idx-float { display: none; }
 }
 
@@ -624,6 +665,7 @@ footer a:hover { color: var(--fg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   body.intro .glow, body.intro .hero-lit, body.intro .sub, body.intro .issue, body.intro .hero-foot { animation: none; }
   :root, [data-theme="dark"], [data-theme="light"] { --r: var(--rmax); }
   .card { transition: none; opacity: 1; transform: none; }
@@ -765,6 +807,17 @@ footer a:hover { color: var(--fg); }
 .t-t { color: var(--t-t); }
 .t-f { color: var(--t-f); }
 .xv-msg { padding: 16px 28px; color: var(--dim); }
+.xv-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 9px 28px; border-top: 1px solid var(--border);
+  font: 400 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--dim);
+}
+.xv-foot kbd {
+  display: inline-block; padding: 1px 5px; margin-right: 4px; border-radius: 4px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  font: 400 10px/1.2 "JetBrains Mono", ui-monospace, monospace; color: var(--fg-soft);
+}
+.xv-foot span { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .xv .st { opacity: 0; }
 
 @media (max-width: 760px) {
@@ -784,8 +837,11 @@ footer a:hover { color: var(--fg); }
   .xv-code { height: 60vh; min-height: 60vh; max-height: 60vh; font-size: 11.5px; }
   .xv-code .l { padding-left: 52px; }
   .xv-code .l::before { width: 32px; }
+  .xv-foot { display: none; }
   .xv-p::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border-strong); z-index: 5; }
-  .cmd-trigger { display: none; }
+  .cmd-trigger { width: 34px; padding: 0; justify-content: center; }
+  .cmd-trigger kbd { display: none; }
+  .cmd-trigger .cmd-ico { display: block; }
 }
 
 /* About / Colophon modal */
@@ -968,7 +1024,7 @@ footer a:hover { color: var(--fg); }
 
 <header class="topbar" id="topbar">
   <div class="topbar-in">
-    <a class="brand" href="#top" id="brand" aria-label="Lumen home">
+    <a class="brand mag" href="#top" id="brand" aria-label="Lumen home">
       <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
         <g class="brand-ring" opacity=".34">
           <path d="M14 2.5A11.5 11.5 0 0 1 25.5 14" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
@@ -992,6 +1048,7 @@ footer a:hover { color: var(--fg); }
 
     <div class="top-r">
       <button class="cmd-trigger" id="cmdbtn" type="button" aria-label="Open command palette" title="Command palette (⌘K / /)">
+        <svg class="cmd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <kbd>⌘K</kbd>
       </button>
       <button class="lang-btn" id="langbtn" type="button" aria-label="Switch language" title="Switch language (L)">中</button>
@@ -1023,7 +1080,7 @@ footer a:hover { color: var(--fg); }
       <span id="coords">X 0000 · Y 0000</span>
       <span data-i18n="hero.fw">5 Frameworks</span>
     </div>
-    <a class="scroll-cue mono" href="#gallery" id="scrollcue"><span data-i18n="hero.explore">Explore studies</span> <i>↓</i></a>
+    <a class="scroll-cue mono mag" href="#gallery" id="scrollcue"><span data-i18n="hero.explore">Explore studies</span> <i>↓</i></a>
   </div>
 </section>
 
@@ -1034,6 +1091,7 @@ footer a:hover { color: var(--fg); }
       <i class="ft-ink" id="ftink"></i>
     </div>
     <div class="tb-right">
+      <button class="sort-btn" id="sortbtn" type="button" data-sort="newest" aria-label="Toggle sort order"><i>↓</i><span id="sortlbl" data-i18n="sort.newest">Newest</span></button>
       <div class="vswitch" role="group" aria-label="View layout">
         <button class="vbtn" type="button" data-view="grid" id="vgrid" aria-pressed="true" data-i18n="view.grid">Gallery</button>
         <button class="vbtn" type="button" data-view="index" id="vindex" aria-pressed="false" data-i18n="view.index">Index</button>
@@ -1112,6 +1170,9 @@ footer a:hover { color: var(--fg); }
         <div class="xv-acts"><a class="xv-btn" id="xvgh" target="_blank" rel="noopener">GitHub ↗</a><button class="xv-btn" id="xvcp" data-i18n="modal.copy">Copy</button></div>
       </div>
       <div class="xv-code st" id="xvcode" role="tabpanel" tabindex="0"></div>
+      <div class="xv-foot st" aria-hidden="true">
+        <span><span><kbd>←</kbd><kbd>→</kbd><em style="font-style:normal" data-i18n="key.step">Prev / Next</em></span><span><kbd>R</kbd><em style="font-style:normal" data-i18n="key.replay">Replay</em></span><span><kbd>F</kbd><em style="font-style:normal" data-i18n="key.fs">Full screen</em></span><span><kbd>Esc</kbd><em style="font-style:normal" data-i18n="key.close">Close</em></span></span>
+      </div>
     </div>
   </div>
 </div>
@@ -1256,6 +1317,10 @@ footer a:hover { color: var(--fg); }
       'key.sound': 'Sound',
       'key.replay': 'Replay',
       'key.fs': 'Full screen',
+      'key.step': 'Prev / Next',
+      'key.close': 'Close',
+      'sort.newest': 'Newest',
+      'sort.oldest': 'Oldest',
       'sub.badge': 'Stay Updated',
       'sub.title': 'One piece a week.',
       'sub.desc': 'No spam, just light. Leave your email for new motion studies, or copy the RSS feed into your favorite reader.',
@@ -1330,6 +1395,10 @@ footer a:hover { color: var(--fg); }
       'key.sound': '音效',
       'key.replay': '重播',
       'key.fs': '全屏',
+      'key.step': '切换',
+      'key.close': '关闭',
+      'sort.newest': '最新',
+      'sort.oldest': '最早',
       'sub.badge': '订阅更新',
       'sub.title': '每周一件微光习作。',
       'sub.desc': '没有打扰，只有光与动效。留下邮箱接收新作通知，或一键复制 RSS 链接添加到常用阅读器。',
@@ -1570,7 +1639,18 @@ footer a:hover { color: var(--fg); }
   let allItems = [];
   let activeTag = (initParams.get('tag') || 'all').toLowerCase();
   let viewMode = initParams.get('view') === 'index' ? 'index' : 'grid';
+  let sortMode = initParams.get('sort') === 'oldest' ? 'oldest' : 'newest';
   let cards = [], rects = [];
+  const sortBtn = document.getElementById('sortbtn');
+  const sortLbl = document.getElementById('sortlbl');
+
+  function syncSortUI() {
+    if (!sortBtn || !sortLbl) return;
+    sortBtn.dataset.sort = sortMode;
+    sortLbl.dataset.i18n = sortMode === 'oldest' ? 'sort.oldest' : 'sort.newest';
+    sortLbl.textContent = t(sortLbl.dataset.i18n);
+  }
+  syncSortUI();
 
   const TAG_LABELS = { webgl: 'WebGL', '3d': '3D', ui: 'UI', glsl: 'GLSL', css: 'CSS', svg: 'SVG' };
   const fmtTag = k => (curLang === 'zh' && TAG_ZH[k]) ? TAG_ZH[k] : (TAG_LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)));
@@ -1579,11 +1659,38 @@ footer a:hover { color: var(--fg); }
     const u = new URL(location.href);
     if (activeTag && activeTag !== 'all') u.searchParams.set('tag', activeTag); else u.searchParams.delete('tag');
     if (viewMode === 'index') u.searchParams.set('view', 'index'); else u.searchParams.delete('view');
+    if (sortMode === 'oldest') u.searchParams.set('sort', 'oldest'); else u.searchParams.delete('sort');
     const nextUrl = u.pathname + (u.search || '') + (u.hash || '');
     if (nextUrl !== location.pathname + location.search + location.hash) {
       history.replaceState(history.state, '', nextUrl);
     }
   }
+
+  sortBtn && sortBtn.addEventListener('click', () => {
+    sfx.tick();
+    sortMode = sortMode === 'newest' ? 'oldest' : 'newest';
+    syncSortUI();
+    syncUrlState();
+    renderFiltered();
+  });
+
+  // Subtle magnetic pull on key focal buttons (fine pointer desktop only)
+  function attachMagnetic(el, max = 3.5) {
+    if (!el || mobile || reduce) return;
+    el.addEventListener('pointermove', e => {
+      const r = el.getBoundingClientRect();
+      const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * max;
+      const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * max;
+      el.style.setProperty('--mgx', dx.toFixed(2) + 'px');
+      el.style.setProperty('--mgy', dy.toFixed(2) + 'px');
+    }, { passive: true });
+    el.addEventListener('pointerleave', () => {
+      el.style.setProperty('--mgx', '0px');
+      el.style.setProperty('--mgy', '0px');
+    }, { passive: true });
+  }
+  attachMagnetic(document.getElementById('brand'), 3.5);
+  attachMagnetic(document.getElementById('scrollcue'), 4);
 
   function buildFilters(items) {
     const freq = new Map();
@@ -1750,8 +1857,8 @@ footer a:hover { color: var(--fg); }
   }
 
   function filteredItems() {
-    if (activeTag === 'all') return allItems;
-    return allItems.filter(p => (p.tags || []).some(t => t.toLowerCase() === activeTag));
+    const base = activeTag === 'all' ? [...allItems] : allItems.filter(p => (p.tags || []).some(t => t.toLowerCase() === activeTag));
+    return sortMode === 'oldest' ? base.reverse() : base;
   }
 
   function renderFiltered() {
@@ -1781,9 +1888,18 @@ footer a:hover { color: var(--fg); }
         : `<div class="ph ph-${kind}">${ph}</div>`;
       const dt = p.date ? fmt(p.date) : '';
       const fws = p.slug ? fmtFrameworks(p.code) : TAGS;
-      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="mono no">No. ${p.no}</span>${dt ? `<span class="mono dt">${dt}</span>` : ''}</div><h3></h3><span class="mono tags"></span></div>`;
+      const feat = p.featured ? `<span class="meta-feat" aria-label="Featured">✦</span>` : '';
+      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="meta-l"><span class="mono no">No. ${p.no}</span>${feat}</span>${dt ? `<span class="mono dt">${dt}</span>` : ''}</div><h3></h3><span class="mono tags"></span></div>`;
       a.querySelector('h3').textContent = p.title;
       a.querySelector('.tags').textContent = fws;
+      const img = a.querySelector('.pv-poster');
+      if (img) {
+        if (img.complete && img.naturalWidth) img.classList.add('loaded');
+        else {
+          img.addEventListener('load', () => img.classList.add('loaded'), { once: true });
+          img.addEventListener('error', () => img.classList.add('loaded'), { once: true });
+        }
+      }
       if (p.slug) attachCardEvents(a);
       grid.appendChild(a);
 
@@ -1816,8 +1932,8 @@ footer a:hover { color: var(--fg); }
     renderFiltered();
   }
 
-  // Index view floating preview
-  let fx = 0, fy = 0, ftx = 0, fty = 0, fShow = false;
+  // Index view floating preview with velocity tilt
+  let fx = 0, fy = 0, ftx = 0, fty = 0, fRot = 0, fShow = false;
   if (!mobile && !reduce) {
     idxList.addEventListener('pointerover', e => {
       const row = e.target.closest('.idx-row');
@@ -1944,11 +2060,14 @@ footer a:hover { color: var(--fg); }
       if (cs !== lastCoordStr) { coordsEl.textContent = cs; lastCoordStr = cs; }
     }
 
-    // floating index preview spring follow
+    // floating index preview spring follow + velocity tilt
     if (fShow) {
+      const prevFx = fx;
       fx += (ftx - fx) * Math.min(1, dt * 14);
       fy += (fty - fy) * Math.min(1, dt * 14);
-      idxFloat.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(1)`;
+      const targetRot = Math.max(-4, Math.min(4, (fx - prevFx) * 0.45));
+      fRot += (targetRot - fRot) * Math.min(1, dt * 12);
+      idxFloat.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) rotate(${fRot.toFixed(2)}deg) scale(1)`;
     }
 
     // proximity card illumination in grid view
@@ -2079,10 +2198,22 @@ footer a:hover { color: var(--fg); }
     $('xvx').setAttribute('aria-label', isFs ? 'Exit full screen' : 'Close');
     if (!isFs) requestAnimationFrame(moveInk);
   }
+  function syncModalCopy(p) {
+    if (!p) return;
+    const isZh = window.__lumenI18n && window.__lumenI18n.getLang() === 'zh';
+    const subText = isZh ? (p.subtitle_zh || p.subtitle) : p.subtitle;
+    const noteText = isZh ? (p.note_zh || p.note) : p.note;
+    const subEl = $('xvsub');
+    if (subText) { subEl.textContent = subText; subEl.hidden = false; } else { subEl.textContent = ''; subEl.hidden = true; }
+    const noteWrap = $('xvnote'), noteTxt = $('xvnotetxt');
+    if (noteText) { noteTxt.textContent = noteText; noteWrap.hidden = false; } else { noteTxt.textContent = ''; noteWrap.hidden = true; }
+  }
+
   window.__lumenI18n && window.__lumenI18n.onChange(() => {
     fsLbl.textContent = isFs ? tr('modal.exit') : tr('modal.fs');
     if (!cp.classList.contains('ok')) cp.textContent = tr('modal.copy');
     if (!shareBtn.classList.contains('ok')) shareBtn.textContent = tr('modal.share');
+    if (cur) syncModalCopy(cur);
   });
   fsBtn.addEventListener('click', () => setFullscreen(!isFs));
   fsHdrBtn.addEventListener('click', () => setFullscreen(true));
@@ -2115,10 +2246,7 @@ footer a:hover { color: var(--fg); }
   function populate(p) {
     $('xvno').textContent = `No. ${p.no}`;
     $('xvt').textContent = p.title;
-    const subEl = $('xvsub');
-    if (p.subtitle) { subEl.textContent = p.subtitle; subEl.hidden = false; } else { subEl.textContent = ''; subEl.hidden = true; }
-    const noteWrap = $('xvnote'), noteTxt = $('xvnotetxt');
-    if (p.note) { noteTxt.textContent = p.note; noteWrap.hidden = false; } else { noteTxt.textContent = ''; noteWrap.hidden = true; }
+    syncModalCopy(p);
     $('xvopen').href = `/${p.slug}/`;
     shareBtn.textContent = tr('modal.share'); shareBtn.classList.remove('ok');
     mountModalPreview(p);

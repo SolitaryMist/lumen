@@ -1,6 +1,12 @@
 {
   "title": "Chrome",
   "date": "2026-12-04",
-  "tags": ["volume", "input", "webgl", "audio"],
-  "subtitle": "A volume control with a liquid metal level."
+  "tags": [
+    "volume",
+    "input",
+    "webgl",
+    "audio"
+  ],
+  "subtitle": "A volume control with a liquid metal level.",
+  "subtitle_zh": "带有液态金属液面的音量滑块。"
 }

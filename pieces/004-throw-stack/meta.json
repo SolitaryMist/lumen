@@ -2,5 +2,10 @@
   "title": "Stack",
   "subtitle": "A deck you can throw",
   "date": "2026-11-08",
-  "tags": ["gesture", "physics", "spring"]
+  "tags": [
+    "gesture",
+    "physics",
+    "spring"
+  ],
+  "subtitle_zh": "一叠可以随手抛掷的物理卡片。"
 }

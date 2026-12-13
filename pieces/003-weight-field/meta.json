@@ -6,5 +6,6 @@
     "variable font",
     "spring"
   ],
-  "subtitle": "Type that turns bold on hover"
+  "subtitle": "Type that turns bold on hover",
+  "subtitle_zh": "随指针靠近而逐渐加粗的字重场。"
 }

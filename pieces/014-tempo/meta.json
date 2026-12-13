@@ -1,6 +1,12 @@
 {
   "title": "Tempo",
   "date": "2026-12-02",
-  "tags": ["metronome", "input", "webgl", "audio"],
-  "subtitle": "A tempo dial that keeps the beat."
+  "tags": [
+    "metronome",
+    "input",
+    "webgl",
+    "audio"
+  ],
+  "subtitle": "A tempo dial that keeps the beat.",
+  "subtitle_zh": "一枚守住节拍的精密节奏旋钮。"
 }

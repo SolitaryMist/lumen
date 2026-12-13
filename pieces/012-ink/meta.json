@@ -1,6 +1,11 @@
 {
   "title": "Ink",
   "date": "2026-11-28",
-  "tags": ["ink", "fluid", "webgl"],
-  "subtitle": "A single drop, slowly finding its way."
+  "tags": [
+    "ink",
+    "fluid",
+    "webgl"
+  ],
+  "subtitle": "A single drop, slowly finding its way.",
+  "subtitle_zh": "一滴墨，缓缓晕开自己的路径。"
 }
