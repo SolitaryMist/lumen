@@ -14,7 +14,7 @@ for (const d of readdirSync('pieces', { withFileTypes: true })) {
   const pick = (k, dir, re) => { const dd = `pieces/${d.name}${dir}`; if (!existsSync(dd)) return; const f = readdirSync(dd).find(n => re.test(n)); if (f) code[k] = `/${d.name}${dir}/${f}`; };
   pick('web', '', /^index\.html$/); pick('swiftui', '/swiftui', /\.swift$/); pick('compose', '/android', /\.kt$/); pick('react', '/react', /\.jsx$/); pick('vue', '/vue', /\.vue$/);
   const poster = ['card.webp', 'card.png', 'og.png', 'preview.gif'].map(f => existsSync(`pieces/${d.name}/${f}`) ? `/${d.name}/${f}` : '').find(Boolean) || '';
-  list.push({ code, slug: d.name, no: d.name.slice(0, 3), title: meta.title || d.name.slice(4).replace(/-/g, ' '), subtitle: meta.subtitle || '', note: meta.note || '', date: meta.date || '', tags: meta.tags || [], poster });
+  list.push({ code, slug: d.name, no: d.name.slice(0, 3), title: meta.title || d.name.slice(4).replace(/-/g, ' '), subtitle: meta.subtitle || '', subtitle_zh: meta.subtitle_zh || '', note: meta.note || '', note_zh: meta.note_zh || '', featured: Boolean(meta.featured), date: meta.date || '', tags: meta.tags || [], poster });
 }
 list.sort((a, b) => b.slug.localeCompare(a.slug));
 writeFileSync(`${out}/pieces.json`, JSON.stringify(list, null, 2));

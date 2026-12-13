@@ -1,6 +1,11 @@
 {
   "title": "Resonance",
   "date": "2026-12-01",
-  "tags": ["sand", "resonance", "webgl"],
-  "subtitle": "Sand settles into the shape of a sound."
+  "tags": [
+    "sand",
+    "resonance",
+    "webgl"
+  ],
+  "subtitle": "Sand settles into the shape of a sound.",
+  "subtitle_zh": "细沙在声波共振中聚成声音的形状。"
 }

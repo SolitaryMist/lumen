@@ -1,6 +1,12 @@
 {
   "title": "Scale",
   "date": "2026-11-09",
-  "tags": ["scale", "tick", "spring", "instrument"],
-  "subtitle": "One tick goes amber on hover"
+  "tags": [
+    "scale",
+    "tick",
+    "spring",
+    "instrument"
+  ],
+  "subtitle": "One tick goes amber on hover",
+  "subtitle_zh": "掠过时亮起琥珀微光的精密刻度尺。"
 }

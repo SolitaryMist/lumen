@@ -1,6 +1,12 @@
 {
   "title": "Magnetic rail",
   "date": "2026-11-10",
-  "tags": ["rail", "proximity", "spring", "scale"],
-  "subtitle": "Proximity scale"
+  "tags": [
+    "rail",
+    "proximity",
+    "spring",
+    "scale"
+  ],
+  "subtitle": "Proximity scale",
+  "subtitle_zh": "随距离感应缩放的磁性导航轨。"
 }

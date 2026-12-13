@@ -1,6 +1,11 @@
 {
   "title": "Split Flap",
   "date": "2026-11-24",
-  "tags": ["split-flap", "3d", "mechanics"],
-  "subtitle": "Every letter falls into place."
+  "tags": [
+    "split-flap",
+    "3d",
+    "mechanics"
+  ],
+  "subtitle": "Every letter falls into place.",
+  "subtitle_zh": "每一个字母都清脆落位。"
 }

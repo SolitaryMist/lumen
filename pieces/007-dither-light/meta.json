@@ -1,6 +1,12 @@
 {
   "title": "Dither Light",
   "date": "2026-11-11",
-  "tags": ["dither", "light", "sphere", "bayer"],
-  "subtitle": "One light, one bit."
+  "tags": [
+    "dither",
+    "light",
+    "sphere",
+    "bayer"
+  ],
+  "subtitle": "One light, one bit.",
+  "subtitle_zh": "一束光，一比特。"
 }
