@@ -30,6 +30,16 @@ Each piece is served at `/<folder>/`, e.g. `/001-some-slug/`.
 
 Pieces that need their own bundler can build into their folder before committing, or live in a separate repo and be linked.
 
+## Backend & Storage (Optional — Vercel + Upstash Redis)
+
+The `api/` directory contains zero-dependency Vercel Functions powering study **Sparks (`✦`)**, **Views**, **Email Subscriptions**, and the **Guestbook**:
+
+- `api/stats.js` — `GET/POST /api/stats` (sparks with 10-per-visitor rate limit & daily-deduplicated views)
+- `api/subscribe.js` — `GET/POST /api/subscribe` (email signup stored in Redis Set `lumen:subscribers`)
+- `api/guestbook.js` — `GET/POST /api/guestbook` (visitor notes with 30s per-IP cooldown)
+
+To enable persistence on Vercel, open your project's **Storage** tab, create a free **Upstash Redis** database, and connect it to the project (automatically injects `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`). Local development without Redis gracefully falls back to `localStorage`.
+
 ## License
 
 Code is MIT unless a piece states otherwise.

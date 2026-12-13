@@ -224,7 +224,7 @@ body.intro .glow, body.intro .hero-lit { animation: grow 900ms var(--ease) 400ms
   transition: max-width 520ms var(--ease), background-color 360ms var(--ease), border-color 360ms var(--ease), box-shadow 420ms var(--ease), padding 420ms var(--ease);
 }
 .topbar.scrolled .topbar-in {
-  max-width: 820px;
+  max-width: 860px;
   padding: 6px 8px 6px 12px;
   background: var(--dock-bg);
   border-color: var(--dock-border);
@@ -1014,6 +1014,153 @@ footer a:hover { color: var(--fg); }
   transition: border-color 200ms var(--ease), color 200ms var(--ease);
 }
 .subm-cp:hover, .subm-cp.ok { border-color: var(--amber-rim); color: var(--amber-text); }
+
+/* Spark (✦) optical charging capsule & views telemetry */
+.xv-top-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.xv-views { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.xv-views[hidden] { display: none; }
+.xv-hd-r { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.xv-hd-r .xv-nav { margin-left: 0; }
+.xv-spark {
+  --sp-pct: 0%;
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg-soft);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+  font: 500 11.5px/1 "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums;
+  transition: border-color 260ms var(--ease), color 260ms var(--ease), box-shadow 320ms var(--ease), transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.xv-spark-bg {
+  position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 0;
+}
+.xv-spark-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--sp-pct);
+  background: linear-gradient(180deg, rgba(255,196,92,.36), rgba(255,162,48,.16));
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.45);
+  transition: height 420ms var(--ease);
+}
+[data-theme="light"] .xv-spark-fill {
+  background: linear-gradient(180deg, rgba(255,181,71,.42), rgba(235,148,26,.18));
+}
+.xv-spark:hover {
+  border-color: var(--amber-rim); color: var(--amber-text);
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.18), 0 0 18px -4px var(--amber-glow-shadow);
+}
+.xv-spark:active { transform: scale(.91); }
+.xv-spark.lit {
+  border-color: var(--amber-rim); color: var(--amber-text);
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.24), 0 0 20px -6px var(--amber-glow-shadow);
+}
+.xv-spark.max {
+  border-color: var(--amber);
+  box-shadow: inset 0 1px 0 rgba(255,232,180,.35), 0 0 24px -4px rgba(255,181,71,.42);
+}
+.xv-spark::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit;
+  border: 1px solid var(--amber); opacity: 0; pointer-events: none;
+}
+.xv-spark.pulse::after { animation: sparkRing 560ms var(--ease) forwards; }
+@keyframes sparkRing {
+  0% { opacity: .9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.42, 1.75); }
+}
+.xv-spark-star {
+  position: relative; z-index: 1; width: 13px; height: 13px; flex: 0 0 13px; display: block;
+  filter: drop-shadow(0 0 4px transparent);
+  transition: transform 320ms var(--ease), filter 320ms var(--ease);
+}
+.xv-spark.lit .xv-spark-star { filter: drop-shadow(0 0 6px rgba(255,181,71,.55)); }
+.xv-spark.pulse .xv-spark-star { animation: sparkStar 460ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes sparkStar {
+  0% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.42) rotate(45deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.xv-spark-num { position: relative; z-index: 1; display: inline-block; }
+.xv-spark-num.roll { animation: sparkRoll 280ms var(--ease); }
+@keyframes sparkRoll {
+  0% { opacity: .25; transform: translateY(6px); }
+  100% { opacity: 1; transform: none; }
+}
+.spark-float {
+  position: absolute; left: 50%; top: -6px; z-index: 5; pointer-events: none;
+  font: 600 10.5px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--amber-text);
+  text-shadow: 0 0 10px var(--amber-glow-shadow);
+  transform: translateX(-50%); animation: sparkFloat 720ms var(--ease) forwards;
+}
+@keyframes sparkFloat {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(.85); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(1.08); }
+}
+.spark-pt {
+  position: absolute; left: 16px; top: 50%; width: 4px; height: 4px; border-radius: 1px;
+  background: var(--amber); box-shadow: 0 0 6px var(--amber);
+  pointer-events: none; z-index: 5;
+  animation: sparkBurst 580ms var(--ease) forwards;
+}
+@keyframes sparkBurst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(45deg) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) rotate(135deg) scale(0); }
+}
+.meta-r { display: inline-flex; align-items: center; gap: 8px; }
+.card-sp { color: var(--amber-text); font-size: 11px; font-variant-numeric: tabular-nums; }
+.card-sp:empty { display: none; }
+
+/* Guestbook / Visitor Notes modal (pinned header + composer, independently scrollable list) */
+#gb .ab-p {
+  display: flex; flex-direction: column;
+  max-height: min(84vh, 680px); overflow: hidden;
+}
+#gb .ab-top, #gb .ab-title, #gb .ab-bio, #gb .gb-form, #gb .gb-list-hd { flex: 0 0 auto; }
+.gb-form { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.gb-row { display: flex; gap: 8px; }
+.gb-name {
+  width: 150px; flex: 0 0 auto; height: 38px; padding: 0 13px; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--fg); font: 400 13.5px/1 Geist, Inter, system-ui, sans-serif; outline: 0;
+  transition: border-color 220ms var(--ease), box-shadow 220ms var(--ease);
+}
+.gb-msg-in {
+  flex: 1; min-width: 0; height: 38px; padding: 0 13px; border-radius: 10px;
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--fg); font: 400 13.5px/1 Geist, Inter, system-ui, sans-serif; outline: 0;
+  transition: border-color 220ms var(--ease), box-shadow 220ms var(--ease);
+}
+.gb-name::placeholder, .gb-msg-in::placeholder { color: var(--dim); }
+.gb-name:focus, .gb-msg-in:focus { border-color: var(--amber-rim); box-shadow: 0 0 0 3px var(--amber-mid); }
+.gb-msg-in.err { border-color: #FF5A5A; }
+.gb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gb-list-hd {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
+}
+.gb-list {
+  margin-top: 10px; flex: 1 1 auto; min-height: 140px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding-right: 4px; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+}
+.gb-list::-webkit-scrollbar { width: 5px; }
+.gb-list::-webkit-scrollbar-track { background: transparent; }
+.gb-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+.gb-it {
+  flex: 0 0 auto;
+  padding: 11px 13px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface);
+}
+.gb-it-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gb-it-who { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; color: var(--fg); }
+.gb-it-who i { width: 5px; height: 5px; border-radius: 50%; background: var(--amber); flex: 0 0 auto; }
+.gb-it-dt { font-size: 11px; color: var(--dim); }
+.gb-it-txt { margin-top: 6px; font-size: 13.5px; line-height: 1.5; font-weight: 400; color: var(--fg-soft); word-break: break-word; }
+.gb-empty { padding: 20px 8px; text-align: center; font-size: 12.5px; color: var(--dim); }
+@media (max-width: 560px) {
+  .gb-row { flex-direction: column; }
+  .gb-name { width: 100%; }
+}
 </style>
 </head>
 <body class="intro">
@@ -1042,6 +1189,7 @@ footer a:hover { color: var(--fg); }
     <nav class="top-nav" aria-label="Primary">
       <a href="#gallery" id="nav-studies" class="active" data-i18n="nav.studies">Studies</a>
       <a href="#gallery" id="nav-index" data-i18n="nav.index">Index</a>
+      <button type="button" id="nav-notes" data-i18n="nav.notes">Notes</button>
       <button type="button" id="nav-about" data-i18n="nav.about">About</button>
       <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub <span class="ext" aria-hidden="true">↗</span></a>
     </nav>
@@ -1116,6 +1264,7 @@ footer a:hover { color: var(--fg); }
 <footer>
   <span><span data-i18n="ft.built">Built by</span> <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a> · UX Developer &amp; Designer</span>
   <nav class="mono">
+    <a href="#notes" id="ft-notes" data-i18n="nav.notes">Notes</a>
     <a href="#about" id="ft-about" data-i18n="nav.about">About</a>
     <a href="#subscribe" id="ft-sub" data-i18n="ft.sub">Subscribe / RSS</a>
     <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
@@ -1144,7 +1293,10 @@ footer a:hover { color: var(--fg); }
     <div class="xv-side">
       <div class="xv-hd st">
         <div class="xv-hd-top">
-          <span class="mono no" id="xvno"></span>
+          <div class="xv-top-row">
+            <span class="mono no" id="xvno"></span>
+            <span class="mono xv-views" id="xvviews" hidden></span>
+          </div>
           <h2 id="xvt"></h2>
           <p class="xv-sub" id="xvsub" hidden></p>
         </div>
@@ -1154,13 +1306,20 @@ footer a:hover { color: var(--fg); }
             <a class="mono xv-open" id="xvopen" href="#" target="_blank" rel="noopener" data-i18n="modal.newTab">New tab ↗</a>
             <button class="mono xv-share" id="xvshare" type="button" aria-label="Copy link to this study" title="Copy direct link" data-i18n="modal.share">Share</button>
           </div>
-          <div class="xv-nav" role="group" aria-label="Navigate studies">
-            <button class="xv-navbtn" id="xvprev" data-dir="-1" type="button" aria-label="Previous study" title="Previous (←)">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+          <div class="xv-hd-r">
+            <button class="xv-spark" id="xvspark" type="button" aria-label="Spark this study" title="Spark (✦)">
+              <span class="xv-spark-bg" aria-hidden="true"><span class="xv-spark-fill"></span></span>
+              <svg class="xv-spark-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2C12.8 8.3 15.7 11.2 21.8 12C15.7 12.8 12.8 15.7 12 21.8C11.2 15.7 8.3 12.8 2.2 12C8.3 11.2 11.2 8.3 12 2.2Z"/></svg>
+              <span class="xv-spark-num" id="xvsparkn">0</span>
             </button>
-            <button class="xv-navbtn" id="xvnext" data-dir="1" type="button" aria-label="Next study" title="Next (→)">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
-            </button>
+            <div class="xv-nav" role="group" aria-label="Navigate studies">
+              <button class="xv-navbtn" id="xvprev" data-dir="-1" type="button" aria-label="Previous study" title="Previous (←)">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+              </button>
+              <button class="xv-navbtn" id="xvnext" data-dir="1" type="button" aria-label="Next study" title="Next (→)">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1253,6 +1412,30 @@ footer a:hover { color: var(--fg); }
   </div>
 </div>
 
+<div class="ab" id="gb" aria-hidden="true">
+  <div class="ab-bd" id="gbbd"></div>
+  <div class="ab-p" role="dialog" aria-modal="true" aria-labelledby="gbtitle">
+    <div class="ab-top">
+      <span class="ab-badge"><i class="ab-dot" aria-hidden="true"></i><span data-i18n="gb.badge">Guestbook</span></span>
+      <button class="ab-x" id="gbx" type="button" aria-label="Close guestbook"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13"/></svg></button>
+    </div>
+    <h2 class="ab-title" id="gbtitle" data-i18n="gb.title">Leave a trace of light.</h2>
+    <p class="ab-bio" style="margin-top:8px" data-i18n="gb.desc">Say hi, share a thought on any study, or leave a note for the next visitor.</p>
+    <form class="gb-form" id="gbform" novalidate>
+      <div class="gb-row">
+        <input class="gb-name" id="gbname" type="text" maxlength="32" placeholder="Your name" data-i18n-ph="gb.namePh" autocomplete="name" aria-label="Your name">
+        <input class="gb-msg-in" id="gbmsg" type="text" maxlength="240" placeholder="Leave a note…" data-i18n-ph="gb.msgPh" required aria-label="Message">
+      </div>
+      <div class="gb-foot">
+        <span class="subm-msg mono" id="gbstatus" style="margin-top:0" role="status" hidden></span>
+        <button class="subm-btn" id="gbbtn" type="submit" style="margin-left:auto" data-i18n="gb.post">Post →</button>
+      </div>
+    </form>
+    <div class="gb-list-hd mono"><span id="gbcnt"></span></div>
+    <div class="gb-list" id="gblist" aria-live="polite"></div>
+  </div>
+</div>
+
 <div class="cmd" id="cmd" aria-hidden="true">
   <div class="cmd-bd" id="cmdbd"></div>
   <div class="cmd-p" role="dialog" aria-modal="true" aria-label="Command palette">
@@ -1285,6 +1468,7 @@ footer a:hover { color: var(--fg); }
       title: 'Lumen — Where light learns to move.',
       'nav.studies': 'Studies',
       'nav.index': 'Index',
+      'nav.notes': 'Notes',
       'nav.about': 'About',
       'hero.sub': 'Where light learns to move.',
       'hero.fw': '5 Frameworks',
@@ -1328,13 +1512,30 @@ footer a:hover { color: var(--fg); }
       'sub.sending': 'Sending…',
       'sub.errEmail': 'Please enter a valid email address.',
       'sub.okNet': "You're in. See you next week.",
-      'sub.okLocal': 'Saved! Copy the RSS URL below or follow @aldininin on X for instant updates.',
+      'sub.already': "You're already on the list ✓",
+      'sub.okLocal': 'Saved locally! Connect Upstash Redis on Vercel for live email capture, or copy the RSS URL below.',
       'sub.errNet': 'Could not submit right now — please use the RSS feed below.',
       'sub.rssLbl': 'RSS Feed (Reeder · NetNewsWire · Feedly · Follow)',
       'sub.copy': 'Copy URL',
       'sub.also': 'Also Follow',
       'sub.followX': 'Follow @aldininin ↗',
       'sub.watchGh': 'Watch on GitHub ↗',
+      'gb.badge': 'Guestbook',
+      'gb.title': 'Leave a trace of light.',
+      'gb.desc': 'Say hi, share a thought on any study, or leave a note for the next visitor.',
+      'gb.namePh': 'Your name',
+      'gb.msgPh': 'Leave a note…',
+      'gb.post': 'Post →',
+      'gb.posting': 'Posting…',
+      'gb.errEmpty': 'Write a short note before posting.',
+      'gb.errWait': 'Please wait 30s before posting again.',
+      'gb.ok': 'Note added ✓',
+      'gb.okLocal': 'Saved locally (connect Upstash Redis on Vercel to persist globally).',
+      'gb.empty': 'No notes yet — be the first to leave a trace.',
+      'gb.loading': 'Loading notes…',
+      'gb.count': n => n ? `Recent notes · ${n}` : 'Recent notes',
+      'views': n => `· ${n} ${n === 1 ? 'view' : 'views'}`,
+      'cmd.notesSub': 'Read or leave a visitor note',
       'cmd.ph': 'Search studies, tags, or actions…',
       'cmd.hint': '↑↓ Navigate · ↵ Select',
       'cmd.studies': 'Studies',
@@ -1363,6 +1564,7 @@ footer a:hover { color: var(--fg); }
       title: 'Lumen — 当光学会律动。',
       'nav.studies': '作品',
       'nav.index': '目录',
+      'nav.notes': '留言',
       'nav.about': '关于',
       'hero.sub': '当光学会律动。',
       'hero.fw': '5 大框架',
@@ -1406,13 +1608,30 @@ footer a:hover { color: var(--fg); }
       'sub.sending': '发送中…',
       'sub.errEmail': '请输入有效的邮箱地址。',
       'sub.okNet': '订阅成功，下周见。',
-      'sub.okLocal': '已记录！也可直接复制下方 RSS 链接，或在 X 关注 @aldininin 获取实时更新。',
+      'sub.already': '你已经在订阅列表中了 ✓',
+      'sub.okLocal': '已本地记录！在 Vercel 关联 Upstash Redis 即可云端入库，也可先复制下方 RSS 链接。',
       'sub.errNet': '暂时无法提交，请先使用下方的 RSS 订阅。',
       'sub.rssLbl': 'RSS 订阅源（Reeder · NetNewsWire · Feedly · Follow）',
       'sub.copy': '复制链接',
       'sub.also': '更多关注',
       'sub.followX': '关注 @aldininin ↗',
       'sub.watchGh': '在 GitHub 关注 ↗',
+      'gb.badge': '访客留言板',
+      'gb.title': '留下一束微光。',
+      'gb.desc': '打个招呼、聊聊某件作品的感受，或给下一位访客留句话。',
+      'gb.namePh': '你的昵称',
+      'gb.msgPh': '写点什么…',
+      'gb.post': '发送 →',
+      'gb.posting': '发送中…',
+      'gb.errEmpty': '请先写下一句留言再发送。',
+      'gb.errWait': '发送太快啦，请 30 秒后再试。',
+      'gb.ok': '留言已发布 ✓',
+      'gb.okLocal': '已保存在本地（在 Vercel 关联 Upstash Redis 即可全站持久化）。',
+      'gb.empty': '还没有留言，来留下第一束微光吧。',
+      'gb.loading': '正在加载留言…',
+      'gb.count': n => n ? `最新留言 · 共 ${n} 条` : '最新留言',
+      'views': n => `· ${n} 次浏览`,
+      'cmd.notesSub': '查看或写下一条访客留言',
       'cmd.ph': '搜索作品、标签或快捷操作…',
       'cmd.hint': '↑↓ 选择 · ↵ 确认',
       'cmd.studies': '作品',
@@ -1554,6 +1773,22 @@ footer a:hover { color: var(--fg); }
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
       osc.connect(g).connect(ctx.destination);
       osc.start(t); osc.stop(t + 0.075);
+    },
+    spark(step = 1) {
+      if (!sndOn) return;
+      const ctx = getCtx(); if (!ctx) return;
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
+      const f0 = scale[Math.max(0, Math.min(scale.length - 1, step - 1))];
+      const t = ctx.currentTime;
+      [f0, f0 * 1.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator(), g = ctx.createGain();
+        osc.type = idx ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(idx ? 0.018 : 0.042, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + (idx ? 0.16 : 0.24));
+        osc.connect(g).connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.26);
+      });
     }
   };
   function toggleSound() {
@@ -1565,6 +1800,97 @@ footer a:hover { color: var(--fg); }
   sndBtn && sndBtn.addEventListener('click', toggleSound);
   window.__lumenSfx = sfx;
   window.__lumenToggleSound = toggleSound;
+
+  // --- Live Sparks & Views store (/api/stats with local fallback) ---
+  const MAX_SPARKS = 10;
+  const stats = { sparks: {}, views: {} };
+  const viewedSession = new Set();
+  let mySparks = {};
+  try { mySparks = JSON.parse(localStorage.getItem('lumen-my-sparks') || '{}') || {}; } catch { mySparks = {}; }
+  const statsListeners = [];
+
+  function syncBadges() {
+    document.querySelectorAll('[data-sp-slug]').forEach(el => {
+      const slug = el.getAttribute('data-sp-slug');
+      const n = stats.sparks[slug] || 0;
+      el.textContent = n > 0 ? `✦ ${n}` : '';
+    });
+    statsListeners.forEach(fn => fn(stats));
+  }
+
+  function loadStats() {
+    fetch('/api/stats').then(r => r.ok ? r.json() : null).then(d => {
+      if (!d) return;
+      if (d.sparks) Object.assign(stats.sparks, d.sparks);
+      if (d.views) Object.assign(stats.views, d.views);
+      // Merge local sparks if backend is not yet configured
+      if (!d.configured) {
+        for (const [k, v] of Object.entries(mySparks)) {
+          stats.sparks[k] = Math.max(stats.sparks[k] || 0, Number(v) || 0);
+        }
+      }
+      syncBadges();
+    }).catch(() => {
+      for (const [k, v] of Object.entries(mySparks)) {
+        stats.sparks[k] = Math.max(stats.sparks[k] || 0, Number(v) || 0);
+      }
+      syncBadges();
+    });
+  }
+  loadStats();
+
+  window.__lumenStats = {
+    MAX_SPARKS,
+    getSparks: slug => stats.sparks[slug] || 0,
+    getViews: slug => stats.views[slug] || 0,
+    getMine: slug => Number(mySparks[slug]) || 0,
+    syncBadges,
+    onChange: fn => statsListeners.push(fn),
+    async view(slug) {
+      if (!slug || viewedSession.has(slug)) return;
+      viewedSession.add(slug);
+      stats.views[slug] = (stats.views[slug] || 0) + 1;
+      syncBadges();
+      try {
+        const r = await fetch('/api/stats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'view', slug })
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (typeof d.views === 'number') { stats.views[slug] = d.views; syncBadges(); }
+        }
+      } catch {}
+    },
+    async spark(slug) {
+      if (!slug) return { ok: false, limited: true };
+      const mine = Number(mySparks[slug]) || 0;
+      if (mine >= MAX_SPARKS) return { ok: false, limited: true, mine, total: stats.sparks[slug] || 0 };
+      const nextMine = mine + 1;
+      mySparks[slug] = nextMine;
+      stats.sparks[slug] = (stats.sparks[slug] || 0) + 1;
+      try { localStorage.setItem('lumen-my-sparks', JSON.stringify(mySparks)); } catch {}
+      sfx.spark(nextMine);
+      syncBadges();
+      try {
+        const r = await fetch('/api/stats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'spark', slug })
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (typeof d.sparks === 'number') { stats.sparks[slug] = d.sparks; syncBadges(); }
+          if (d.limited) {
+            mySparks[slug] = MAX_SPARKS;
+            try { localStorage.setItem('lumen-my-sparks', JSON.stringify(mySparks)); } catch {}
+          }
+        }
+      } catch {}
+      return { ok: true, mine: nextMine, total: stats.sparks[slug] || 1 };
+    }
+  };
 
   // --- Theme toggle with radial View Transition light-wave ---
   const themeBtn = document.getElementById('themebtn');
@@ -1902,7 +2228,8 @@ footer a:hover { color: var(--fg); }
       const dt = p.date ? fmt(p.date) : '';
       const fws = p.slug ? fmtFrameworks(p.code) : TAGS;
       const feat = p.featured ? `<span class="meta-feat" aria-label="Featured">✦</span>` : '';
-      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="meta-l"><span class="mono no">No. ${p.no}</span>${feat}</span>${dt ? `<span class="mono dt">${dt}</span>` : ''}</div><h3></h3><span class="mono tags"></span></div>`;
+      const spBadge = p.slug ? `<span class="mono card-sp" data-sp-slug="${p.slug}"></span>` : '';
+      a.innerHTML = `<div class="pv">${pv}</div><div class="meta"><div class="meta-top"><span class="meta-l"><span class="mono no">No. ${p.no}</span>${feat}</span><span class="meta-r">${spBadge}${dt ? `<span class="mono dt">${dt}</span>` : ''}</span></div><h3></h3><span class="mono tags"></span></div>`;
       a.querySelector('h3').textContent = p.title;
       a.querySelector('.tags').textContent = fws;
       const img = a.querySelector('.pv-poster');
@@ -1933,6 +2260,7 @@ footer a:hover { color: var(--fg); }
     cards = [...grid.children];
     measure();
     observe();
+    syncBadges();
     window.__lumenFiltered = list.filter(p => p.slug);
   }
 
@@ -2227,6 +2555,53 @@ footer a:hover { color: var(--fg); }
     $('xvx').setAttribute('aria-label', isFs ? 'Exit full screen' : 'Close');
     if (!isFs) requestAnimationFrame(moveInk);
   }
+  const sparkBtn = $('xvspark'), sparkNum = $('xvsparkn'), viewsEl = $('xvviews');
+
+  function syncModalStats(p) {
+    if (!p || !window.__lumenStats) return;
+    const sp = window.__lumenStats.getSparks(p.slug);
+    const mine = window.__lumenStats.getMine(p.slug);
+    const max = window.__lumenStats.MAX_SPARKS;
+    const vw = window.__lumenStats.getViews(p.slug);
+    sparkNum.textContent = String(sp);
+    sparkBtn.style.setProperty('--sp-pct', `${Math.min(100, Math.round((mine / max) * 100))}%`);
+    sparkBtn.classList.toggle('lit', mine > 0);
+    sparkBtn.classList.toggle('max', mine >= max);
+    if (vw > 0) { viewsEl.textContent = tr('views', vw); viewsEl.hidden = false; }
+    else { viewsEl.textContent = ''; viewsEl.hidden = true; }
+  }
+  window.__lumenStats && window.__lumenStats.onChange(() => { if (cur) syncModalStats(cur); });
+
+  sparkBtn && sparkBtn.addEventListener('click', async () => {
+    if (!cur || !window.__lumenStats) return;
+    const res = await window.__lumenStats.spark(cur.slug);
+    if (!res.ok) return;
+    sparkBtn.classList.remove('pulse');
+    sparkNum.classList.remove('roll');
+    void sparkBtn.offsetWidth;
+    sparkBtn.classList.add('pulse');
+    sparkNum.classList.add('roll');
+    if (!reduce) {
+      const angles = [-140, -95, -45, 25, 110, 165];
+      angles.forEach((deg, idx) => {
+        const rad = (deg + (Math.random() * 18 - 9)) * Math.PI / 180;
+        const dist = 20 + (idx % 2) * 9 + Math.random() * 6;
+        const pt = document.createElement('span');
+        pt.className = 'spark-pt';
+        pt.style.setProperty('--sx', `${(Math.cos(rad) * dist).toFixed(1)}px`);
+        pt.style.setProperty('--sy', `${(Math.sin(rad) * dist).toFixed(1)}px`);
+        sparkBtn.appendChild(pt);
+        setTimeout(() => pt.remove(), 620);
+      });
+    }
+    const fl = document.createElement('span');
+    fl.className = 'spark-float';
+    fl.textContent = res.mine >= window.__lumenStats.MAX_SPARKS ? 'MAX ✦' : '+1';
+    sparkBtn.appendChild(fl);
+    setTimeout(() => fl.remove(), 740);
+    syncModalStats(cur);
+  });
+
   function syncModalCopy(p) {
     if (!p) return;
     const isZh = window.__lumenI18n && window.__lumenI18n.getLang() === 'zh';
@@ -2242,7 +2617,7 @@ footer a:hover { color: var(--fg); }
     fsLbl.textContent = isFs ? tr('modal.exit') : tr('modal.fs');
     if (!cp.classList.contains('ok')) cp.textContent = tr('modal.copy');
     if (!shareBtn.classList.contains('ok')) shareBtn.textContent = tr('modal.share');
-    if (cur) syncModalCopy(cur);
+    if (cur) { syncModalCopy(cur); syncModalStats(cur); }
   });
   fsBtn.addEventListener('click', () => setFullscreen(!isFs));
   fsHdrBtn.addEventListener('click', () => setFullscreen(true));
@@ -2276,6 +2651,8 @@ footer a:hover { color: var(--fg); }
     $('xvno').textContent = `No. ${p.no}`;
     $('xvt').textContent = p.title;
     syncModalCopy(p);
+    syncModalStats(p);
+    window.__lumenStats && window.__lumenStats.view(p.slug);
     $('xvopen').href = `/${p.slug}/`;
     shareBtn.textContent = tr('modal.share'); shareBtn.classList.remove('ok');
     mountModalPreview(p);
@@ -2409,7 +2786,7 @@ footer a:hover { color: var(--fg); }
   // deep link
   addEventListener('load', () => {
     const s = location.hash.slice(1);
-    if (!s || s === 'gallery' || s === 'top' || s === 'about' || s === 'subscribe') return;
+    if (!s || s === 'gallery' || s === 'top' || s === 'about' || s === 'subscribe' || s === 'notes') return;
     const t = setInterval(() => {
       const a = document.querySelector(`a.card[href="/${s}/"]`);
       if (a && data[s]) { clearInterval(t); history.replaceState(null, '', location.pathname + location.search); open(s, a); }
@@ -2441,14 +2818,35 @@ footer a:hover { color: var(--fg); }
   const submUrl = document.getElementById('submrssurl');
   const ftSub = document.getElementById('ft-sub');
   const abSub = document.getElementById('ab-sub');
-  const SUBSCRIBE_ENDPOINT = ''; // Optional: set your Buttondown / Formspree endpoint URL here
   let submOpen = false;
+
+  // --- Guestbook / Visitor Notes modal ---
+  const gb = document.getElementById('gb');
+  const gbBd = document.getElementById('gbbd');
+  const gbX = document.getElementById('gbx');
+  const gbForm = document.getElementById('gbform');
+  const gbName = document.getElementById('gbname');
+  const gbMsg = document.getElementById('gbmsg');
+  const gbBtn = document.getElementById('gbbtn');
+  const gbStatus = document.getElementById('gbstatus');
+  const gbList = document.getElementById('gblist');
+  const navNotes = document.getElementById('nav-notes');
+  const ftNotes = document.getElementById('ft-notes');
+  let gbOpen = false, gbLoaded = false, gbEntries = [];
 
   if (submUrl) submUrl.textContent = `${location.origin}/rss.xml`;
 
+  const tr = (k, ...a) => (window.__lumenI18n ? window.__lumenI18n.t(k, ...a) : k);
+
+  function closeOverlays(except) {
+    if (except !== 'ab' && abOpen) closeAbout();
+    if (except !== 'sub' && submOpen) closeSub();
+    if (except !== 'gb' && gbOpen) closeGb();
+  }
+
   function openAbout() {
     if (abOpen) return;
-    if (submOpen) closeSub();
+    closeOverlays('ab');
     abOpen = true;
     window.__lumenSfx && window.__lumenSfx.pop();
     window.__lumenHibernate && window.__lumenHibernate();
@@ -2462,12 +2860,12 @@ footer a:hover { color: var(--fg); }
     abOpen = false;
     ab.classList.remove('open');
     ab.setAttribute('aria-hidden', 'true');
-    if (!window.__lumenModalOpen && !submOpen) document.documentElement.style.overflow = '';
+    if (!window.__lumenModalOpen && !submOpen && !gbOpen) document.documentElement.style.overflow = '';
   }
 
   function openSub() {
     if (submOpen) return;
-    if (abOpen) closeAbout();
+    closeOverlays('sub');
     submOpen = true;
     window.__lumenSfx && window.__lumenSfx.pop();
     window.__lumenHibernate && window.__lumenHibernate();
@@ -2481,7 +2879,86 @@ footer a:hover { color: var(--fg); }
     submOpen = false;
     subm.classList.remove('open');
     subm.setAttribute('aria-hidden', 'true');
-    if (!window.__lumenModalOpen && !abOpen) document.documentElement.style.overflow = '';
+    if (!window.__lumenModalOpen && !abOpen && !gbOpen) document.documentElement.style.overflow = '';
+  }
+
+  function fmtGbDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  const gbCnt = document.getElementById('gbcnt');
+
+  function renderGb() {
+    if (!gbList) return;
+    if (gbCnt) gbCnt.textContent = tr('gb.count', gbEntries.length);
+    if (!gbEntries.length) {
+      gbList.innerHTML = `<div class="gb-empty mono">${tr('gb.empty')}</div>`;
+      return;
+    }
+    gbList.innerHTML = '';
+    for (const item of gbEntries) {
+      const card = document.createElement('div');
+      card.className = 'gb-it';
+      const hd = document.createElement('div');
+      hd.className = 'gb-it-hd';
+      const who = document.createElement('span');
+      who.className = 'gb-it-who';
+      const dot = document.createElement('i');
+      dot.setAttribute('aria-hidden', 'true');
+      const nameTxt = document.createTextNode(item.name || 'Anonymous');
+      who.append(dot, nameTxt);
+      const dt = document.createElement('span');
+      dt.className = 'mono gb-it-dt';
+      dt.textContent = fmtGbDate(item.at);
+      hd.append(who, dt);
+      const txt = document.createElement('p');
+      txt.className = 'gb-it-txt';
+      txt.textContent = item.message || '';
+      card.append(hd, txt);
+      gbList.appendChild(card);
+    }
+  }
+
+  async function loadGb() {
+    if (gbLoaded) return;
+    gbList.innerHTML = `<div class="gb-empty mono">${tr('gb.loading')}</div>`;
+    try {
+      const r = await fetch('/api/guestbook');
+      if (r.ok) {
+        const d = await r.json();
+        if (Array.isArray(d.entries) && d.entries.length) gbEntries = d.entries;
+        else if (!d.configured) {
+          try { gbEntries = JSON.parse(localStorage.getItem('lumen-gb-local') || '[]') || []; } catch {}
+        }
+      }
+    } catch {
+      try { gbEntries = JSON.parse(localStorage.getItem('lumen-gb-local') || '[]') || []; } catch {}
+    }
+    gbLoaded = true;
+    renderGb();
+  }
+
+  function openGb() {
+    if (gbOpen) return;
+    closeOverlays('gb');
+    gbOpen = true;
+    window.__lumenSfx && window.__lumenSfx.pop();
+    window.__lumenHibernate && window.__lumenHibernate();
+    gb.classList.add('open');
+    gb.setAttribute('aria-hidden', 'false');
+    document.documentElement.style.overflow = 'hidden';
+    loadGb();
+    requestAnimationFrame(() => gbMsg && gbMsg.focus());
+  }
+  function closeGb() {
+    if (!gbOpen) return;
+    gbOpen = false;
+    gb.classList.remove('open');
+    gb.setAttribute('aria-hidden', 'true');
+    if (!window.__lumenModalOpen && !abOpen && !submOpen) document.documentElement.style.overflow = '';
   }
 
   navAbout && navAbout.addEventListener('click', openAbout);
@@ -2494,7 +2971,11 @@ footer a:hover { color: var(--fg); }
   submBd && submBd.addEventListener('click', closeSub);
   submX && submX.addEventListener('click', closeSub);
 
-  const tr = (k, ...a) => (window.__lumenI18n ? window.__lumenI18n.t(k, ...a) : k);
+  navNotes && navNotes.addEventListener('click', openGb);
+  ftNotes && ftNotes.addEventListener('click', e => { e.preventDefault(); openGb(); });
+  gbBd && gbBd.addEventListener('click', closeGb);
+  gbX && gbX.addEventListener('click', closeGb);
+  window.__lumenI18n && window.__lumenI18n.onChange(() => { if (gbLoaded) renderGb(); });
 
   submCp && submCp.addEventListener('click', async () => {
     const u = submUrl ? submUrl.textContent : `${location.origin}/rss.xml`;
@@ -2516,23 +2997,81 @@ footer a:hover { color: var(--fg); }
       return;
     }
     submIn.classList.remove('err');
+    submBtn.textContent = tr('sub.sending');
     window.__lumenSfx && window.__lumenSfx.pop();
-    if (SUBSCRIBE_ENDPOINT) {
-      submBtn.textContent = tr('sub.sending');
-      try {
-        await fetch(SUBSCRIBE_ENDPOINT, { method: 'POST', mode: 'no-cors', body: new FormData(submForm) });
-        submMsg.textContent = tr('sub.okNet');
+    try {
+      const r = await fetch('/api/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: em })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        if (d.configured) {
+          submMsg.textContent = d.already ? tr('sub.already') : tr('sub.okNet');
+        } else {
+          try { localStorage.setItem('lumen-sub-email', em); } catch {}
+          submMsg.textContent = tr('sub.okLocal');
+        }
         submIn.value = '';
-      } catch {
+      } else {
         submMsg.textContent = tr('sub.errNet');
       }
-      submBtn.textContent = tr('sub.btn');
-    } else {
+    } catch {
       try { localStorage.setItem('lumen-sub-email', em); } catch {}
       submMsg.textContent = tr('sub.okLocal');
       submIn.value = '';
     }
+    submBtn.textContent = tr('sub.btn');
     submMsg.hidden = false;
+  });
+
+  gbForm && gbForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = gbName.value.trim().slice(0, 32) || 'Anonymous';
+    const message = gbMsg.value.trim().slice(0, 240);
+    if (!message) {
+      gbMsg.classList.add('err');
+      gbStatus.textContent = tr('gb.errEmpty');
+      gbStatus.hidden = false;
+      return;
+    }
+    gbMsg.classList.remove('err');
+    gbBtn.textContent = tr('gb.posting');
+    window.__lumenSfx && window.__lumenSfx.pop();
+    const localEntry = { id: String(Date.now()), name, message, at: new Date().toISOString() };
+    try {
+      const r = await fetch('/api/guestbook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, message })
+      });
+      if (r.status === 429) {
+        gbStatus.textContent = tr('gb.errWait');
+      } else if (r.ok) {
+        const d = await r.json();
+        const entry = d.entry || localEntry;
+        gbEntries = [entry, ...gbEntries].slice(0, 50);
+        if (!d.configured) {
+          try { localStorage.setItem('lumen-gb-local', JSON.stringify(gbEntries)); } catch {}
+          gbStatus.textContent = tr('gb.okLocal');
+        } else {
+          gbStatus.textContent = tr('gb.ok');
+        }
+        gbMsg.value = '';
+        renderGb();
+      } else {
+        gbStatus.textContent = tr('sub.errNet');
+      }
+    } catch {
+      gbEntries = [localEntry, ...gbEntries].slice(0, 50);
+      try { localStorage.setItem('lumen-gb-local', JSON.stringify(gbEntries)); } catch {}
+      gbStatus.textContent = tr('gb.okLocal');
+      gbMsg.value = '';
+      renderGb();
+    }
+    gbBtn.textContent = tr('gb.post');
+    gbStatus.hidden = false;
   });
 
   // --- Command Palette (Cmd+K / Ctrl+K / /) ---
@@ -2569,6 +3108,7 @@ footer a:hover { color: var(--fg); }
       { type: 'act', title: sndOn ? tr('cmd.mute') : tr('cmd.unmute'), sub: tr('cmd.soundSub'), k: 'M', run: () => {
         window.__lumenToggleSound && window.__lumenToggleSound();
       }},
+      { type: 'act', title: tr('gb.badge'), sub: tr('cmd.notesSub'), k: 'Notes', run: openGb },
       { type: 'act', title: tr('ab.badge'), sub: tr('cmd.aboutSub'), k: 'Bio', run: openAbout },
       { type: 'act', title: tr('ft.sub'), sub: tr('cmd.subSub'), k: 'Feed', run: openSub },
       { type: 'act', title: tr('cmd.gh'), sub: 'SolitaryMist/lumen', k: '↗', run: () => window.open('https://github.com/SolitaryMist/lumen', '_blank', 'noopener') }
@@ -2580,7 +3120,7 @@ footer a:hover { color: var(--fg); }
     const pieces = (window.__lumenAllPieces && window.__lumenAllPieces()) || [];
     const matchedPieces = pieces.filter(p => {
       if (!term) return true;
-      const hay = `${p.no} ${p.title} ${p.subtitle || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
+      const hay = `${p.no} ${p.title} ${p.subtitle || ''} ${p.subtitle_zh || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
       return hay.includes(term);
     }).slice(0, term ? 16 : 6);
 
@@ -2628,8 +3168,7 @@ footer a:hover { color: var(--fg); }
 
   function openCmd() {
     if (cmdOpen) return;
-    if (abOpen) closeAbout();
-    if (submOpen) closeSub();
+    closeOverlays();
     cmdOpen = true;
     window.__lumenSfx && window.__lumenSfx.pop();
     cmd.classList.add('open');
@@ -2679,6 +3218,11 @@ footer a:hover { color: var(--fg); }
       else if (e.key === 'Enter') { e.preventDefault(); execCmd(selIdx); }
       return;
     }
+    if (gbOpen && e.key === 'Escape') {
+      e.preventDefault();
+      closeGb();
+      return;
+    }
     if (submOpen && e.key === 'Escape') {
       e.preventDefault();
       closeSub();
@@ -2697,6 +3241,7 @@ footer a:hover { color: var(--fg); }
 
   if (location.hash === '#about') addEventListener('load', openAbout);
   if (location.hash === '#subscribe') addEventListener('load', openSub);
+  if (location.hash === '#notes') addEventListener('load', openGb);
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>

@@ -53,6 +53,16 @@ npm run build  # 仅执行构建输出至 dist/
 4. 运行 `npm run dev` 本地预览。
 5. 提交并推送至 `main`，Vercel 会自动构建部署并在首页展示新作品。
 
+## 后端接口与数据库（Vercel + Upstash Redis）
+
+仓库 `api/` 目录内置零 npm 依赖的 Vercel Serverless Functions，为站点提供 **点亮（Spark `✦`）**、**浏览量统计**、**邮箱订阅入库** 与 **访客留言板** 能力：
+
+- `api/stats.js` — `GET/POST /api/stats`（作品点亮数与按天去重的浏览量统计，含单访客限流）
+- `api/subscribe.js` — `GET/POST /api/subscribe`（访客邮箱真实落库至 Redis Set `lumen:subscribers`）
+- `api/guestbook.js` — `GET/POST /api/guestbook`（访客留言板，含 30 秒单 IP 冷却防刷）
+
+开启方式：在 Vercel 项目后台进入 **Storage** 面板，一键创建免费的 **Upstash Redis** 并关联到 `lumen` 项目即可（会自动注入 `UPSTASH_REDIS_REST_URL` 和 `UPSTASH_REDIS_REST_TOKEN`）。本地开发未配置环境变量时会自动优雅降级为 `localStorage`。
+
 ## 开源协议
 
 除非单个作品另有说明，项目代码均采用 MIT 协议开源。
