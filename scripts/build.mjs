@@ -35,7 +35,7 @@ const rssItems = list.map(p => {
 const rss = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Lumen — Small interactions, finely tuned.</title>
+    <title>Lumen — Where light learns to move.</title>
     <link>${SITE}/</link>
     <atom:link href="${SITE}/rss.xml" rel="self" type="application/rss+xml"/>
     <description>Motion, interaction and shader studies in Web, SwiftUI, Compose, React and Vue by @aldininin.</description>
