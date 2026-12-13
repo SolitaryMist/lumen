@@ -1015,59 +1015,105 @@ footer a:hover { color: var(--fg); }
 }
 .subm-cp:hover, .subm-cp.ok { border-color: var(--amber-rim); color: var(--amber-text); }
 
-/* Spark (✦) appreciation button & views telemetry */
+/* Spark (✦) optical charging capsule & views telemetry */
 .xv-top-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .xv-views { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .xv-views[hidden] { display: none; }
 .xv-hd-r { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
 .xv-hd-r .xv-nav { margin-left: 0; }
 .xv-spark {
+  --sp-pct: 0%;
   position: relative; display: inline-flex; align-items: center; gap: 6px;
-  height: 28px; padding: 0 11px; border-radius: 999px;
-  border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg-soft);
+  height: 28px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg-soft);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
   font: 500 11.5px/1 "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums;
-  transition: border-color 220ms var(--ease), color 220ms var(--ease), background-color 220ms var(--ease), transform 180ms var(--ease), box-shadow 260ms var(--ease);
+  transition: border-color 260ms var(--ease), color 260ms var(--ease), box-shadow 320ms var(--ease), transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.xv-spark:hover { border-color: var(--amber-rim); color: var(--amber-text); background: var(--surface-hover); }
-.xv-spark:active { transform: scale(.93); }
-.xv-spark.lit { border-color: var(--amber-rim); background: var(--amber-mid); color: var(--amber-text); }
-.xv-spark.max { opacity: .88; }
+.xv-spark-bg {
+  position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 0;
+}
+.xv-spark-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--sp-pct);
+  background: linear-gradient(180deg, rgba(255,196,92,.36), rgba(255,162,48,.16));
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.45);
+  transition: height 420ms var(--ease);
+}
+[data-theme="light"] .xv-spark-fill {
+  background: linear-gradient(180deg, rgba(255,181,71,.42), rgba(235,148,26,.18));
+}
+.xv-spark:hover {
+  border-color: var(--amber-rim); color: var(--amber-text);
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.18), 0 0 18px -4px var(--amber-glow-shadow);
+}
+.xv-spark:active { transform: scale(.91); }
+.xv-spark.lit {
+  border-color: var(--amber-rim); color: var(--amber-text);
+  box-shadow: inset 0 1px 0 rgba(255,224,160,.24), 0 0 20px -6px var(--amber-glow-shadow);
+}
+.xv-spark.max {
+  border-color: var(--amber);
+  box-shadow: inset 0 1px 0 rgba(255,232,180,.35), 0 0 24px -4px rgba(255,181,71,.42);
+}
 .xv-spark::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit;
   border: 1px solid var(--amber); opacity: 0; pointer-events: none;
 }
-.xv-spark.pulse::after { animation: sparkRing 520ms var(--ease) forwards; }
+.xv-spark.pulse::after { animation: sparkRing 560ms var(--ease) forwards; }
 @keyframes sparkRing {
-  0% { opacity: .85; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.45, 1.7); }
+  0% { opacity: .9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.42, 1.75); }
 }
-.xv-spark-star { display: inline-block; font-size: 12px; transition: transform 320ms var(--ease); }
-.xv-spark.pulse .xv-spark-star { animation: sparkStar 420ms var(--ease); }
+.xv-spark-star {
+  position: relative; z-index: 1; width: 13px; height: 13px; flex: 0 0 13px; display: block;
+  filter: drop-shadow(0 0 4px transparent);
+  transition: transform 320ms var(--ease), filter 320ms var(--ease);
+}
+.xv-spark.lit .xv-spark-star { filter: drop-shadow(0 0 6px rgba(255,181,71,.55)); }
+.xv-spark.pulse .xv-spark-star { animation: sparkStar 460ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes sparkStar {
   0% { transform: scale(1) rotate(0deg); }
-  45% { transform: scale(1.45) rotate(36deg); }
+  45% { transform: scale(1.42) rotate(45deg); }
   100% { transform: scale(1) rotate(0deg); }
 }
-.xv-spark-num { display: inline-block; }
-.xv-spark-num.roll { animation: sparkRoll 260ms var(--ease); }
+.xv-spark-num { position: relative; z-index: 1; display: inline-block; }
+.xv-spark-num.roll { animation: sparkRoll 280ms var(--ease); }
 @keyframes sparkRoll {
-  0% { opacity: .3; transform: translateY(5px); }
+  0% { opacity: .25; transform: translateY(6px); }
   100% { opacity: 1; transform: none; }
 }
 .spark-float {
-  position: absolute; left: 50%; top: -4px; pointer-events: none;
-  font: 600 11px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--amber-text);
-  transform: translateX(-50%); animation: sparkFloat 680ms var(--ease) forwards;
+  position: absolute; left: 50%; top: -6px; z-index: 5; pointer-events: none;
+  font: 600 10.5px/1 "JetBrains Mono", ui-monospace, monospace; color: var(--amber-text);
+  text-shadow: 0 0 10px var(--amber-glow-shadow);
+  transform: translateX(-50%); animation: sparkFloat 720ms var(--ease) forwards;
 }
 @keyframes sparkFloat {
-  0% { opacity: 1; transform: translate(-50%, 0) scale(.9); }
-  100% { opacity: 0; transform: translate(-50%, -24px) scale(1.1); }
+  0% { opacity: 1; transform: translate(-50%, 0) scale(.85); }
+  100% { opacity: 0; transform: translate(-50%, -26px) scale(1.08); }
+}
+.spark-pt {
+  position: absolute; left: 16px; top: 50%; width: 4px; height: 4px; border-radius: 1px;
+  background: var(--amber); box-shadow: 0 0 6px var(--amber);
+  pointer-events: none; z-index: 5;
+  animation: sparkBurst 580ms var(--ease) forwards;
+}
+@keyframes sparkBurst {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(45deg) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--sx)), calc(-50% + var(--sy))) rotate(135deg) scale(0); }
 }
 .meta-r { display: inline-flex; align-items: center; gap: 8px; }
 .card-sp { color: var(--amber-text); font-size: 11px; font-variant-numeric: tabular-nums; }
 .card-sp:empty { display: none; }
 
-/* Guestbook / Visitor Notes modal */
+/* Guestbook / Visitor Notes modal (pinned header + composer, independently scrollable list) */
+#gb .ab-p {
+  display: flex; flex-direction: column;
+  max-height: min(84vh, 680px); overflow: hidden;
+}
+#gb .ab-top, #gb .ab-title, #gb .ab-bio, #gb .gb-form, #gb .gb-list-hd { flex: 0 0 auto; }
 .gb-form { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 .gb-row { display: flex; gap: 8px; }
 .gb-name {
@@ -1086,12 +1132,22 @@ footer a:hover { color: var(--fg); }
 .gb-name:focus, .gb-msg-in:focus { border-color: var(--amber-rim); box-shadow: 0 0 0 3px var(--amber-mid); }
 .gb-msg-in.err { border-color: #FF5A5A; }
 .gb-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.gb-list {
-  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);
-  max-height: min(44vh, 320px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
-  overscroll-behavior: contain;
+.gb-list-hd {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
 }
+.gb-list {
+  margin-top: 10px; flex: 1 1 auto; min-height: 140px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding-right: 4px; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+}
+.gb-list::-webkit-scrollbar { width: 5px; }
+.gb-list::-webkit-scrollbar-track { background: transparent; }
+.gb-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
 .gb-it {
+  flex: 0 0 auto;
   padding: 11px 13px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--surface);
 }
@@ -1252,7 +1308,8 @@ footer a:hover { color: var(--fg); }
           </div>
           <div class="xv-hd-r">
             <button class="xv-spark" id="xvspark" type="button" aria-label="Spark this study" title="Spark (✦)">
-              <span class="xv-spark-star" aria-hidden="true">✦</span>
+              <span class="xv-spark-bg" aria-hidden="true"><span class="xv-spark-fill"></span></span>
+              <svg class="xv-spark-star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2C12.8 8.3 15.7 11.2 21.8 12C15.7 12.8 12.8 15.7 12 21.8C11.2 15.7 8.3 12.8 2.2 12C8.3 11.2 11.2 8.3 12 2.2Z"/></svg>
               <span class="xv-spark-num" id="xvsparkn">0</span>
             </button>
             <div class="xv-nav" role="group" aria-label="Navigate studies">
@@ -1374,6 +1431,7 @@ footer a:hover { color: var(--fg); }
         <button class="subm-btn" id="gbbtn" type="submit" style="margin-left:auto" data-i18n="gb.post">Post →</button>
       </div>
     </form>
+    <div class="gb-list-hd mono"><span id="gbcnt"></span></div>
     <div class="gb-list" id="gblist" aria-live="polite"></div>
   </div>
 </div>
@@ -1475,6 +1533,7 @@ footer a:hover { color: var(--fg); }
       'gb.okLocal': 'Saved locally (connect Upstash Redis on Vercel to persist globally).',
       'gb.empty': 'No notes yet — be the first to leave a trace.',
       'gb.loading': 'Loading notes…',
+      'gb.count': n => n ? `Recent notes · ${n}` : 'Recent notes',
       'views': n => `· ${n} ${n === 1 ? 'view' : 'views'}`,
       'cmd.notesSub': 'Read or leave a visitor note',
       'cmd.ph': 'Search studies, tags, or actions…',
@@ -1570,6 +1629,7 @@ footer a:hover { color: var(--fg); }
       'gb.okLocal': '已保存在本地（在 Vercel 关联 Upstash Redis 即可全站持久化）。',
       'gb.empty': '还没有留言，来留下第一束微光吧。',
       'gb.loading': '正在加载留言…',
+      'gb.count': n => n ? `最新留言 · 共 ${n} 条` : '最新留言',
       'views': n => `· ${n} 次浏览`,
       'cmd.notesSub': '查看或写下一条访客留言',
       'cmd.ph': '搜索作品、标签或快捷操作…',
@@ -2501,10 +2561,12 @@ footer a:hover { color: var(--fg); }
     if (!p || !window.__lumenStats) return;
     const sp = window.__lumenStats.getSparks(p.slug);
     const mine = window.__lumenStats.getMine(p.slug);
+    const max = window.__lumenStats.MAX_SPARKS;
     const vw = window.__lumenStats.getViews(p.slug);
     sparkNum.textContent = String(sp);
+    sparkBtn.style.setProperty('--sp-pct', `${Math.min(100, Math.round((mine / max) * 100))}%`);
     sparkBtn.classList.toggle('lit', mine > 0);
-    sparkBtn.classList.toggle('max', mine >= window.__lumenStats.MAX_SPARKS);
+    sparkBtn.classList.toggle('max', mine >= max);
     if (vw > 0) { viewsEl.textContent = tr('views', vw); viewsEl.hidden = false; }
     else { viewsEl.textContent = ''; viewsEl.hidden = true; }
   }
@@ -2519,11 +2581,24 @@ footer a:hover { color: var(--fg); }
     void sparkBtn.offsetWidth;
     sparkBtn.classList.add('pulse');
     sparkNum.classList.add('roll');
+    if (!reduce) {
+      const angles = [-140, -95, -45, 25, 110, 165];
+      angles.forEach((deg, idx) => {
+        const rad = (deg + (Math.random() * 18 - 9)) * Math.PI / 180;
+        const dist = 20 + (idx % 2) * 9 + Math.random() * 6;
+        const pt = document.createElement('span');
+        pt.className = 'spark-pt';
+        pt.style.setProperty('--sx', `${(Math.cos(rad) * dist).toFixed(1)}px`);
+        pt.style.setProperty('--sy', `${(Math.sin(rad) * dist).toFixed(1)}px`);
+        sparkBtn.appendChild(pt);
+        setTimeout(() => pt.remove(), 620);
+      });
+    }
     const fl = document.createElement('span');
     fl.className = 'spark-float';
-    fl.textContent = '+1';
+    fl.textContent = res.mine >= window.__lumenStats.MAX_SPARKS ? 'MAX ✦' : '+1';
     sparkBtn.appendChild(fl);
-    setTimeout(() => fl.remove(), 700);
+    setTimeout(() => fl.remove(), 740);
     syncModalStats(cur);
   });
 
@@ -2814,8 +2889,11 @@ footer a:hover { color: var(--fg); }
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  const gbCnt = document.getElementById('gbcnt');
+
   function renderGb() {
     if (!gbList) return;
+    if (gbCnt) gbCnt.textContent = tr('gb.count', gbEntries.length);
     if (!gbEntries.length) {
       gbList.innerHTML = `<div class="gb-empty mono">${tr('gb.empty')}</div>`;
       return;
