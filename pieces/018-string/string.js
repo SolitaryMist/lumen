@@ -34,7 +34,7 @@ export const PHYS = {
   hMax: 40, hMin: 14,                    // u (landscape), deflection limits
   gauge: 3,                              // wire width: 3u landscape, 3 CSS px portrait
 };
-export const TRAIL = { echoes: 10, gapMs: 24, a0: 0.26, k: 0.74, envA: 0.16, stripPx: 2, envFade: [0.5, 0.8] };
+export const TRAIL = { echoes: 14, gapMs: 24, a0: 0.26, k: 0.74, envA: 0.16, stripPx: 2, envFade: [0.5, 0.8] };
 export const GLINT = { amp: 0.35, theta: 0.35, width: 0.22, base: 0.7, stops: 48 };
 export const PULL = { delay: 0.1, dur: 0.26, ease: [0.2, 0, 0, 1], follow: 0.03 };
 export const DOTMOVE = { press: 0.26, key: 0.18, ease: [0.45, 0, 0.2, 1] };
@@ -136,7 +136,7 @@ export function mountString(host, opts = {}) {
     '.sg.sg-in{opacity:1}' +
     '.sg-body{position:absolute;box-sizing:border-box;background-color:' + COLOR.body + ';' +
       'box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.6),0 24px 48px -18px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4)}' +
-    '.sg-panel{position:absolute;overflow:hidden}' +
+    '.sg-panel{position:absolute;overflow:hidden;touch-action:none}' +
     '.sg-panel canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
     '.sg-t{position:absolute;white-space:nowrap;line-height:1;pointer-events:none;font-feature-settings:"tnum" 1}' +
     '.sg-brand{font-size:13px;font-weight:600;letter-spacing:.12em;color:' + COLOR.muted + '}' +
@@ -234,7 +234,7 @@ export function mountString(host, opts = {}) {
   }
 
   // ---------- engine ----------
-  const HN = 64;
+  const HN = 96; // must cover echoes x gap (14 x 24 ms = 81 steps at 240 Hz)
   const E = {
     t: 0, rings: [], hold: null, dotA: 0.62, dotAnim: null, value: 62, wobble: 0,
     hist: Array.from({ length: HN }, () => new Float32Array(NP + 1)), histN: 0, histHead: 0,
@@ -488,6 +488,8 @@ export function mountString(host, opts = {}) {
     step(n) { runTo(mod(n, 225) / 30); draw(); return { t: E.t, rings: E.rings.length }; },
     state(n) { runTo(mod(n, 225) / 30); const H = E.hold, W = Ly.wire; return { a: H ? H.a : (E.rings.length ? E.rings[E.rings.length - 1].a : E.dotA), v: E.value, h: H ? H.d : 0, dotX: W.x0 + (W.x1 - W.x0) * E.dotA, dotY: W.y + uAt(U, E.dotA), env: E.rings.reduce((s, r) => s + ringEnv(r, E.t), 0) }; },
     events() { return E.events.slice(); },
+    // QA: largest gap (u) between neighbouring echoes and between the wire and echo 1, at the current state
+    echoGaps() { const per = TRAIL.gapMs / 1000 / DT, A = new Float32Array(NP + 1), B = new Float32Array(NP + 1); const out = []; let prev = U; for (let j = 1; j <= TRAIL.echoes; j++) { histAt(per * j, A); let m = 0; for (let i = 0; i <= NP; i++) m = Math.max(m, Math.abs(A[i] - prev[i])); out[out.length] = +m.toFixed(2); B.set(A); prev = B.slice(); } return { gauge, gaps: out }; },
     destroy() { cancelAnimationFrame(raf); clearTimeout(keyTimer); offs.forEach(f => f()); muteVoices(); if (ctx) ctx.close(); host.innerHTML = ''; },
   };
 }
