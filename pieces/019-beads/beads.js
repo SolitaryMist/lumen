@@ -3,7 +3,7 @@
 // far end, where the end bead lifts off the rail for a moment. − takes the leftmost bead in behind its button and the
 // rest close up, one tick each. Each meeting rings a porcelain note on a C-major pentatonic scale: more beads, higher.
 // Motion is written as closed-form functions of time on a fixed 1/240 s clock, so it is the same every time.
-// Every tuning value lives in the constants below (spec 018 Beads).
+// Every tuning value lives in the constants below (Lumen 019 Beads).
 
 // ---------- constants ----------
 export const AMBER = '#FFB547';
@@ -373,7 +373,7 @@ const TEMPLATE = `
     <span class="bd-lbl bd-brand">LUMEN</span>
     <span class="bd-lbl bd-name">Beads</span>
     <i class="bd-status" aria-hidden="true"></i>
-    <span class="bd-lbl bd-no">Nº 018</span>
+    <span class="bd-lbl bd-no">Nº 019</span>
     <button class="bd-btn bd-minus" type="button" aria-label="Remove a bead"><i></i></button>
     <button class="bd-btn bd-plus" type="button" aria-label="Add a bead"><i></i><i></i></button>
     <span class="bd-sr" aria-live="polite"></span>
@@ -608,12 +608,13 @@ export function mountBeads(root, opts = {}) {
   function wake() {}
 
   // ----- boot -----
+  let resolveReady; const ready = new Promise(res => (resolveReady = res));
   (async () => {
     try { await document.fonts.load('500 32px "Inter Var"'); await document.fonts.load('600 13px "Inter Var"'); await document.fonts.ready; } catch (err) {}
     if (destroyed) return;
     layout(); sync();
     if (window.ResizeObserver) { const ro = new ResizeObserver(() => layout()); ro.observe(host); append(offs, () => ro.disconnect()); }
-    requestAnimationFrame(() => host.classList.add('bd-ready'));
+    requestAnimationFrame(() => { host.classList.add('bd-ready'); resolveReady(); });
     if (still) return;
     if (!reduced) {
       request(1, MOTION.entry.at);
@@ -627,7 +628,7 @@ export function mountBeads(root, opts = {}) {
   })();
 
   return {
-    world: W, count: () => countOf(W), add: () => { userFirst(); request(1); }, remove: () => { userFirst(); request(-1); },
+    world: W, ready, count: () => countOf(W), add: () => { userFirst(); request(1); }, remove: () => { userFirst(); request(-1); },
     // a fixed pose: n0 beads, one more added so that its impact was sec ago (the spec's frame 0 is 4 beads + 0.12 s)
     pose(sec = 0.12, n0 = COUNT.start) {
       Object.assign(W, createWorld(n0)); W.t = 10; W.reduced = false;
