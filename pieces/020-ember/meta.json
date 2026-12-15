@@ -1,6 +1,6 @@
 {
   "title": "Ember",
-  "date": "2026-12-17",
+  "date": "2026-12-21",
   "tags": [
     "progress",
     "timer",
@@ -8,5 +8,5 @@
     "audio"
   ],
   "subtitle": "An incense timer that burns down to ash.",
-  "subtitle_zh": "烧成灰的计时线香。"
+  "subtitle_zh": "一寸寸燃成灰的计时线香。"
 }

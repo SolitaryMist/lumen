@@ -100,7 +100,7 @@ const TEMPLATE = '<div class="em-page"></div><div class="em-stage"><div class="e
   '<div class="em-grain"></div><canvas aria-hidden="true"></canvas>' +
   '<span class="em-label em-brand">LUMEN</span><span class="em-label em-read" aria-hidden="true">00:00</span>' +
   '<div class="em-hit" tabindex="0" role="spinbutton" aria-label="Incense timer"></div><div class="em-ring"></div>' +
-  '<span class="em-label em-name">Ember</span><i class="em-dot"></i><span class="em-label em-no">Nº 018</span>' +
+  '<span class="em-label em-name">Ember</span><i class="em-dot"></i><span class="em-label em-no">Nº 020</span>' +
   '<div class="em-sr" aria-live="polite"></div></div></div><p class="em-hint">' + COPY.hint + '</p></div>';
 function grainTile() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128), r = xorshift(0x9e37);
