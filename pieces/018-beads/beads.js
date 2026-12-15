@@ -9,24 +9,34 @@
 export const AMBER = '#FFB547';
 export const COLORS = {
   bg: '#0B0B0C', panel: '#151517', text: '#E8E6E1', mute: '#8A8A8A',
-  // indigo glaze: light pole → body → shadow side → terminator
-  glaze: ['#8E9BD2', '#36448F', '#1C255E', '#0D1233'],
-  spec: [236, 240, 255], specA: 0.72,   // the highlight never reaches pure white
+  // indigo glaze over porcelain: light pole → body → shadow side → terminator, with a gentle (subsurface-like) falloff
+  glaze: ['#A3ADD8', '#5462A6', '#2C3874', '#161D44'], glazeStops: [0, 0.32, 0.78, 1],
+  biscuit: '#D8CFC0',                     // the unglazed off-white body, seen at the bore rims and the thin glaze edge
+  spec: [232, 236, 248], specA: 0.58,     // capped highlight: never reaches pure white
+  sheen: 0.09,                            // broad satin sheen around the highlight
+  flash: [255, 236, 214], flashA: 0.42,   // warm contact flash, small and short
   rail: ['#2A2A2D', '#77777C', '#2A2A2D'], stop: '#4A4A4E',
 };
-// scene in rail units (u); the canvas maps them to pixels
-export const SCENE = { w: 640, h: 150, railY: 86, railL: 24, railR: 616, stopW: 5, stopH: 26, R: 20, gap: 8, shadowDy: 27 };
-export const COUNT = { min: 0, max: 12, start: 6 };
+// scene in rail units (u); the canvas maps them to pixels. Narrow screens (≤ 480 px) use larger beads and fewer of them.
+export const GEO = {
+  wide:   { w: 640, railL: 24, railR: 616, R: 20, gap: 9, max: 12 },
+  narrow: { w: 530, railL: 20, railR: 510, R: 22, gap: 9, max: 9, at: 480 },
+};
+export const SCENE = { ...GEO.wide, h: 150, railY: 86, stopW: 5, stopH: 26, shadowDy: 27 };
+export const COUNT = { min: 0, start: 6 };
 export const PHYS = {
-  dt: 1 / 240, iters: 4,
-  v0: 540,          // release speed of a new bead, u/s
+  dt: 1 / 240, sub: 2,   // fixed step, split into substeps for the soft contacts
+  vIn: 60, acc: 2200, vMax: 640,   // a new bead leaves at vIn and speeds up (ease-in) to contact, capped at vMax
   vOut: 380,        // speed of a bead drawn away by −
   e: 0.97,          // bead–bead restitution
-  eWall: 0.55,      // the right stop
+  hold: 0.018,      // each hand-off is held this long (s) as a brief compression, so the chain reads bead by bead (≈ 30–40 ms per bead)
+  eWall: 0.15,      // the right stop gives back little: at most one soft rebound
+  squashMax: 1.6,   // u: peak visual compression at a full-speed contact
   k: 40, zeta: 0.35, // each settled bead is held to its slot by a soft spring
-  freeDrag: 0.25,   // per-second velocity loss while in flight
-  hopK: 0.9, hopMax: 7, g: 2600, hopE: 0.25,   // the end-bead hop: vy = hopK·|v|, capped so it rises ≤ hopMax u
-  tug: { v: 120, delay: 0.026, fall: 0.72 },    // − : the stack is tugged left, bead by bead
+  freeDrag: 0.25,   // per-second velocity loss for beads drawn away
+  hopK: 0.9, hopMax: 7, g: 2600, hopE: 0.2,   // the end-bead hop: vy = hopK·|v|, capped so it rises ≤ hopMax u
+  flashT: 0.07,     // contact flash decay, s
+  tug: { v: 120, delay: 0.032, fall: 0.72 },    // − : the stack is tugged left, bead by bead
   sleep: 0.4,       // u/s: below this everything is at rest and the loop sleeps
 };
 export const SOUND = {
@@ -34,7 +44,7 @@ export const SOUND = {
   steps: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28],   // pentatonic, one step per bead along the chain
   partials: [[1, 1, 0.9], [2.76, 0.42, 0.42], [5.40, 0.18, 0.2], [8.93, 0.08, 0.1]],   // [ratio, gain, decay s]
   click: { hz: 5200, q: 0.9, gain: 0.08, dur: 0.008 },
-  vRef: 450, minV: 18, master: 0.16, outPitch: 0.89, ramp: 0.02, gapMin: 0.012,
+  vRef: 500, minV: 18, master: 0.16, outPitch: 0.89, soft: 0.35, ramp: 0.02, gapMin: 0.012,
 };
 export const ENTRY = { at: 520 };   // the first bead is released this long after the page shows
 export const REDUCED = { ms: 200 };
@@ -44,22 +54,21 @@ const slotX = (i, n) => SCENE.railR - SCENE.stopW - SCENE.R - (n - 1 - i) * (2 *
 
 // ---------- physics (pure) ----------
 export function createWorld(n0 = COUNT.start) {
-  const W = { beads: [], t: 0, events: [], tugs: [], id: 0, newest: -1 };
+  const W = { beads: [], t: 0, events: [], tugs: [], flashes: [], squash: [], id: 0, newest: -1, cap: SCENE.max, reb: 0 };
   for (let i = 0; i < n0; i++) W.beads.push(bead(W, slotX(i, n0), false));
   return W;
 }
-function bead(W, x, free) { return { id: W.id++, x, v: 0, y: 0, vy: 0, free, out: false, a: 1, chain: 0 }; }
+function bead(W, x, free) { return { id: W.id++, x, v: 0, y: 0, vy: 0, f: 0, free, out: false, a: 1, chain: 0, pend: null, lock: 0 }; }
 const live = W => W.beads.filter(b => !b.out);
 export function countOf(W) { return live(W).length; }
 export function add(W) {
-  if (countOf(W) >= COUNT.max) return false;
-  const b = bead(W, SCENE.railL + SCENE.stopW + SCENE.R, true); b.v = PHYS.v0; b.a = 0; b.chain = 0;
+  if (countOf(W) >= W.cap) return false;
+  const b = bead(W, SCENE.railL + SCENE.stopW + SCENE.R, true); b.v = PHYS.vIn; b.a = 0;
   W.beads.unshift(b); W.newest = b.id; return true;
 }
 export function remove(W) {
   const L = live(W); if (!L.length) return false;
-  // the leftmost bead still on the stack (not one in flight)
-  const b = L.find(q => !q.free) || L[0];
+  const b = L.find(q => !q.free) || L[0];   // the leftmost bead on the stack (not one in flight)
   b.out = true; b.free = true; b.v = -PHYS.vOut;
   const rest = L.filter(q => q !== b && !q.free);
   let s = PHYS.tug.v;
@@ -68,53 +77,87 @@ export function remove(W) {
   if (W.newest === b.id) W.newest = -1;
   return true;
 }
+// fit the world to the current geometry (count cap, slots): extra beads leave from the left, the rest snap to their slots
+export function refit(W) {
+  W.cap = SCENE.max;
+  let L = live(W); while (L.length > W.cap) { const b = L.shift(); W.beads.splice(W.beads.indexOf(b), 1); }
+  W.beads = W.beads.filter(b => !b.out); L = W.beads;
+  L.forEach((b, i) => { Object.assign(b, { x: slotX(i, L.length), v: 0, y: 0, vy: 0, free: false, a: 1, pend: null, lock: 0 }); });
+  W.tugs = []; W.flashes = []; W.squash = []; W.events = [];
+}
 export function step(W) {
-  const dt = PHYS.dt, R = SCENE.R, D = 2 * R, xs = SCENE.railR - SCENE.stopW - R, xl = SCENE.railL + SCENE.stopW + R;
-  W.t += dt;
+  const R = SCENE.R, D = 2 * R, xs = SCENE.railR - SCENE.stopW - R, xl = SCENE.railL + SCENE.stopW + R, h = PHYS.dt / PHYS.sub;
   for (let i = W.tugs.length - 1; i >= 0; i--) {
     const g = W.tugs[i]; if (g.at > W.t) continue; W.tugs.splice(i, 1);
     const q = W.beads.find(b => b.id === g.id); if (q && !q.out) { q.v += g.v; W.events.push({ type: 'tug', t: W.t, v: -g.v, j: g.j + 1, x: q.x }); }
   }
   const L = live(W), n = L.length, c = 2 * PHYS.zeta * Math.sqrt(PHYS.k);
-  L.forEach((b, i) => {
-    if (b.free) b.v *= 1 - PHYS.freeDrag * dt;
-    else b.v += (-PHYS.k * (b.x - slotX(i, n)) - c * b.v) * dt;
-    b.x += b.v * dt;
-    if (b.a < 1) b.a = Math.min(1, b.a + dt / 0.09);
-    if (b.y > 0 || b.vy !== 0) { b.vy -= PHYS.g * dt; b.y += b.vy * dt; if (b.y <= 0) { const imp = -b.vy; b.y = 0; b.vy = imp * PHYS.hopE > 40 ? imp * PHYS.hopE : 0; if (imp > 60) W.events.push({ type: 'land', t: W.t, v: imp, j: 0, x: b.x }); } }
-  });
-  for (let it = 0; it < PHYS.iters; it++) {
+  for (let k = 0; k < PHYS.sub; k++) {
+    W.t += h;
+    L.forEach((b, i) => {
+      if (b.pend) { if (W.t >= b.pend.at) { b.v += b.pend.v; b.pend = null; } else return; }   // held in a hand-off
+      if (b.lock && W.t < b.lock) return;
+      if (b.free) { if (b.v < PHYS.vMax) b.v = Math.min(PHYS.vMax, b.v + PHYS.acc * h); }   // ease-in towards the stack
+      else b.v += (-PHYS.k * (b.x - slotX(i, n)) - c * b.v) * h;
+      b.x += b.v * h;
+      if (b.a < 1) b.a = Math.min(1, b.a + h / 0.09);
+      if (b.y > 0 || b.vy !== 0) {
+        b.vy -= PHYS.g * h; b.y += b.vy * h;
+        if (b.y <= 0) { const imp = -b.vy; b.y = 0; b.vy = imp * PHYS.hopE > 40 ? imp * PHYS.hopE : 0;
+          if (imp > 60 && W.reb > 0) { W.reb = 0; W.events.push({ type: 'land', t: W.t, v: imp, j: 0, x: b.x }); } }
+      }
+    });
     for (let i = 0; i + 1 < n; i++) {
       const a = L[i], b = L[i + 1], d = b.x - a.x;
-      if (d < D) {
-        const rel = a.v - b.v;
-        if (rel > 0) {
-          const e = PHYS.e, va = ((1 - e) * a.v + (1 + e) * b.v) / 2, vb = ((1 + e) * a.v + (1 - e) * b.v) / 2;
-          a.v = va; b.v = vb;
-          if (a.free) { a.free = false; }
-          b.chain = a.chain + 1;
-          if (rel > SOUND.minV) W.events.push({ type: 'hit', t: W.t, v: rel, j: b.chain, x: (a.x + b.x) / 2 });
-        }
-        const o = (D - d) / 2; a.x -= o; b.x += o;
+      if (d >= D || b.pend || a.pend) continue;
+      const rel = a.v - b.v; if (rel <= 0) { if (d < D) { const o = (D - d) / 2; a.x -= o; b.x += o; } continue; }
+      const e = PHYS.e, va = ((1 - e) * a.v + (1 + e) * b.v) / 2, vb = ((1 + e) * a.v + (1 - e) * b.v) / 2;
+      const fwd = a.v > 0 && a.v >= -b.v, hold = rel > SOUND.minV * 2 ? PHYS.hold : 0;
+      a.free = false; a.x = b.x - D;
+      if (fwd) {
+        // a gives its momentum to b, which holds still for the hand-off, then leaves
+        a.v = va; a.lock = W.t + hold; b.pend = { v: vb - b.v, at: W.t + hold }; b.chain = a.chain + 1;
+        W.squash.push({ l: a.id, r: b.id, t: W.t, T: hold, s: clamp(rel / SOUND.vRef, 0, 1) });
+        if (rel > SOUND.minV) { W.events.push({ type: 'hit', t: W.t, v: rel, j: b.chain, x: a.x + R }); W.flashes.push({ x: a.x + R, t: W.t, s: clamp(rel / SOUND.vRef, 0, 1) }); }
+      } else {
+        // rebound travelling left: plain exchange, no hold; at most one soft sound after the stop
+        a.v = va; b.v = vb;
+        if (W.reb > 0 && rel > SOUND.minV * 3) { W.reb = 0; W.events.push({ type: 'rebound', t: W.t, v: rel, j: 0, x: a.x + R }); }
       }
     }
     if (n) {
       const z = L[n - 1];
-      if (z.x > xs) { z.x = xs; if (z.v > 0) { const v = z.v; z.v = -PHYS.eWall * v; z.free = false; if (v > SOUND.minV) {
-        W.events.push({ type: 'stop', t: W.t, v, j: z.chain + 1, x: z.x });
-        const vy = Math.min(PHYS.hopK * v, Math.sqrt(2 * PHYS.g * PHYS.hopMax)); if (vy > 30 && z.y === 0) z.vy = vy; } } }
-      const f = L[0]; if (f.x < xl && f.v < 0 && !f.free) { f.x = xl; f.v = 0; }
+      if (z.x > xs && z.v > 0 && !z.pend) {
+        const v = z.v; z.x = xs; z.free = false;
+        if (v > 60) {
+          W.reb = 1;
+          W.events.push({ type: 'stop', t: W.t, v, j: z.chain + 1, x: xs + R });
+          W.flashes.push({ x: xs + R, t: W.t, s: clamp(v / SOUND.vRef, 0, 1) * 0.6 });
+          W.squash.push({ l: z.id, r: -1, t: W.t, T: PHYS.hold, s: clamp(v / SOUND.vRef, 0, 1) });
+          const vy = Math.min(PHYS.hopK * v, Math.sqrt(2 * PHYS.g * PHYS.hopMax)); if (vy > 30 && z.y === 0) z.vy = vy;
+          z.v = 0; z.pend = { v: -PHYS.eWall * v, at: W.t + PHYS.hold };
+        } else z.v = 0;
+      }
+      const f0 = L[0]; if (f0.x < xl && f0.v < 0 && !f0.free) { f0.x = xl; f0.v = 0; }
     }
   }
   // beads drawn away fade as they reach the left end, then leave
   for (let i = W.beads.length - 1; i >= 0; i--) {
     const b = W.beads[i]; if (!b.out || b.hold) continue;
-    b.v *= 1 - PHYS.freeDrag * dt; b.x += b.v * dt; b.a = clamp((b.x - (xl - 2 * R)) / (2.5 * R), 0, 1);
+    b.v *= 1 - PHYS.freeDrag * PHYS.dt; b.x += b.v * PHYS.dt; b.a = clamp((b.x - (xl - 2 * R)) / (2.5 * R), 0, 1);
     if (b.a <= 0) W.beads.splice(i, 1);
   }
+  W.flashes = W.flashes.filter(f => W.t - f.t < PHYS.flashT * 5);
+  W.squash = W.squash.filter(q => W.t - q.t < q.T);
+}
+// visual compression of each bead right now: [left side, right side] in u
+export function squashOf(W, b) {
+  let l = 0, r = 0;
+  for (const q of W.squash) { const m = Math.sin(Math.PI * clamp((W.t - q.t) / q.T, 0, 1)) * q.s * PHYS.squashMax; if (q.l === b.id) r = Math.max(r, m); if (q.r === b.id) l = Math.max(l, m); }
+  return [l, r];
 }
 export function atRest(W) {
-  return !W.tugs.length && W.beads.every(b => !b.out && !b.free && Math.abs(b.v) < PHYS.sleep && b.y === 0 && b.vy === 0 && b.a >= 1);
+  return !W.tugs.length && !W.flashes.length && !W.squash.length && W.beads.every(b => !b.out && !b.free && Math.abs(b.v) < PHYS.sleep && Math.abs(b.x - slotX(live(W).indexOf(b), live(W).length)) < 0.05 && b.y === 0 && b.vy === 0 && b.a >= 1 && !b.pend);
 }
 
 // ---------- sound ----------
@@ -178,6 +221,7 @@ const STYLE = `
 .bd-btn:focus-visible { outline: 2px solid rgba(232,230,225,0.6); outline-offset: 3px; }
 .bd-btn[aria-disabled="true"] { opacity: 0.35; }
 .bd-val { min-width: 2.2ch; text-align: center; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; color: #E8E6E1; }
+.bd-still .bd-hint { visibility: hidden; }
 .bd-hint { margin: 22px 0 0; font-size: 13px; line-height: 1; color: #8A8A8A; }
 @media (prefers-reduced-motion: reduce) { .bd-stage, .bd-btn { transition: none; } }
 `;
@@ -211,7 +255,9 @@ export function mountBeads(root, opts = {}) {
   root.appendChild(host);
   const $ = s => host.querySelector(s);
   const canvas = $('.bd-canvas'), g = canvas.getContext('2d'), val = $('.bd-val'), plus = $('.bd-plus'), minus = $('.bd-minus'), hint = $('.bd-hint');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = !!opts.still;   // ?still: no entry, posed by api.pose() for the card and og captures
+  if (still) host.classList.add('bd-still');
+  const reduced = !still && matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!matchMedia('(hover: hover)').matches) hint.textContent = 'Tap + or −';
   let soundBtn = opts.soundEl || null, soundOn = true;
   const offs = [], on = (el, t, fn, o) => { el.addEventListener(t, fn, o); offs.push(() => el.removeEventListener(t, fn, o)); };
@@ -219,31 +265,35 @@ export function mountBeads(root, opts = {}) {
   const W = createWorld();
   const fades = [];   // reduced motion: {id, from, to, t0}
 
-  // layout
-  let u = 1, dpr = 1;
+  // layout: narrow screens switch to the larger, shorter geometry
+  let u = 1, dpr = 1, narrow = null;
   function layout() {
-    const vw = host.clientWidth, vh = host.clientHeight;
-    u = Math.min((vw - (vw < 600 ? 56 : 88)) / SCENE.w, (vh * 0.5) / SCENE.h, 1.25);
+    const vw = host.clientWidth, vh = host.clientHeight, nw = vw <= GEO.narrow.at;
+    if (nw !== narrow) { narrow = nw; Object.assign(SCENE, nw ? GEO.narrow : GEO.wide); refit(W); fades.length = 0; sync(); }
+    u = Math.min((vw - (nw ? 40 : 88)) / SCENE.w, (vh * 0.5) / SCENE.h, 1.25);
     u = Math.max(u, 0.3);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.style.width = (SCENE.w * u).toFixed(2) + 'px'; canvas.style.height = (SCENE.h * u).toFixed(2) + 'px';
     canvas.width = Math.round(SCENE.w * u * dpr); canvas.height = Math.round(SCENE.h * u * dpr);
-    $('.bd-body').style.padding = vw < 600 ? '22px 16px 22px' : '';
+    $('.bd-body').style.padding = nw ? '22px 12px 22px' : '';
     draw();
   }
 
   // drawing
+  const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a.toFixed(3) + ')';
+  const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const BIS = hexRgb(COLORS.biscuit);
   function draw() {
     const s = u * dpr, R = SCENE.R, y0 = SCENE.railY;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(s, 0, 0, s, 0, 0);
     const beads = W.beads;
     // contact shadows on the panel below the rail
     for (const b of beads) {
-      const lift = b.y / PHYS.hopMax, a = 0.55 * b.a * (1 - 0.35 * lift);
-      const rg = g.createRadialGradient(b.x, y0 + SCENE.shadowDy, 0, b.x, y0 + SCENE.shadowDy, R * 1.25 * (1 + 0.15 * lift));
+      const lift = b.y / PHYS.hopMax, a = 0.55 * b.a * (1 - 0.35 * lift), sy = y0 + SCENE.shadowDy;
+      const rg = g.createRadialGradient(b.x, sy, 0, b.x, sy, R * 1.25 * (1 + 0.15 * lift));
       rg.addColorStop(0, 'rgba(0,0,0,' + a.toFixed(3) + ')'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.save(); g.translate(0, y0 + SCENE.shadowDy); g.scale(1, 0.28); g.translate(0, -(y0 + SCENE.shadowDy));
-      g.fillStyle = rg; g.beginPath(); g.arc(b.x, y0 + SCENE.shadowDy, R * 1.3, 0, 7); g.fill(); g.restore();
+      g.save(); g.translate(0, sy); g.scale(1, 0.28); g.translate(0, -sy);
+      g.fillStyle = rg; g.beginPath(); g.arc(b.x, sy, R * 1.3, 0, 7); g.fill(); g.restore();
     }
     // rail and stops
     const lg = g.createLinearGradient(0, y0 - 1.5, 0, y0 + 1.5);
@@ -253,38 +303,51 @@ export function mountBeads(root, opts = {}) {
     for (const x of [SCENE.railL, SCENE.railR - SCENE.stopW]) { g.beginPath(); g.roundRect(x, y0 - SCENE.stopH / 2, SCENE.stopW, SCENE.stopH, 2.5); g.fill(); }
     // beads
     for (const b of beads) {
-      const cx = b.x, cy = y0 - b.y;
+      const [ql, qr] = squashOf(W, b);
+      const cx = b.x + (ql - qr) / 2, cy = y0 - b.y, rx = R - (ql + qr) / 2, ry = R + (ql + qr) / 4;
       g.globalAlpha = b.a;
-      const lx = cx - 0.34 * R, ly = cy - 0.42 * R;
-      const body = g.createRadialGradient(lx, ly, 0, cx + 0.1 * R, cy + 0.1 * R, R * 1.08);
-      body.addColorStop(0, COLORS.glaze[0]); body.addColorStop(0.38, COLORS.glaze[1]); body.addColorStop(0.8, COLORS.glaze[2]); body.addColorStop(1, COLORS.glaze[3]);
-      g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+      g.save(); g.translate(cx, cy); g.scale(rx / R, ry / R);
+      // glaze body: soft falloff from the lit pole into the shadow side
+      const lx = -0.34 * R, ly = -0.42 * R;
+      const body = g.createRadialGradient(lx, ly, 0, 0.08 * R, 0.1 * R, R * 1.12);
+      COLORS.glaze.forEach((c, i) => body.addColorStop(COLORS.glazeStops[i], c));
+      g.fillStyle = body; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+      // thin glaze at the silhouette lets the warm biscuit show through, strongest on the lit side
+      const edge = g.createRadialGradient(0, 0, R * 0.8, 0, 0, R);
+      edge.addColorStop(0, rgba(BIS, 0)); edge.addColorStop(1, rgba(BIS, 0.16));
+      g.fillStyle = edge; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
       // bounce light from the panel along the lower edge
-      const bl = g.createLinearGradient(0, cy + 0.4 * R, 0, cy + R);
-      bl.addColorStop(0, 'rgba(120,140,220,0)'); bl.addColorStop(1, 'rgba(120,140,220,0.22)');
-      g.fillStyle = bl; g.beginPath(); g.arc(cx, cy, R - 0.6, 0, 7); g.fill();
-      // the bore: rail entry shadows on both sides
-      g.fillStyle = 'rgba(5,7,20,0.55)';
-      g.beginPath(); g.ellipse(cx - R + 1.2, cy, 1.4, 2.6, 0, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(cx + R - 1.2, cy, 1.4, 2.6, 0, 0, 7); g.fill();
-      // glaze highlight: soft and capped below white
-      const sp = g.createRadialGradient(lx, ly, 0, lx, ly, 0.3 * R), [sr, sg, sb] = COLORS.spec;
-      sp.addColorStop(0, 'rgba(' + sr + ',' + sg + ',' + sb + ',' + COLORS.specA + ')'); sp.addColorStop(0.35, 'rgba(' + sr + ',' + sg + ',' + sb + ',' + (COLORS.specA * 0.35).toFixed(3) + ')'); sp.addColorStop(1, 'rgba(' + sr + ',' + sg + ',' + sb + ',0)');
-      g.fillStyle = sp; g.beginPath(); g.arc(lx, ly, 0.3 * R, 0, 7); g.fill();
-      // a faint second reflection, low on the far side: reads as glaze, not plastic
-      const s2 = g.createRadialGradient(cx + 0.42 * R, cy + 0.5 * R, 0, cx + 0.42 * R, cy + 0.5 * R, 0.42 * R);
-      s2.addColorStop(0, 'rgba(170,185,235,0.16)'); s2.addColorStop(1, 'rgba(170,185,235,0)');
-      g.fillStyle = s2; g.beginPath(); g.arc(cx + 0.42 * R, cy + 0.5 * R, 0.42 * R, 0, 7); g.fill();
-      // rim
-      g.strokeStyle = 'rgba(160,175,240,0.18)'; g.lineWidth = 0.8; g.beginPath(); g.arc(cx, cy, R - 0.4, Math.PI * 1.05, Math.PI * 1.6); g.stroke();
+      const bl = g.createLinearGradient(0, 0.45 * R, 0, R);
+      bl.addColorStop(0, 'rgba(150,160,210,0)'); bl.addColorStop(1, 'rgba(150,160,210,0.14)');
+      g.fillStyle = bl; g.beginPath(); g.arc(0, 0, R - 0.6, 0, 7); g.fill();
+      // unglazed biscuit rings around the bore, where the rail enters
+      for (const sx of [-1, 1]) {
+        g.fillStyle = rgba(BIS, 0.62); g.beginPath(); g.ellipse(sx * (R - 1.5), 0, 1.9, 5.2, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(8,9,16,0.85)'; g.beginPath(); g.ellipse(sx * (R - 1.4), 0, 1.0, 2.4, 0, 0, 7); g.fill();
+      }
+      // satin sheen and a capped highlight (never pure white)
+      const sh = g.createRadialGradient(lx, ly, 0, lx, ly, 0.75 * R);
+      sh.addColorStop(0, rgba(COLORS.spec, COLORS.sheen)); sh.addColorStop(1, rgba(COLORS.spec, 0));
+      g.fillStyle = sh; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+      const sp = g.createRadialGradient(lx, ly, 0, lx, ly, 0.24 * R);
+      sp.addColorStop(0, rgba(COLORS.spec, COLORS.specA)); sp.addColorStop(0.4, rgba(COLORS.spec, COLORS.specA * 0.3)); sp.addColorStop(1, rgba(COLORS.spec, 0));
+      g.fillStyle = sp; g.beginPath(); g.arc(lx, ly, 0.24 * R, 0, 7); g.fill();
+      g.restore();
       // the newest bead carries the amber mark
       if (b.id === W.newest) {
-        const gl = g.createRadialGradient(cx, cy - R - 9, 0, cx, cy - R - 9, 9);
+        const my = cy - ry - 9, gl = g.createRadialGradient(cx, my, 0, cx, my, 9);
         gl.addColorStop(0, 'rgba(255,181,71,0.22)'); gl.addColorStop(0.6, 'rgba(255,181,71,0.08)'); gl.addColorStop(1, 'rgba(255,181,71,0)');
-        g.fillStyle = gl; g.beginPath(); g.arc(cx, cy - R - 9, 9, 0, 7); g.fill();
-        g.fillStyle = AMBER; g.beginPath(); g.arc(cx, cy - R - 9, 2.2, 0, 7); g.fill();
+        g.fillStyle = gl; g.beginPath(); g.arc(cx, my, 9, 0, 7); g.fill();
+        g.fillStyle = AMBER; g.beginPath(); g.arc(cx, my, 2.2, 0, 7); g.fill();
       }
       g.globalAlpha = 1;
+    }
+    // contact flashes: small, warm, short
+    for (const f of W.flashes) {
+      const a = COLORS.flashA * f.s * Math.exp(-(W.t - f.t) / PHYS.flashT); if (a < 0.01) continue;
+      const fl = g.createRadialGradient(f.x, y0, 0, f.x, y0, 8 + 6 * f.s);
+      fl.addColorStop(0, rgba(COLORS.flash, a)); fl.addColorStop(1, rgba(COLORS.flash, 0));
+      g.fillStyle = fl; g.beginPath(); g.arc(f.x, y0, 8 + 6 * f.s, 0, 7); g.fill();
     }
   }
 
@@ -297,7 +360,7 @@ export function mountBeads(root, opts = {}) {
     if (!audio || !soundOn || audio.ctx.state !== 'running') return;
     for (const e of ev) {
       if (e.type === 'hit' || e.type === 'stop') audio.chime(e.j - 1, e.v, panOf(e.x));
-      else if (e.type === 'land') audio.chime(SOUND.steps.length - 1, e.v * 0.6, panOf(e.x), 1.5);
+      else if (e.type === 'land' || e.type === 'rebound') audio.chime(SOUND.steps.length - 1, e.v * SOUND.soft, panOf(e.x), 1.5);
       else if (e.type === 'out') audio.chime(2, e.v * 0.8, panOf(e.x), SOUND.outPitch);
       else if (e.type === 'tug') audio.chime(Math.max(0, 6 - e.j), e.v, panOf(e.x), SOUND.outPitch);
     }
@@ -325,11 +388,11 @@ export function mountBeads(root, opts = {}) {
 
   function sync() {
     const n = countOf(W); val.textContent = String(n);
-    plus.setAttribute('aria-disabled', String(n >= COUNT.max)); minus.setAttribute('aria-disabled', String(n <= COUNT.min));
+    plus.setAttribute('aria-disabled', String(n >= W.cap)); minus.setAttribute('aria-disabled', String(n <= COUNT.min));
   }
   function inc() {
     if (reduced) {
-      const n = countOf(W); if (n >= COUNT.max) return;
+      const n = countOf(W); if (n >= W.cap) return;
       const b = bead(W, 0, false); b.a = 0; W.beads.unshift(b); W.newest = b.id;
       const L = live(W); L.forEach((q, i) => { q.x = slotX(i, L.length); q.v = 0; });
       fades.push({ id: b.id, from: 0, to: 1, t0: performance.now() });
@@ -360,11 +423,18 @@ export function mountBeads(root, opts = {}) {
     layout(); sync();
     if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe(host); offs.push(() => ro.disconnect()); }
     requestAnimationFrame(() => host.classList.add('bd-ready'));
-    if (!reduced) { const id = setTimeout(() => { if (countOf(W) === COUNT.start) inc(); }, ENTRY.at); offs.push(() => clearTimeout(id)); }
+    if (!reduced && !still) { const id = setTimeout(() => { if (countOf(W) === COUNT.start) inc(); }, ENTRY.at); offs.push(() => clearTimeout(id)); }
   })();
 
   return {
     world: W, inc, dec, count: () => countOf(W),
+    // a deterministic pose: n0 beads at rest, one released, then sec of fixed steps
+    pose(sec, n0 = COUNT.start) {
+      Object.assign(W, createWorld(Math.min(n0, SCENE.max))); add(W);
+      for (let i = 0, N = Math.round(sec / PHYS.dt); i < N; i++) step(W);
+      W.events.length = 0; sync(); draw();
+      return { t: +W.t.toFixed(4), beads: W.beads.map(b => [+b.x.toFixed(1), +b.y.toFixed(1)]), flashes: W.flashes.length };
+    },
     destroy() {
       if (destroyed) return; destroyed = true; cancelAnimationFrame(raf);
       offs.splice(0).forEach(fn => fn());

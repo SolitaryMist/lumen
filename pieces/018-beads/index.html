@@ -79,7 +79,9 @@
 
   <script type="module">
     import { mountBeads } from './beads.js';
-    window.__beads = mountBeads(document.getElementById('app'), { soundEl: document.querySelector('.links .sound') });
+    const still = new URLSearchParams(location.search).has('still');
+    if (still) document.body.classList.add('og');
+    window.__beads = mountBeads(document.getElementById('app'), { still, soundEl: document.querySelector('.links .sound') });
   </script>
 
   <script defer src="/_vercel/insights/script.js"></script>
