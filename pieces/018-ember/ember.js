@@ -1,527 +1,617 @@
-// Ember — a stick of incense as a countdown.
-// The stick's remaining length is the time left. The glowing tip is the amber dot; ash builds on top of it and, once it
-// is too long, cracks, breaks off and falls into the dish. Smoke is a line of particles that rises, waves and curls.
-// Tap to pause or resume, drag along the stick to set the time, tap again to relight when it has burned down.
-// Every tuning value lives in the constants below; the page and the ?rec mode share them.
+// Ember — an incense timer that burns down to ash.
+// A bone-white stick held level in a clay block; the ember at its right end is the only amber on the page and it burns
+// to the left, so the stick's remaining length reads like a progress bar. Ash builds out to the right of the ember as a
+// chain of rigid links, sags under its own weight, opens at the first joint and breaks off once it is 44.2 u long.
+// Smoke is three layers (soft haze, three main wisps, fine threads) on analytic paths whose emission-time terms run
+// at whole multiples of 2π/7.5 s, so the plume repeats every 7.5 s.
+// Press the stick to take hold of the ember and move it to set the time; a short press pauses or resumes; once it is
+// burned out a press lights it again. ?demo plays the 7.5 s script live; ?rec steps the same script frame by frame.
+// Every tuning value lives in the constants below.
 
 // ---------- constants ----------
-export const COLOR = {
-  bg0: [33, 29, 25], bg1: [21, 19, 17], bg2: [12, 11, 10],   // warm charcoal: centre, mid, edge
-  stick: ['#BFB6A6', '#F3EEE4', '#E6DFD2', '#A99F8E'],        // bone white across the cylinder (left edge → right edge)
-  speck: 'rgba(120,104,86,0.22)',
-  char: '#3A2E26',                                            // the burned band under the tip
-  amber: [255, 181, 71], amberHot: [255, 226, 176],
-  ashLow: [74, 63, 56], ashMid: [143, 136, 128], ashTop: [176, 170, 162],
-  smoke: [222, 216, 206], smokeWarm: [255, 214, 160],
-  dish: '#25211D', dishRim: 'rgba(232,226,214,0.10)', holder: '#2E2924',
-  text: '#CFC8BC', textDim: '#7C756B',
+export const AMBER = '#FFB547', AMBER_CORE = '#FFE2B0';
+const LAYOUT = {
+  land: { bw: 720, bh: 432, br: 28, edge: 28, holder: { x: 72, y: 268, w: 44, h: 64, r: 8 }, y: 300, x0: 116, L: 520,
+    stickD: 16, ashD: 17, joint: 8, brk: 44.2, stub: 10, smokeK: 1, read: { x: 692, y: 60, fs: 28 }, hit: { y0: 262, y1: 338, x1: 650 } },
+  port: { bw: 360, bh: 440, br: 24, edge: 24, holder: { x: 24, y: 296, w: 36, h: 60, r: 8 }, y: 326, x0: 60, L: 270,
+    stickD: 12, ashD: 13, joint: 6, brk: 34, stub: 8, smokeK: 0.8, read: { x: 336, y: 56, fs: 24 }, hit: { y0: 290, y1: 362, x1: 340 } },
 };
-// scene in units u (u = viewport height / 1000 in landscape)
-export const SCENE = { plateDy: 320, holderH: 34, holderW: 60, dishRx: 220, dishRy: 16, L: 600, stickW: 26, ashW: 28,
-  readDy: 64, hintDy: 98 };
-// ?card and ?og frame the tip: the scale is zoom × (height / 1000) and the tip sits at tipAt of the height
-export const FOCUS = { zoom: 2, tipAt: 0.54 };
-export const TIME = { max: 180, min: 15, start: 150, snap: 5, step: 15 };     // seconds; full stick = max
-export const ASH = { seed: 0x018e, grow: 1.0, thMin: 60, thMax: 84, keep: [0.1, 0.24], crack: 0.82, leanDeg: 7,
-  firstBreak: 1.2, g: 2400, vx: [60, 110], spin: [1.5, 3.5], crumbs: [5, 8], crumbLife: 2.2, bounce: 0.28 };
-export const HEAT = { onTau: 0.35, offTau: 0.6, paused: 0.12, glowR: 90, waver: [[1.3, 0.025], [2.9, 0.018], [5.3, 0.012]] };
-export const CRACKLE = { seed: 0x5eed, rate: 2.6, spike: 0.6, spikeTau: 0.09, sparkOver: 0.72, sparkLife: 0.45, sparkMax: 6 };
-// smoke: every particle sits on an analytic path set by its emission time te and age a; the te-terms run at multiples of
-// 2π/7.5 s so the whole plume repeats on a 7.5 s period when the source is still
+export const COLOR = {
+  stick: ['#F3EEE4', '#E6DFD2', '#A99F8E'], fiber: 'rgba(120,104,86,0.22)', char: '#3A2E26',
+  holder: '#2E2924', holderTop: 'rgba(232,226,214,0.10)', shadow: 'rgba(0,0,0,0.30)',
+  ash: ['#B0AAA2', '#8F8880', '#4A3F38'], seam: 'rgba(42,36,32,0.5)', smoke: [207, 199, 184], room: [255, 240, 222],
+  dotOn: '#CFC8BC', dotOff: '#5A5248', read: '#E9E2D3', readEnd: '#8A8378',
+};
+export const TIME = { max: 180, min: 15, start: 150, snap: 5, step: 15, key: 5, demoMax: 40 };
+export const EMBER = { core: 10, pith: 4, glow: 26, jitter: [[20, 0.04], [37, 0.03]], paused: 0.45, endCore: 0.35, knockLift: 0.25, knockMs: 300 };
+export const ROOM = { r: 300, l0: 0.012, l1: 0.050 };
+export const ASH = { seed: 0x018e, sag: 0.0020, crackDeg: 14, crackWin: 0.9, crackEase: [0.5, 0, 0.9, 0.45], spin: 2.5, pivot: 0.04,
+  g: 2000, burstAt: 0.28, grains: 7, grainR: [1.2, 2.4], grainVx: 22, grainVy: [10, 40], grainG: 400, grainFade: 0.32,
+  maxPieces: 6, maxGrains: 24, knockGap: 0.08, dustPer100: 24, dustA: 0.35, dustLife: 0.4, overFade: 0.12 };
 const LOOP = 7.5, W0 = 2 * Math.PI / LOOP;
-export const SMOKE = { rate: 60, life: 4.4, rateM: 40, lifeM: 3.8, v0: 66, acc: 14, laminar: 0.8, grow: 1.8,
-  a1: 12, w1: 1.6, o1: 3 * W0, a2: 5, w2: 3.1, o2: 5 * W0, curl: 4, w3: 2.4, o3: 4 * W0, split: 30, o4: 2 * W0,
-  driftX: 3.2, alpha: 0.42, alpha2: 0.2, width: 1.3, widen: 1.4, haze: 4, hazeA: 0.1, dot: 1.2, minDotPx: 2,
-  wind: { r: 90, k: 0.55, damp: 1.6 } };
-export const SPRING = { k: 120, c: 20 };
-export const SOUND = { master: 0.8, crackle: [0.018, 0.04], crackleHz: [2200, 5200], tick: 0.05, tickHz: [2100, 1450],
-  step: 0.012, relight: 0.03 };
-export const REC = { fps: 30, frames: 225, dt: 1 / 120, preroll: 4.5, w: 1920, h: 1080 };
-export const COPY = { run: 'tap to pause · drag along the stick to set the time', pause: 'tap to resume',
-  end: 'tap to light it again', drag: 'release to set' };
+export const SMOKE = { life: 3.75, v0: 40, acc: 7, laminar: 0.45, grow: 1.6,
+  a1: 12, w1: 1.6, o1: 3 * W0, a2: 5, w2: 3.1, o2: 5 * W0, curl: 4, w3: 2.4, o3: 4 * W0, driftX: 2.2,
+  haze: { n: 40, nM: 20, r0: 10, r1: 28, a: 0.045, spread: 14 },
+  main: { n: 3, nM: 2, verts: 24, span: 1.2, w0: 2.6, w1: 4.4, a: 0.30, spread: 8 },
+  thread: { n: 56, nM: 24, verts: 18, span: 0.9, w0: 1.1, w1: 1.1, a: 0.22, spread: 22 },
+  pauseTau: 0.2, endTau: 0.66, reducedH: 80 };
+export const SPRING = { w: 16, vMax: 420, tapU: 4, resumeMs: 160 };
+export const CRACKLE = { seed: 0x018, rate: 2.6 };
+// sound: peaks in dBFS, every event rendered once to a buffer and scaled to its peak (the soft limiter's small-signal gain is divided out)
+export const SOUND = { crackle: -46, break: -24, grains: -40, knock: -34, tick: -38, sr: 48000, limit: 1.2 };
+// the 7.5 s script (?demo and ?rec run the stick at TIME.demoMax): progress at t = 0, the knock and the move it starts
+export const SCRIPT = { p0: (438 - 116) / 520, knockAt: 3.80, moveEnd: 4.40, pTo: (478.3 - 116) / 520, ease: [0.3, 0, 0.15, 1],
+  crackles: [0.42, 0.88, 1.31, 1.97, 2.40, 3.05, 3.62, 4.10, 4.77, 5.31, 5.86, 6.28, 6.93, 7.21] };
+export const REC = { fps: 30, frames: 225, dt: 1 / 120, w: 1920, h: 1080 };
+export const COPY = { hint: 'Drag the ember to set the time', end: 'Time is up' };
 
 // ---------- helpers ----------
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const rgba = (c, a) => 'rgba(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ',' + a.toFixed(4) + ')';
-const mixc = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + Math.max(0, a).toFixed(4) + ')';
+const mod = (x, m) => ((x % m) + m) % m;
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function xorshift(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+const hash1 = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = t => ((ax * t + bx) * t + cx) * t, Y = t => ((ay * t + by) * t + cy) * t, dX = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => { if (x <= 0) return 0; if (x >= 1) return 1; let t = x; for (let i = 0; i < 8; i++) { const d = dX(t); if (Math.abs(d) < 1e-6) break; t -= (X(t) - x) / d; t = clamp(t, 0, 1); } return Y(t); };
+}
+const crackEase = bezier(...ASH.crackEase), moveEase = bezier(...SCRIPT.ease);
 const fmt = s => { s = Math.max(0, Math.ceil(s - 1e-6)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 
-const SPECKS = (() => { const r = rng(0x5bec); return Array.from({ length: 40 }, () => [r() * 590, 0.1 + r() * 0.8]); })();
-
-// ---------- styles ----------
+// ---------- page ----------
+const BASE = 0.863, CAPTOP = 0.136;   // Inter at line-height 1: baseline and cap-top offsets in em
 const FONT_URL = new URL('./inter-var.woff2', import.meta.url).href;
-const CSS = '@font-face{font-family:"Inter Var";src:url("' + FONT_URL + '") format("woff2");font-weight:100 900;font-display:swap}' +
-  '.em-root{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}' +
-  '.em-root canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
-  '.em-ui{position:absolute;left:0;right:0;text-align:center;pointer-events:none;font-variant-numeric:tabular-nums}' +
-  '.em-read{font-weight:450;letter-spacing:0.04em;color:' + COLOR.text + ';transition:opacity .3s ease,color .3s ease}' +
-  '.em-read.dim{opacity:.45}.em-read.hot{color:rgb(' + COLOR.amber.join(',') + ')}' +
-  '.em-hint{color:' + COLOR.textDim + ';letter-spacing:0.02em;transition:opacity .4s ease}' +
-  '.em-root:focus-visible .em-read{outline:2px solid rgba(232,230,225,.5);outline-offset:6px;border-radius:4px}' +
-  '.em-rec .em-hint,.em-focus .em-read{display:none}' +
-  '.em-root{opacity:0;transition:opacity .5s ease}.em-root.em-ready{opacity:1}.em-rec.em-root{transition:none}' +
-  '@media (prefers-reduced-motion: reduce){.em-root{transition:none}}';
+const STYLE = '@font-face{font-family:"Inter Var";src:url("' + FONT_URL + '") format("woff2");font-weight:100 900;font-display:block}' +
+  '.em-root{position:absolute;inset:0;overflow:hidden;background:#0B0B0C;color:#E9E2D3;font-family:"Inter Var",ui-sans-serif,system-ui,sans-serif}' +
+  '.em-page{position:absolute;inset:0;background-image:var(--em-grain);background-size:128px 128px;opacity:.03;pointer-events:none;z-index:4}' +
+  '.em-stage{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;visibility:hidden}' +
+  '.em-stage.em-ready{visibility:visible}.em-device{position:relative}' +
+  '.em-body{position:relative;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;' +
+  'background:linear-gradient(115deg,transparent 20%,rgba(255,255,255,.025) 34%,transparent 48%),linear-gradient(135deg,rgba(255,255,255,.045) 0%,transparent 42%),' +
+  'radial-gradient(120% 120% at 100% 100%,rgba(0,0,0,.25),transparent 60%),linear-gradient(135deg,#1F1916,#14100E);' +
+  'box-shadow:0 2px 6px rgba(0,0,0,.7),inset 0 -1px 0 rgba(0,0,0,.6);opacity:0;transition:opacity 160ms linear}' +
+  '.em-ready .em-body{opacity:1}.em-still .em-body{transition:none}' +
+  '.em-grain{position:absolute;inset:0;border-radius:inherit;background-image:var(--em-grain);background-size:128px 128px;opacity:.03;pointer-events:none;z-index:0}' +
+  '.em-body::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 40%,rgba(255,255,255,.02));' +
+  '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none;z-index:6}' +
+  '.em-shadow{position:absolute;left:11%;width:78%;pointer-events:none;background:radial-gradient(closest-side,rgba(0,0,0,.75),transparent);filter:blur(14px)}' +
+  '.em-body canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;z-index:1}' +
+  '.em-hit{position:absolute;z-index:3;outline:none;border-radius:12px}' +
+  '.em-ring{position:absolute;z-index:4;pointer-events:none;box-shadow:0 0 0 2px rgba(232,230,225,.6);opacity:0}.em-focus .em-ring{opacity:1}' +
+  '.em-label{position:absolute;z-index:3;line-height:1;white-space:nowrap;pointer-events:none}' +
+  '.em-brand{font-size:13px;font-weight:600;letter-spacing:.12em;color:#8A8378}' +
+  '.em-name{font-weight:500;letter-spacing:-.03em;color:#E9E2D3}' +
+  '.em-no{font-size:13px;font-variant-numeric:tabular-nums;color:#8A8378}' +
+  '.em-read{font-weight:500;font-variant-numeric:tabular-nums;color:' + COLOR.read + ';text-align:right;transition:color 160ms linear}' +
+  '.em-read.em-end{color:' + COLOR.readEnd + '}' +
+  '.em-dot{position:absolute;z-index:3;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);background:' + COLOR.dotOn + ';transition:background-color 160ms linear;pointer-events:none}' +
+  '.em-dot.em-idle{background:' + COLOR.dotOff + '}' +
+  '.em-hint{margin:24px 0 0;font-size:13px;line-height:1;color:#8A8A8A;transition:opacity 300ms ease-out}.em-hint.em-gone{opacity:0}' +
+  '.em-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
+  '.em-og .em-hint{display:none}' +
+  '.em-card{background:radial-gradient(75% 95% at 50% 48%,#121010 0%,#0B0B0C 60%,#060606 100%)}' +
+  '@media (prefers-reduced-motion: reduce){.em-body,.em-hint,.em-dot,.em-read{transition:none}}';
+const TEMPLATE = '<div class="em-page"></div><div class="em-stage"><div class="em-device"><div class="em-shadow"></div><div class="em-body">' +
+  '<div class="em-grain"></div><canvas aria-hidden="true"></canvas>' +
+  '<span class="em-label em-brand">LUMEN</span><span class="em-label em-read" aria-hidden="true">00:00</span>' +
+  '<div class="em-hit" tabindex="0" role="spinbutton" aria-label="Incense timer"></div><div class="em-ring"></div>' +
+  '<span class="em-label em-name">Ember</span><i class="em-dot"></i><span class="em-label em-no">Nº 018</span>' +
+  '<div class="em-sr" aria-live="polite"></div></div></div><p class="em-hint">' + COPY.hint + '</p></div>';
+function grainTile() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128), r = xorshift(0x9e37);
+  for (let i = 0; i < 128 * 128; i++) { const v = r() > 0.5 ? 255 : 0; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); return c.toDataURL();
+}
+// a fixed 64×64 tile of ±1-level noise laid over the canvas every frame (same tile each frame) against banding
+function ditherTile() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), im = g.createImageData(64, 64), r = xorshift(0xd17);
+  for (let i = 0; i < 64 * 64; i++) { const v = r() > 0.5 ? 255 : 0; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = 3; }
+  g.putImageData(im, 0, 0); return c;
+}
+function blobSprite() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), im = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const d2 = ((x - 31.5) ** 2 + (y - 31.5) ** 2) / (32 * 32), i = (y * 64 + x) * 4;
+    im.data[i] = COLOR.smoke[0]; im.data[i + 1] = COLOR.smoke[1]; im.data[i + 2] = COLOR.smoke[2]; im.data[i + 3] = Math.round(255 * Math.exp(-d2 * 4.5) * (d2 < 1 ? 1 : 0)); }
+  g.putImageData(im, 0, 0); return c;
+}
 
 // ---------- mount ----------
 export function mountEmber(host, opts = {}) {
-  const rec = !!opts.rec, card = !!opts.card, og = !!opts.og, focus = card || og, still = rec || focus;
+  const rec = !!opts.rec, og = !!opts.og, card = !!opts.card, still = rec || og || card;
+  const demo = rec || still || !!opts.demo;
   const reduced = !still && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const mobile = !still && (matchMedia('(pointer: coarse)').matches || innerWidth < 760);
-  if (!document.getElementById('em-css')) { const st = document.createElement('style'); st.id = 'em-css'; st.textContent = CSS; document.head.appendChild(st); }
+  if (!document.getElementById('em-style')) { const st = document.createElement('style'); st.id = 'em-style'; st.textContent = STYLE; document.head.appendChild(st); }
   const root = document.createElement('div');
-  root.className = 'em-root' + (rec || focus ? ' em-rec' : '') + (focus ? ' em-focus' : '');
-  root.tabIndex = 0; root.setAttribute('role', 'spinbutton');
-  root.setAttribute('aria-label', 'Incense timer'); root.setAttribute('aria-valuemin', String(TIME.min)); root.setAttribute('aria-valuemax', String(TIME.max));
-  const cv = document.createElement('canvas'), read = document.createElement('div'), hint = document.createElement('div');
-  read.className = 'em-ui em-read'; hint.className = 'em-ui em-hint';
-  root.append(cv, read, hint); host.appendChild(root);
-  const ctx = cv.getContext('2d');
+  root.className = 'em-root' + (still ? ' em-og em-still' : '') + (og ? ' em-card' : '');
+  root.innerHTML = TEMPLATE; host.appendChild(root);
+  root.style.setProperty('--em-grain', 'url(' + grainTile() + ')');
+  const $ = s => root.querySelector(s);
+  const stage = $('.em-stage'), body = $('.em-body'), cv = $('canvas'), ctx = cv.getContext('2d'), hit = $('.em-hit'), ring = $('.em-ring');
+  const readEl = $('.em-read'), nameEl = $('.em-name'), dotEl = $('.em-dot'), hintEl = $('.em-hint'), live = $('.em-sr'), shadowEl = $('.em-shadow');
+  const dither = ditherTile(), blob = blobSprite();
+  let ditherPat = null;
+  const coarse = !still && (matchMedia('(pointer: coarse)').matches || innerWidth < 760);
+  const NH = coarse ? SMOKE.haze.nM : SMOKE.haze.n, NM = coarse ? SMOKE.main.nM : SMOKE.main.n, NT = coarse ? SMOKE.thread.nM : SMOKE.thread.n;
 
-  const rate = mobile ? SMOKE.rateM : SMOKE.rate, life = mobile ? SMOKE.lifeM : SMOKE.life;
-  const fils = mobile ? 1 : 2;
-  const CAP = Math.ceil(rate * life * fils) + 8;
-  // particle ring: te, x0, y0 (relative to the base), strength, filament, wind offsets
-  const P = { te: new Float64Array(CAP), x0: new Float32Array(CAP), y0: new Float32Array(CAP), s: new Float32Array(CAP), f: new Uint8Array(CAP),
-    ox: new Float32Array(CAP), oy: new Float32Array(CAP), vx: new Float32Array(CAP), vy: new Float32Array(CAP), n: 0, head: 0 };
+  let Lyt = LAYOUT.land, u = 1, dpr = 1, nameW = 0, bodyRect = null;
+  const tmax = () => demo ? TIME.demoMax : TIME.max;
+  const rate = () => Lyt.L / tmax();               // u per second while burning
+  const xOf = p => Lyt.x0 + Lyt.L * p;
 
-  let W = 0, H = 0, dpr = 1, u = 1, cx = 0, plateY = 0, baseY = 0, bg = null;
-  let S;   // simulation state
-  let audio = null, soundOn = true, quiet = true;
-
+  // ---------- state ----------
+  let S;
+  const HN = 512, hx = new Float32Array(HN), hs = new Float32Array(HN);   // ember x and smoke strength per sim step, for emission lookups
   function init() {
-    const r1 = rng(ASH.seed), r2 = rng(CRACKLE.seed);
-    const th = mix(ASH.thMin, ASH.thMax, r1());
-    const remaining = TIME.start + REC.preroll;
-    const ashRate = SCENE.L / TIME.max * ASH.grow;
-    S = { t: -REC.preroll, remaining, lastSet: TIME.start, running: true, ended: false, dragging: false,
-      len: remaining / TIME.max * SCENE.L, lenV: 0, heat: 1, spike: 0, emitAcc: 0,
-      ash: Math.max(0, th - (ASH.firstBreak + REC.preroll) * ashRate), th, r1, r2,
-      falling: [], crumbs: [], sparks: [], lastStep: Math.round(remaining / TIME.step) };
-    P.n = 0; P.head = 0;
+    const p0 = demo ? SCRIPT.p0 : TIME.start / TIME.max;
+    S = { t: 0, step: 0, remaining: p0 * tmax(), lastSet: TIME.start, running: true, ended: false, held: false,
+      tipX: xOf(p0), tipV: 0, target: xOf(p0), ash: Lyt.brk - 0.3 * rate(), crack: 0, glowLift: 0, smokeS: 1,
+      pieces: [], grains: [], knockQ: [], holdUntil: -1, resumeAt: -1, dustAcc: 0, dustWin: 0, dustT: 0,
+      r1: rng(ASH.seed), r2: xorshift(CRACKLE.seed), crackleI: 0, knocked: false, endT: -1, loopI: 0 };
+    S.crack = crackOf(S.ash);
+    for (let i = 0; i < HN; i++) { hx[i] = S.tipX; hs[i] = 1; }
   }
-  const targetLen = () => clamp(S.remaining, 0, TIME.max) / TIME.max * SCENE.L;
-  const lean = () => (S.ash / S.th) ** 2 * ASH.leanDeg * Math.PI / 180;   // ash leans to the right as it grows
+  function crackOf(ash) { if (reduced) return 0; const q = 1 - (Lyt.brk - ash) / rate() / ASH.crackWin; return q > 0 ? ASH.crackDeg * Math.PI / 180 * crackEase(q) : 0; }
+  const pNow = () => clamp((S.tipX - Lyt.x0) / Lyt.L, 0, 1);
 
-  function breakAsh(frac) {
-    if (S.ash < 2) return;
-    const keep = frac == null ? mix(ASH.keep[0], ASH.keep[1], S.r1()) : frac;
-    const pieceLen = S.ash * (1 - keep), stub = S.ash * keep, a = lean();
-    const topY = baseY - S.len * u;   // the tip, in px
-    // the piece's centre in px, rotated about the tip
-    const d = (stub + pieceLen / 2) * u;
-    S.falling.push({ x: cx + Math.sin(a) * d, y: topY - Math.cos(a) * d, a, len: pieceLen, vx: mix(ASH.vx[0], ASH.vx[1], S.r1()) * u,
-      vy: 0, va: mix(ASH.spin[0], ASH.spin[1], S.r1()), fade: reduced ? 1 : 0 });
-    S.ash = stub; S.th = mix(ASH.thMin, ASH.thMax, S.r1());
+  // ---------- ash ----------
+  function newPiece(x, y, len, ang, delay) {
+    if (len < 0.5) return;
+    if (S.pieces.length >= ASH.maxPieces) S.pieces[0].over = S.pieces[0].over || S.t;
+    S.pieces[S.pieces.length] = { x, y, len, ang, t: -delay, w: ASH.spin, cx: 0, cy: 0, vx: 0, vy: 0, free: false, over: 0 };
   }
-
-  function emit(dt) {
-    if (reduced && !quiet) return;   // reduced motion: the plume made in the preroll is held still and fades with the heat
-    const strength = S.heat;
-    if (strength < 0.04) { S.emitAcc = 0; return; }
-    S.emitAcc += dt * rate;
-    while (S.emitAcc >= 1) {
-      S.emitAcc -= 1;
-      const te = S.t - S.emitAcc / rate;
-      for (let f = 0; f < fils; f++) {
-        const i = P.head; P.head = (P.head + 1) % CAP; P.n = Math.min(CAP, P.n + 1);
-        P.te[i] = te; P.x0[i] = Math.sin(lean()) * 3; P.y0[i] = S.len + 3 + S.ash * 0.35; P.s[i] = strength; P.f[i] = f;
-        P.ox[i] = P.oy[i] = P.vx[i] = P.vy[i] = 0;
-      }
+  function breakAsh() {   // at the first joint (stub): the far part falls
+    const a = sagAt(Lyt.stub), x = S.tipX + Lyt.stub, y = Lyt.y - Lyt.ashD / 2 + a;
+    newPiece(x, y, S.ash - Lyt.stub, Math.atan(2 * ASH.sag * Lyt.stub) + S.crack, 0);
+    S.ash = Lyt.stub; S.crack = 0; sfx('break', x);
+  }
+  function knock() {     // knock the whole column off in 2–3 parts, 80 ms apart, far end first
+    if (S.ash < 1) return 0;
+    const n = S.ash > 28 ? 3 : 2, seg = S.ash / n;
+    for (let k = 0; k < n; k++) {
+      const s0 = S.ash - seg * (k + 1);
+      newPiece(S.tipX + s0, Lyt.y - Lyt.ashD / 2 + sagAt(s0), seg, Math.atan(2 * ASH.sag * s0), k * ASH.knockGap);
+      sched(k * ASH.knockGap, () => sfx('break', S.tipX + s0, k ? 0.5 : 1));
     }
+    S.ash = 0; S.crack = 0; S.glowLift = 1; sfx('knock', S.tipX);
+    return (n - 1) * ASH.knockGap;
   }
+  const sagAt = s => (reduced ? 0 : ASH.sag) * s * s;
+  function addGrain(g) { if (S.grains.length >= ASH.maxGrains) S.grains[0].over = S.grains[0].over || S.t; S.grains[S.grains.length] = g; }
+  const timers = [];
+  function sched(dt, fn) { if (dt <= 0) fn(); else timers[timers.length] = { at: S.t + dt, fn }; }
 
+  // ---------- sim step ----------
   function step(dt) {
-    S.t += dt;
-    const live = !quiet;
-    if (S.running && !S.ended && !S.dragging) {
-      const before = targetLen();
+    S.t += dt; S.step++;
+    for (let i = timers.length - 1; i >= 0; i--) if (S.t >= timers[i].at) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+    const r = rate();
+    let burning = false;
+    if (demo) {
+      const tt = mod(S.t, LOOP);
+      const li = Math.floor(S.t / LOOP + 1e-9);
+      if (li > S.loopI) { const keepT = S.t, ks = S.step; init(); timers.length = 0; S.t = keepT; S.step = ks; S.loopI = li; for (let i = 0; i < HN; i++) hx[i] = S.tipX; }
+      const pk = SCRIPT.p0 - SCRIPT.knockAt / tmax();
+      if (tt >= SCRIPT.knockAt && tt < SCRIPT.moveEnd) {
+        if (!S.knocked) { S.knocked = true; knock(); }
+        const q = (tt - SCRIPT.knockAt) / (SCRIPT.moveEnd - SCRIPT.knockAt);
+        const nx = xOf(mix(pk, SCRIPT.pTo, moveEase(q)));
+        S.tipV = (nx - S.tipX) / dt; S.tipX = nx; S.remaining = pNow() * tmax();
+      } else { burning = true; }
+      const ci = SCRIPT.crackles.findIndex(c => c > tt - dt && c <= tt); if (ci >= 0) sfx('crackle', S.tipX, 0.4 + 0.6 * hash1(ci));
+    } else {
+      if (S.resumeAt >= 0 && S.t >= S.resumeAt) { S.resumeAt = -1; S.running = true; }
+      burning = S.running && !S.ended && !S.held && S.resumeAt < 0 && Math.abs(S.target - S.tipX) < 0.5;
+      if (!burning && !S.ended && (S.held || Math.abs(S.target - S.tipX) >= 0.5) && S.t >= S.holdUntil) {
+        // the ember follows its target on a critically damped spring, capped at vMax
+        const w = SPRING.w, prev = S.tipX;
+        let a = w * w * (S.target - S.tipX) - 2 * w * S.tipV;
+        S.tipV = clamp(S.tipV + a * dt, -SPRING.vMax, SPRING.vMax); S.tipX = clamp(S.tipX + S.tipV * dt, Lyt.x0, xOf(1));
+        if (Math.abs(S.target - S.tipX) < 0.05 && Math.abs(S.tipV) < 1) { S.tipX = S.target; S.tipV = 0; }
+        const dx = S.tipX - prev;
+        if (dx < 0) dust(-dx, dt);   // moved left: the stick that is passed over turns to dust at the ember
+        S.remaining = pNow() * tmax();
+      }
+      if (burning && S.r2() < CRACKLE.rate * dt) sfx('crackle', S.tipX, 0.4 + 0.6 * hash1(S.crackleI++));
+    }
+    if (burning) {
       S.remaining = Math.max(0, S.remaining - dt);
-      S.ash += (before - targetLen()) * ASH.grow;
-      if (S.remaining <= 0) { S.ended = true; S.running = false; }
+      const nx = xOf(S.remaining / tmax());
+      S.ash += S.tipX - nx; S.tipX = nx; S.target = nx; S.tipV = -r;
+      if (S.remaining <= 0 && !demo) { S.ended = true; S.running = false; S.endT = S.t; live.textContent = COPY.end; sfx('tick', S.tipX); }
+      // the first joint opens over the last 0.9 s before the break
+      S.crack = crackOf(S.ash);
+      if (S.ash >= Lyt.brk - 1e-6) { if (reduced) { S.ash = Lyt.stub; sfx('break', S.tipX); } else breakAsh(); }
     }
-    // length follows the target on a spring (burning is slow, so it sits on it; drags and relights swing to it)
-    const tl = targetLen();
-    if (reduced) { S.len = tl; S.lenV = 0; }
-    else { const a = SPRING.k * (tl - S.len) - SPRING.c * S.lenV; S.lenV += a * dt; S.len += S.lenV * dt; }
-    // heat
-    const ht = S.ended ? 0 : S.running ? 1 : HEAT.paused;
-    S.heat += (ht - S.heat) * (1 - Math.exp(-dt / (ht > S.heat ? HEAT.onTau : HEAT.offTau)));
-    S.spike *= Math.exp(-dt / CRACKLE.spikeTau);
-    // crackle
-    if (S.heat > 0.5 && S.r2() < CRACKLE.rate * dt * S.heat) {
-      const k = S.r2(); S.spike = Math.max(S.spike, CRACKLE.spike * (0.4 + 0.6 * k));
-      if (k > CRACKLE.sparkOver && S.sparks.length < CRACKLE.sparkMax && !reduced)
-        S.sparks.push({ x: (S.r2() - 0.5) * 4, y: S.len + 2, vx: (S.r2() - 0.5) * 80, vy: 60 + 70 * S.r2(), age: 0 });
-      if (live) sCrackle(k);
-    }
-    // ash
-    if (S.ash >= S.th) breakAsh();
-    for (const p of S.falling) {
-      if (p.fade) { p.fade += dt / 0.2; continue; }
-      p.vy += ASH.g * u * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
-      const reach = Math.abs(Math.cos(p.a)) * p.len * u / 2 + 2 * u;
-      if (p.y + reach >= plateY) {
-        p.landed = true;
-        const n = Math.round(mix(ASH.crumbs[0], ASH.crumbs[1], S.r1()));
-        for (let j = 0; j < n; j++) S.crumbs.push({ x: p.x + (S.r1() - 0.5) * p.len * u * 0.6, y: plateY - u * 1.5, vx: (S.r1() - 0.5) * 120 * u,
-          vy: -(40 + 90 * S.r1()) * u, r: mix(2.4, 5.2, S.r1()), c: mix(0.6, 1, S.r1()), age: 0, b: 0 });
-        if (live) sTick();
+    S.glowLift = Math.max(0, S.glowLift - dt / (EMBER.knockMs / 1000));
+    // smoke strength follows the state (thins over 600 ms when paused, 2 s when burned out)
+    const sT = S.ended ? 0 : (!demo && !S.running && !S.held && S.resumeAt < 0) ? 0.25 : 1;
+    S.smokeS += (sT - S.smokeS) * (1 - Math.exp(-dt / (S.ended ? SMOKE.endTau : SMOKE.pauseTau)));
+    const hi = mod(S.step, HN); hx[hi] = S.tipX; hs[hi] = S.smokeS;
+    // falling ash
+    for (const pc of S.pieces) {
+      pc.t += dt; if (pc.t < 0) continue;
+      if (!pc.free) {
+        pc.ang += pc.w * dt;
+        if (pc.t >= ASH.pivot) {   // leave the joint: centre of mass carries the rotation's velocity
+          pc.free = true; const hl = pc.len / 2; pc.cx = pc.x + Math.cos(pc.ang) * hl; pc.cy = pc.y + Math.sin(pc.ang) * hl + Lyt.ashD / 2;
+          pc.vx = -Math.sin(pc.ang) * hl * pc.w; pc.vy = Math.cos(pc.ang) * hl * pc.w;
+        }
+      } else { pc.vy += ASH.g * dt; pc.cx += pc.vx * dt; pc.cy += pc.vy * dt; pc.ang += pc.w * dt; }
+      if (pc.t >= ASH.burstAt && !pc.burst) {
+        pc.burst = true;
+        const cx = pc.free ? pc.cx : pc.x + Math.cos(pc.ang) * pc.len / 2, cy = pc.free ? pc.cy : pc.y + Lyt.ashD / 2;
+        for (let k = 0; k < ASH.grains; k++) {
+          const f = (k + 0.5) / ASH.grains - 0.5;
+          addGrain({ x: cx + Math.cos(pc.ang) * f * pc.len, y: cy + Math.sin(pc.ang) * f * pc.len, vx: (S.r1() * 2 - 1) * ASH.grainVx,
+            vy: mix(ASH.grainVy[0], ASH.grainVy[1], S.r1()) + pc.vy * 0.15, r: mix(ASH.grainR[0], ASH.grainR[1], S.r1()), a: 1, life: ASH.grainFade, t: 0, over: 0 });
+        }
+        sfx('grains', cx);
       }
     }
-    S.falling = S.falling.filter(p => !p.landed && !(p.fade >= 1));
-    for (const c of S.crumbs) {
-      c.age += dt;
-      if (c.b < 2) { c.vy += ASH.g * u * dt; c.x += c.vx * dt; c.y += c.vy * dt;
-        if (c.y >= plateY - u) { c.y = plateY - u; c.vy *= -ASH.bounce; c.vx *= 0.5; c.b++; } }
+    S.pieces = S.pieces.filter(pc => !pc.burst && !(pc.over && S.t - pc.over > ASH.overFade));
+    for (const g of S.grains) { g.t += dt; g.vy += ASH.grainG * dt; g.x += g.vx * dt; g.y += g.vy * dt; }
+    S.grains = S.grains.filter(g => g.t < g.life && !(g.over && S.t - g.over > ASH.overFade));
+  }
+  function dust(dx, dt) {
+    S.dustAcc += dx * 0.8;
+    if (S.t - S.dustT > 0.1) { S.dustT = S.t; S.dustWin = 0; }
+    while (S.dustAcc >= 1 && S.dustWin < ASH.dustPer100) {
+      S.dustAcc -= 1; S.dustWin++;
+      addGrain({ x: S.tipX + S.r1() * 3, y: Lyt.y + (S.r1() - 0.5) * Lyt.stickD, vx: (S.r1() - 0.5) * 30, vy: -10 + S.r1() * 25, r: mix(0.8, 1.6, S.r1()), a: ASH.dustA, life: ASH.dustLife, t: 0, over: 0 });
     }
-    S.crumbs = S.crumbs.filter(c => c.age < ASH.crumbLife);
-    for (const s of S.sparks) { s.age += dt; s.vy -= 160 * dt; s.x += s.vx * dt; s.y += s.vy * dt; }
-    S.sparks = S.sparks.filter(s => s.age < CRACKLE.sparkLife);
-    // smoke
-    emit(dt);
-    if (!still && wind.active) {
-      const kd = Math.exp(-SMOKE.wind.damp * dt);
-      for (let i = 0; i < P.n; i++) { P.vx[i] *= kd; P.vy[i] *= kd; P.ox[i] += P.vx[i] * dt; P.oy[i] += P.vy[i] * dt; }
-    }
+    if (S.dustWin >= ASH.dustPer100) S.dustAcc = 0;
   }
 
-  // ---------- smoke path ----------
+  // ---------- smoke ----------
   const sp = { x: 0, y: 0 };
-  function smokeAt(te, a, f) {
+  function path(te, a, spread, j) {   // offset from the emission point (u, y up)
     const g = sstep(SMOKE.laminar, SMOKE.laminar + SMOKE.grow, a), amp = g * (0.4 + 0.6 * a);
     let x = amp * (SMOKE.a1 * Math.sin(SMOKE.w1 * a - SMOKE.o1 * te) + SMOKE.a2 * Math.sin(SMOKE.w2 * a - SMOKE.o2 * te + 1.3));
     const c = SMOKE.curl * g * g * a;
-    x += c * Math.cos(SMOKE.w3 * a - SMOKE.o3 * te) + SMOKE.driftX * a * a;
-    let y = SMOKE.v0 * a + 0.5 * SMOKE.acc * a * a + c * Math.sin(SMOKE.w3 * a - SMOKE.o3 * te);
-    if (f) { const k = sstep(1.0, 3.4, a); x += SMOKE.split * k * Math.sin(SMOKE.o4 * te + 0.7) * (0.6 + 0.4 * Math.sin(1.7 * a)); y -= 10 * k; }
-    sp.x = x; sp.y = y; return sp;
+    x += c * Math.cos(SMOKE.w3 * a - SMOKE.o3 * te) + SMOKE.driftX * a * a + j * spread * Math.pow(a / SMOKE.life, 1.2);
+    const y = SMOKE.v0 * a + 0.5 * SMOKE.acc * a * a + c * Math.sin(SMOKE.w3 * a - SMOKE.o3 * te);
+    sp.x = x; sp.y = y * Lyt.smokeK; return sp;
   }
-
-  // ---------- pointer wind ----------
-  const wind = { active: false, x: 0, y: 0, vx: 0, vy: 0, t: 0 };
-  function applyWind(px, py, vx, vy) {
-    if (reduced || still) return;
-    wind.active = true;
-    const R = SMOKE.wind.r * u, tnow = S.t;
-    for (let i = 0; i < P.n; i++) {
-      const a = tnow - P.te[i]; if (a > life) continue;
-      const q = smokeAt(P.te[i], a, P.f[i]);
-      const x = cx + (P.x0[i] + q.x) * u + P.ox[i], y = baseY - (P.y0[i] + q.y) * u + P.oy[i];
-      const d2 = (x - px) ** 2 + (y - py) ** 2; if (d2 > R * R) continue;
-      const w = (1 - Math.sqrt(d2) / R) ** 2 * SMOKE.wind.k;
-      P.vx[i] += vx * w; P.vy[i] += vy * w;
+  // slot k of n emits at te = (m·n + k)·P with P = life / n; returns the current te for the slot
+  const slotTe = (k, n) => { const P = SMOKE.life / n, m = Math.floor((S.t / P - k) / n); return (m * n + k) * P; };
+  const hist = te => { const i = mod(Math.round(te / REC.dt), HN); return i; };
+  const jitterOf = (te, n) => hash1(mod(Math.round(te / (SMOKE.life / n)), 2 * n) + n * 7.13) * 2 - 1;   // repeats every 7.5 s
+  function drawSmoke() {
+    const life = SMOKE.life, Y = Lyt.y - 4;
+    if (reduced) {   // one still soft cloud above the ember
+      const h = SMOKE.reducedH * Lyt.smokeK; ctx.globalAlpha = 0.16 * S.smokeS;
+      ctx.drawImage(blob, S.tipX - h * 0.45, Y - h * 1.15, h * 0.9, h); ctx.globalAlpha = 1; return 1;
     }
-  }
-
-  // ---------- layout ----------
-  function resize() {
-    if (rec) { W = REC.w; H = REC.h; dpr = 1; }
-    else { const r = host.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height); dpr = Math.min(devicePixelRatio || 1, 2); }
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    if (rec) { root.style.width = W + 'px'; root.style.height = H + 'px'; }
-    u = Math.min(H / 1000, W / 560);
-    cx = Math.round(W / 2 * dpr) / dpr;
-    plateY = H * 0.5 + SCENE.plateDy * u; baseY = plateY - SCENE.holderH * u;
-    if (focus) { u = H / 1000 * FOCUS.zoom; baseY = H * FOCUS.tipAt + TIME.start / TIME.max * SCENE.L * u; plateY = baseY + SCENE.holderH * u; }
-    const rs = Math.max(15, 24 * u), hs = Math.max(12, 13 * u);
-    read.style.top = (plateY + SCENE.readDy * u - rs / 2) + 'px'; read.style.fontSize = rs + 'px';
-    hint.style.top = (plateY + SCENE.hintDy * u - hs / 2) + 'px'; hint.style.fontSize = hs + 'px';
-    bg = makeBg();
-  }
-  // background: warm charcoal radial falloff with a static ±1 blue-ish noise dither (same every frame)
-  function makeBg() {
-    const w = cv.width, h = cv.height, c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data, r = rng(0xd17);
-    const ex = cx * dpr, ey = (baseY - SCENE.L * 0.45 * u) * dpr, R = Math.hypot(w, h) * 0.62;
-    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
-      const t = Math.min(1, Math.hypot(x - ex, (y - ey) * 1.15) / R);
-      const c3 = t < 0.55 ? mixc(COLOR.bg0, COLOR.bg1, sstep(0, 0.55, t)) : mixc(COLOR.bg1, COLOR.bg2, sstep(0.55, 1, t));
-      const n = (r() + r() - 1);   // triangular ±1
-      d[i] = c3[0] + n; d[i + 1] = c3[1] + n; d[i + 2] = c3[2] + n; d[i + 3] = 255;
+    let count = 0;
+    // layer 1: haze clumps
+    for (let k = 0; k < NH; k++) {
+      const te = slotTe(k, NH), a = S.t - te; if (a < 0 || a >= life) continue;
+      const hi = hist(te), q = path(te, a, SMOKE.haze.spread, jitterOf(te, NH));
+      const al = SMOKE.haze.a * Math.sin(Math.PI * Math.min(a / 0.6, 1) / 2) * Math.pow(1 - a / life, 1.5) * hs[hi];
+      if (al < 0.002) continue;
+      const rr = SMOKE.haze.r0 + SMOKE.haze.r1 * (a / life);
+      ctx.globalAlpha = al * 2.2; ctx.drawImage(blob, hx[hi] + q.x - rr, Y - q.y - rr, rr * 2, rr * 2); count++;
     }
-    g.putImageData(img, 0, 0); return c;
+    ctx.globalAlpha = 1;
+    count += lines(SMOKE.thread, NT, Y); count += lines(SMOKE.main, NM, Y);
+    return count;
   }
+  const PX = new Float32Array(64), PY = new Float32Array(64), PW = new Float32Array(64), PA = new Float32Array(64);
+  function lines(L, n, Y) {
+    const life = SMOKE.life; let c = 0;
+    for (let k = 0; k < n; k++) {
+      const te = slotTe(k, n), a = S.t - te; if (a <= 0 || a >= life) continue;
+      const hi = hist(te), ox = hx[hi], s = hs[hi], j = jitterOf(te, n); if (s < 0.01) continue;
+      const V = L.verts, a0 = Math.max(0, a - L.span);
+      for (let v = 0; v < V; v++) {
+        const av = mix(a0, a, v / (V - 1)), q = path(te, av, L.spread, j);
+        PX[v] = ox + q.x; PY[v] = Y - q.y;
+        const f = av / life;
+        PW[v] = L === SMOKE.main ? L.w0 + L.w1 * Math.pow(f, 0.6) : L.w0 + L.w1 * f;
+        PA[v] = L.a * Math.pow(1 - f, 1.5) * sstep(0, 0.25, av) * s * Math.pow(v / (V - 1), 0.7);
+      }
+      // narrow filled polygons, a few vertices per chunk so the alpha can taper along the line
+      const CH = 6;
+      for (let v0 = 0; v0 < V - 1; v0 += CH - 1) {
+        const v1 = Math.min(V - 1, v0 + CH - 1), am = PA[(v0 + v1) >> 1]; if (am < 0.003) continue;
+        ctx.fillStyle = rgba(COLOR.smoke, am); ctx.beginPath();
+        for (let v = v0; v <= v1; v++) { const [nx, ny] = nrm(v, V); ctx.lineTo(PX[v] + nx * PW[v] / 2, PY[v] + ny * PW[v] / 2); }
+        for (let v = v1; v >= v0; v--) { const [nx, ny] = nrm(v, V); ctx.lineTo(PX[v] - nx * PW[v] / 2, PY[v] - ny * PW[v] / 2); }
+        ctx.closePath(); ctx.fill();
+      }
+      c++;
+    }
+    return c;
+  }
+  const NR = [0, 0];
+  function nrm(v, V) { const a = Math.max(0, v - 1), b = Math.min(V - 1, v + 1); let dx = PX[b] - PX[a], dy = PY[b] - PY[a]; const l = Math.hypot(dx, dy) || 1; NR[0] = -dy / l; NR[1] = dx / l; return NR; }
 
   // ---------- draw ----------
-  const BUCKETS = 14;
-  const segs = Array.from({ length: BUCKETS }, () => []), dots = Array.from({ length: BUCKETS }, () => []);
-  let drawn = 0;
-  function glowNow() {
-    let f = 1; for (const [hz, a] of HEAT.waver) f -= a * (1 - Math.cos(2 * Math.PI * hz * S.t));   // all cosines peak at t = 0
-    if (reduced) f = 1;
-    return S.heat * (f + (1 - f) * Math.min(1, S.spike / CRACKLE.spike));
+  const FIBERS = (() => { const r = rng(0x5bec); return Array.from({ length: 40 }, () => [r(), r(), 3 + r() * 6]); })();
+  let lastSmoke = 0, bgc = null, bgTip = -1;
+  function paintRoom(tip, p) {
+    if (still || !bgc || bgc.width !== cv.width || bgc.height !== cv.height) { bgc = document.createElement('canvas'); bgc.width = cv.width; bgc.height = cv.height; ditherPat = null; }
+    const g = bgc.getContext('2d'); bgTip = tip;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, bgc.width, bgc.height);
+    g.setTransform(u * dpr, 0, 0, u * dpr, 0, 0);
+    const L = ROOM.l0 + ROOM.l1 * p, rg = g.createRadialGradient(tip, Lyt.y, 0, tip, Lyt.y, ROOM.r);
+    rg.addColorStop(0, rgba(COLOR.room, L)); rg.addColorStop(1, rgba(COLOR.room, 0));
+    g.fillStyle = rg; g.fillRect(0, 0, Lyt.bw, Lyt.bh);
+    g.setTransform(1, 0, 0, 1, 0, 0); ditherPat = ditherPat || g.createPattern(dither, 'repeat'); g.fillStyle = ditherPat; g.fillRect(0, 0, bgc.width, bgc.height);
   }
   function draw() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(bg, 0, 0);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const topY = baseY - S.len * u, g = glowNow();
-
-    // ember light on the wall
-    if (g > 0.01) {
-      const R = HEAT.glowR * u * (0.6 + 0.4 * g) * 2.2, gr = ctx.createRadialGradient(cx, topY - 2 * u, 0, cx, topY - 2 * u, R);
-      gr.addColorStop(0, rgba(COLOR.amber, 0.24 * g)); gr.addColorStop(0.6, rgba(COLOR.amber, 0.06 * g)); gr.addColorStop(1, rgba(COLOR.amber, 0));
-      ctx.fillStyle = gr; ctx.fillRect(cx - R, topY - 2 * u - R, R * 2, R * 2);
+    const W = Lyt.bw, H = Lyt.bh, Y = Lyt.y, D = Lyt.stickD, p = pNow(), tip = S.tipX;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(u * dpr, 0, 0, u * dpr, 0, 0);
+    // room light (warm white, dims as the stick burns down) and the static dither, cached until the ember moves 0.5 u
+    if (!bgc || bgc.width !== cv.width || bgc.height !== cv.height || Math.abs(bgTip - tip) > 0.5) paintRoom(tip, p);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgc, 0, 0); ctx.setTransform(u * dpr, 0, 0, u * dpr, 0, 0);
+    lastSmoke = drawSmoke();
+    // stick with its shadow
+    const x0 = Lyt.x0;
+    if (tip > x0 + 0.3) {
+      // shadow: offset 7 u, 6 u soft edge, drawn as a gradient band
+      const shg = ctx.createLinearGradient(0, Y - D / 2 + 1, 0, Y + D / 2 + 13);
+      shg.addColorStop(0, 'rgba(0,0,0,0)'); shg.addColorStop(0.35, COLOR.shadow); shg.addColorStop(0.65, COLOR.shadow); shg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = shg; ctx.fillRect(x0, Y - D / 2 + 1, tip - x0 - 2, D + 12);
+      const sg = ctx.createLinearGradient(0, Y - D / 2, 0, Y + D / 2);
+      sg.addColorStop(0, COLOR.stick[0]); sg.addColorStop(0.2, COLOR.stick[0]); sg.addColorStop(0.32, COLOR.stick[1]); sg.addColorStop(0.85, COLOR.stick[1]); sg.addColorStop(1, COLOR.stick[2]);
+      ctx.fillStyle = sg; ctx.fillRect(x0, Y - D / 2, tip - x0, D);
+      ctx.fillStyle = COLOR.fiber;
+      for (const [fx, fy, fl] of FIBERS) { const x = x0 + fx * Lyt.L; if (x + fl > tip - 12) continue; ctx.fillRect(x, Y - D / 2 + 2 + fy * (D - 4), fl, Math.max(0.7, 1 / (u * dpr) * 2)); }
+      // charred band: 6 u of char at the ember, easing back to bone over the next 6 u
+      const cw = Math.min(12, tip - x0), cg = ctx.createLinearGradient(tip - 12, 0, tip, 0);
+      cg.addColorStop(0, 'rgba(58,46,38,0)'); cg.addColorStop(0.5, COLOR.char); cg.addColorStop(1, COLOR.char);
+      ctx.fillStyle = cg; ctx.fillRect(tip - cw, Y - D / 2, cw, D);
     }
-
-    // smoke (behind the stick)
-    for (let b = 0; b < BUCKETS; b++) { segs[b].length = 0; dots[b].length = 0; }
-    drawn = 0;
-    const n = P.n, minDot = SMOKE.minDotPx / dpr;
-    let prev = -1, px = 0, py = 0, pa = 0;
-    for (let f = 0; f < fils; f++) {
-      prev = -1;
-      for (let k = 0; k < n; k++) {
-        const i = (P.head - n + k + CAP * 2) % CAP; if (P.f[i] !== f) continue;
-        const a = S.t - P.te[i];
-        if (a < 0 || a > life) { prev = -1; continue; }
-        const q = smokeAt(P.te[i], a, f);
-        const x = cx + (P.x0[i] + q.x) * u + P.ox[i], y = baseY - (P.y0[i] + q.y) * u + P.oy[i];
-        const al = (f ? SMOKE.alpha2 : SMOKE.alpha) * (reduced ? S.heat : P.s[i]) * sstep(0, 0.18, a) * (1 - a / life) ** 1.6;
-        drawn++;
-        if (al > 0.004) {
-          const bi = Math.min(BUCKETS - 1, Math.floor(al / SMOKE.alpha * BUCKETS));
-          const sz = Math.max(minDot, SMOKE.dot * u * (1 + a * 0.25));
-          dots[bi].push(x - sz / 2, y - sz / 2, sz);
-          if (prev >= 0) { const sa = Math.min(al, pa), sb = Math.min(BUCKETS - 1, Math.floor(sa / SMOKE.alpha * BUCKETS)); segs[sb].push(px, py, x, y); }
-        }
-        prev = i; px = x; py = y; pa = al;
-      }
+    // clay block
+    const hb = Lyt.holder;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.roundRect(hb.x + 1, hb.y + 5, hb.w, hb.h, hb.r + 2); ctx.fill();
+    ctx.fillStyle = COLOR.holder; ctx.beginPath(); ctx.roundRect(hb.x, hb.y, hb.w, hb.h, hb.r); ctx.fill();
+    ctx.fillStyle = COLOR.holderTop; ctx.fillRect(hb.x + hb.r * 0.6, hb.y, hb.w - hb.r * 1.2, 1);
+    // ash
+    if (S.ash > 0.3) drawAsh();
+    for (const pc of S.pieces) {
+      if (pc.t < 0) { drawChain(pc.x, pc.y, pc.len, pc.ang, 1); continue; }
+      const al = pc.over ? 1 - (S.t - pc.over) / ASH.overFade : 1;
+      if (pc.free) { ctx.save(); ctx.translate(pc.cx, pc.cy); ctx.rotate(pc.ang); drawLinks(-pc.len / 2, -Lyt.ashD / 2, pc.len, al); ctx.restore(); }
+      else drawChain(pc.x, pc.y, pc.len, pc.ang, al);
     }
-    ctx.lineCap = 'round';
-    for (let b = 0; b < BUCKETS; b++) {
-      const al = (b + 0.5) / BUCKETS * SMOKE.alpha;
-      const s = segs[b]; if (s.length) {
-        ctx.strokeStyle = rgba(COLOR.smoke, al * 0.8); ctx.lineWidth = Math.max(1 / dpr, SMOKE.width * u * (1 + (1 - b / BUCKETS) * SMOKE.widen));
-        ctx.beginPath(); for (let j = 0; j < s.length; j += 4) { ctx.moveTo(s[j], s[j + 1]); ctx.lineTo(s[j + 2], s[j + 3]); } ctx.stroke();
-      }
-      if (s.length && SMOKE.haze) {
-        ctx.strokeStyle = rgba(COLOR.smoke, al * SMOKE.hazeA); ctx.lineWidth = SMOKE.width * SMOKE.haze * u * (1 + (1 - b / BUCKETS) * SMOKE.widen * 2);
-        ctx.beginPath(); for (let j = 0; j < s.length; j += 4) { ctx.moveTo(s[j], s[j + 1]); ctx.lineTo(s[j + 2], s[j + 3]); } ctx.stroke();
-      }
-      const d = dots[b]; if (d.length) {
-        ctx.fillStyle = rgba(COLOR.smoke, Math.min(1, al * 1.1));
-        for (let j = 0; j < d.length; j += 3) ctx.fillRect(d[j], d[j + 1], d[j + 2], d[j + 2]);
-      }
+    for (const g of S.grains) {
+      const al = g.a * (1 - g.t / g.life) * (g.over ? Math.max(0, 1 - (S.t - g.over) / ASH.overFade) : 1);
+      ctx.fillStyle = 'rgba(150,143,135,' + al.toFixed(3) + ')'; const r = Math.max(g.r, 1 / (u * dpr));
+      ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, Math.PI * 2); ctx.fill();
     }
-
-    // dish and holder
-    ctx.fillStyle = COLOR.dish; ctx.beginPath(); ctx.ellipse(cx, plateY, SCENE.dishRx * u, SCENE.dishRy * u, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = COLOR.dishRim; ctx.lineWidth = Math.max(1 / dpr, u); ctx.beginPath(); ctx.ellipse(cx, plateY, SCENE.dishRx * u, SCENE.dishRy * u, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
-    const hw = SCENE.holderW * u / 2;
-    ctx.fillStyle = COLOR.holder; ctx.beginPath(); ctx.roundRect(cx - hw, baseY - u, hw * 2, SCENE.holderH * u + u, [3 * u, 3 * u, 1, 1]); ctx.fill();
-    ctx.fillStyle = 'rgba(255,240,220,0.05)'; ctx.fillRect(cx - hw, baseY - u, hw * 2, u);
-    // holder catches a little of the ember light
-    if (g > 0.01) { ctx.fillStyle = rgba(COLOR.amber, 0.035 * g * clamp(1 - S.len / SCENE.L, 0.2, 1)); ctx.fillRect(cx - hw, baseY - u, hw * 2, u * 2); }
-
-    // crumbs on the dish
-    for (const c of S.crumbs) {
-      const al = 1 - sstep(ASH.crumbLife * 0.45, ASH.crumbLife, c.age), sz = Math.max(minDot, c.r * u);
-      ctx.fillStyle = rgba(mixc(COLOR.ashMid, COLOR.ashTop, c.c), al * 0.9); ctx.fillRect(c.x - sz / 2, c.y - sz, sz, sz);
+    // the ember: the only amber on the page
+    const ex = S.ended ? x0 : tip;
+    let ga = S.ended ? 0 : (demo || S.running || S.held || S.resumeAt >= 0) ? 1 : EMBER.paused;
+    if (!reduced) for (const [f, k] of EMBER.jitter) ga *= 1 + k * Math.sin(2 * Math.PI * f * S.t / LOOP);
+    ga *= 1 + EMBER.knockLift * S.glowLift;
+    if (ga > 0.003) {
+      const R = EMBER.glow, eg = ctx.createRadialGradient(ex, Y, 0, ex, Y, R);
+      eg.addColorStop(0, 'rgba(255,181,71,' + (0.22 * ga).toFixed(4) + ')'); eg.addColorStop(0.6, 'rgba(255,181,71,' + (0.08 * ga).toFixed(4) + ')'); eg.addColorStop(1, 'rgba(255,181,71,0)');
+      ctx.fillStyle = eg; ctx.fillRect(ex - R, Y - R, R * 2, R * 2);
     }
-
-    // stick
-    const sw = SCENE.stickW * u, sx = cx - sw / 2, len = Math.max(0, S.len * u);
-    if (len > 0.5) {
-      const lg = ctx.createLinearGradient(sx, 0, sx + sw, 0);
-      COLOR.stick.forEach((c, i) => lg.addColorStop([0, 0.32, 0.6, 1][i], c));
-      ctx.fillStyle = lg; ctx.fillRect(sx, topY, sw, len);
-      ctx.fillStyle = COLOR.speck;
-      for (const [yy, xx] of SPECKS) { if (yy > S.len - 4) continue;
-        ctx.fillRect(sx + xx * sw, baseY - yy * u, Math.max(minDot, 1.6 * u), Math.max(minDot, 1.6 * u)); }
-      // the burned band under the tip
-      const bh = Math.min(len, 6 * u), cg = ctx.createLinearGradient(0, topY, 0, topY + bh);
-      cg.addColorStop(0, COLOR.char); cg.addColorStop(1, 'rgba(58,46,38,0)');
-      ctx.fillStyle = cg; ctx.fillRect(sx, topY, sw, bh);
-    }
-
-    // ash column, leaning about the tip
-    const a = lean();
-    if (S.ash > 0.3 && len > 0.5) {
-      ctx.save(); ctx.translate(cx, topY); ctx.rotate(a);
-      drawAsh(S.ash, true, g);
-      ctx.restore();
-    }
-    for (const p of S.falling) {
-      ctx.save(); ctx.globalAlpha = 1 - (p.fade || 0); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.translate(0, p.len * u / 2);
-      drawAsh(p.len, false, 0); ctx.restore();
-    }
-
-    // the tip: the amber dot
-    if (len > 0.5 || g > 0.02) {
-      const hot = mixc(COLOR.amber, COLOR.amberHot, clamp(g * 1.2 - 0.3, 0, 1) * 0.6);
-      ctx.fillStyle = rgba(hot, clamp(0.25 + 0.75 * g, 0, 1) * (len > 0.5 ? 1 : g));
-      ctx.beginPath(); ctx.ellipse(cx, topY - 1.4 * u, SCENE.ashW * u * 0.54, Math.max(2.4 * u, minDot), 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = rgba(COLOR.amberHot, 0.8 * g); ctx.beginPath(); ctx.ellipse(cx, topY - 1.4 * u, SCENE.ashW * u * 0.3, Math.max(1.1 * u, minDot / 2), 0, 0, Math.PI * 2); ctx.fill();
-      const cg = ctx.createRadialGradient(cx, topY - 1.5 * u, 0, cx, topY - 1.5 * u, 22 * u);
-      cg.addColorStop(0, rgba(COLOR.amberHot, 0.55 * g)); cg.addColorStop(1, rgba(COLOR.amber, 0));
-      ctx.fillStyle = cg; ctx.fillRect(cx - 22 * u, topY - 23.5 * u, 44 * u, 44 * u);
-    }
-    for (const s of S.sparks) {
-      const al = 1 - s.age / CRACKLE.sparkLife, sz = Math.max(minDot, 1.3 * u);
-      ctx.fillStyle = rgba(COLOR.amberHot, al); ctx.fillRect(cx + s.x * u - sz / 2, baseY - s.y * u - sz / 2, sz, sz);
-    }
-
-    // ui
-    read.textContent = fmt(S.remaining);
-    read.classList.toggle('dim', !S.running && !S.dragging);
-    read.classList.toggle('hot', S.dragging);
-    hint.textContent = S.dragging ? COPY.drag : S.ended ? COPY.end : S.running ? COPY.run : COPY.pause;
+    ctx.globalAlpha = S.ended ? EMBER.endCore : 1;
+    ctx.fillStyle = AMBER; ctx.beginPath(); ctx.arc(ex, Y, EMBER.core / 2, 0, Math.PI * 2); ctx.fill();
+    if (!S.ended) { ctx.fillStyle = AMBER_CORE; ctx.beginPath(); ctx.arc(ex, Y, EMBER.pith / 2, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    // labels
+    readEl.textContent = fmt(S.remaining);
+    readEl.classList.toggle('em-end', S.ended);
+    dotEl.classList.toggle('em-idle', S.ended || (!demo && !S.running && !S.held && S.resumeAt < 0));
   }
-  // ash drawn upward from (0,0); attached ash glows at its foot and shows a crack once it is close to breaking
-  function drawAsh(h, attached, g) {
-    const w = SCENE.ashW * u, hp = h * u;
-    const lg = ctx.createLinearGradient(0, 0, 0, -hp);
-    lg.addColorStop(0, rgba(COLOR.ashLow, 1)); lg.addColorStop(Math.min(0.5, 6 / Math.max(h, 1)), rgba(COLOR.ashMid, 1)); lg.addColorStop(1, rgba(COLOR.ashTop, 1));
-    ctx.fillStyle = lg;
-    ctx.beginPath();
-    const steps = Math.max(3, Math.round(h / 3));
-    ctx.moveTo(-w / 2, 0);
-    for (let j = 1; j <= steps; j++) { const y = j / steps; ctx.lineTo(-w / 2 - Math.sin(j * 2.3 + h * 0.0) * 0.35 * u, -y * hp); }
-    ctx.lineTo(w / 2 - 0.6 * u, -hp - 0.8 * u);
-    for (let j = steps; j >= 0; j--) { const y = j / steps; ctx.lineTo(w / 2 + Math.sin(j * 1.7 + 0.5) * 0.35 * u, -y * hp); }
+  // attached column: stub from the ember to the first joint, then the far part turned by the crack about the joint's top edge
+  function drawAsh() {
+    const tip = S.tipX, top = Lyt.y - Lyt.ashD / 2;
+    const st = Math.min(S.ash, Lyt.stub);
+    drawSagged(tip, top, 0, st, 0, 1);
+    if (S.ash > Lyt.stub) {
+      const jx = tip + Lyt.stub, jy = top + sagAt(Lyt.stub);
+      ctx.save(); ctx.translate(jx, jy); ctx.rotate(S.crack); ctx.translate(-jx, -jy);
+      drawSagged(tip, top, Lyt.stub, S.ash, 0, 1); ctx.restore();
+    }
+  }
+  // one sagging stretch [s0, s1] of the column, with link seams fixed in the world (measured back from the free end)
+  function drawSagged(tip, top, s0, s1, _, al) {
+    const D = Lyt.ashD, n = Math.max(2, Math.ceil((s1 - s0) / 2));
+    const g = ctx.createLinearGradient(0, top, 0, top + D + sagAt(S.ash));
+    g.addColorStop(0, COLOR.ash[0]); g.addColorStop(0.5, COLOR.ash[1]); g.addColorStop(1, COLOR.ash[2]);
+    ctx.globalAlpha = al; ctx.fillStyle = g; ctx.beginPath();
+    for (let i = 0; i <= n; i++) { const s = mix(s0, s1, i / n); ctx.lineTo(tip + s, top + sagAt(s)); }
+    const er = s1 >= S.ash - 0.01 ? Math.min(2.5, (s1 - s0) / 2) : 0;   // round the free end a little
+    if (er) { const s = s1, yy = top + sagAt(s); ctx.lineTo(tip + s + er * 0.6, yy + er * 0.6); ctx.lineTo(tip + s + er * 0.6, yy + D - er * 0.6); }
+    for (let i = n; i >= 0; i--) { const s = mix(s0, s1, i / n); ctx.lineTo(tip + s, top + D + sagAt(s)); }
     ctx.closePath(); ctx.fill();
-    // fine rings across the ash
-    ctx.fillStyle = 'rgba(40,34,30,0.08)';
-    for (let y = 3, j = 0; y < h - 1; j++, y += 2.4 + ((j * 0.618) % 1) * 2.2) ctx.fillRect(-w / 2, -y * u, w * (0.5 + ((j * 0.382) % 1) * 0.5), Math.max(1 / dpr, 0.4 * u));
-    // soft side shading so the column reads round
-    const sg = ctx.createLinearGradient(-w / 2, 0, w / 2, 0); sg.addColorStop(0, 'rgba(20,17,15,0.28)'); sg.addColorStop(0.35, 'rgba(255,250,240,0.06)'); sg.addColorStop(1, 'rgba(20,17,15,0.34)');
-    ctx.fillStyle = sg; ctx.fillRect(-w / 2 - u, -hp - u, w + 2 * u, hp + u);
-    if (attached) {
-      if (g > 0.01) { const eg = ctx.createLinearGradient(0, 0, 0, -4 * u); eg.addColorStop(0, rgba(COLOR.amber, 0.7 * g)); eg.addColorStop(1, rgba(COLOR.amber, 0));
-        ctx.fillStyle = eg; ctx.fillRect(-w / 2, -4 * u, w, 4 * u); }
-      const c = sstep(ASH.crack, 1, S.ash / S.th);
-      if (c > 0) {   // the crack opens where the next break will happen (just above the stub)
-        const y = -(S.ash * mix(ASH.keep[0], ASH.keep[1], 0.5) + 1) * u;
-        const cc = Math.sqrt(c);
-        ctx.fillStyle = rgba([20, 16, 14], 0.95 * cc); ctx.fillRect(-w / 2 - 0.5 * u, y - cc * 0.9 * u, w * (0.6 + 0.4 * c) + 0.5 * u, Math.max(1 / dpr, cc * 1.8 * u));
-        ctx.fillStyle = rgba(COLOR.ashTop, 0.5 * cc); ctx.fillRect(-w / 2, y - cc * 0.9 * u - Math.max(1 / dpr, 0.5 * u), w * (0.6 + 0.4 * c), Math.max(1 / dpr, 0.5 * u));
-      }
+    // seams
+    const off = mod(Lyt.brk - Lyt.stub, Lyt.joint);
+    ctx.fillStyle = COLOR.seam;
+    for (let s = S.ash - off; s > s0 + 0.4; s -= Lyt.joint) { if (s >= s1 - 0.4) continue; const yy = top + sagAt(s); ctx.fillRect(tip + s - 0.4, yy, 0.8, D); }
+    // fine grain, about ±3 %
+    const r = rng(0xa5 + Math.round(S.ash * 0));
+    for (let k = 0, s = S.ash - 1.5; s > s0 && k < 60; k++, s -= 1.7) {
+      if (s > s1) continue; const v = r(), yy = top + sagAt(s) + 1.5 + r() * (D - 3);
+      ctx.fillStyle = v > 0.5 ? 'rgba(255,250,240,0.035)' : 'rgba(20,16,14,0.05)'; ctx.fillRect(tip + s, yy, 1, 1);
     }
+    ctx.globalAlpha = 1;
+  }
+  function drawChain(x, y, len, ang, al) { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); drawLinks(0, 0, len, al); ctx.restore(); }
+  function drawLinks(x, y, len, al) {
+    const D = Lyt.ashD, g = ctx.createLinearGradient(0, y, 0, y + D);
+    g.addColorStop(0, COLOR.ash[0]); g.addColorStop(0.5, COLOR.ash[1]); g.addColorStop(1, COLOR.ash[2]);
+    ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, len, D, 2); ctx.fill();
+    ctx.fillStyle = COLOR.seam; for (let s = Lyt.joint; s < len - 0.5; s += Lyt.joint) ctx.fillRect(x + s - 0.4, y, 0.8, D);
+    ctx.globalAlpha = 1;
   }
 
-  // ---------- audio (synthesized) ----------
+  // ---------- sound: each event rendered once (xorshift noise through simple filters), scaled to its peak ----------
+  let audio = null, soundOn = true;
+  const SR = SOUND.sr, dB = d => Math.pow(10, d / 20), LIMIT0 = SOUND.limit / Math.tanh(SOUND.limit);
+  function biquad(type, f, q) {   // RBJ cookbook
+    const w = 2 * Math.PI * f / SR, al = Math.sin(w) / (2 * q), c = Math.cos(w);
+    let b0, b1, b2; const a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+    if (type === 'bp') { b0 = al; b1 = 0; b2 = -al; } else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    return x => { const y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
+  }
+  function render(kind, seed) {
+    const r = xorshift(seed), nz = () => r() * 2 - 1;
+    let n, f;
+    if (kind === 'crackle') { n = Math.round(0.006 * SR); const bp = biquad('bp', 4200, 1.0); f = i => bp(nz()) * Math.sin(Math.PI * i / n); }
+    else if (kind === 'break') { n = Math.round(0.25 * SR); const bp = biquad('bp', 1800, 1.2);
+      f = i => { const t = i / SR; return bp(nz()) * Math.exp(-t / 0.004) * 0.75 + Math.sin(2 * Math.PI * 220 * t) * Math.exp(-t / 0.04) * 0.5; }; }
+    else if (kind === 'grains') { n = Math.round(0.08 * SR); const hp = biquad('hp', 2400, 0.7); f = i => hp(nz()) * Math.pow(1 - i / n, 2); }
+    else if (kind === 'knock') { n = Math.round(0.6 * SR); const bp = biquad('bp', 900, 0.7); f = i => { const t = i / SR; return bp(nz()) * (t < 0.25 ? Math.sin(Math.PI / 2 * t / 0.25) : Math.cos(Math.PI / 2 * (t - 0.25) / 0.35)); }; }
+    else { n = Math.round(0.005 * SR); const bp = biquad('bp', 2100, 1.4); f = i => bp(nz()) * Math.sin(Math.PI * i / n); }
+    const d = new Float32Array(n); let pk = 0; for (let i = 0; i < n; i++) { d[i] = f(i); pk = Math.max(pk, Math.abs(d[i])); }
+    const k = dB(SOUND[kind]) / LIMIT0 / (pk || 1); for (let i = 0; i < n; i++) d[i] *= k;
+    return d;
+  }
   function ensureAudio() {
-    if (audio || rec) return audio;
+    if (audio || still) return audio;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    const ac = new AC(), out = ac.createGain(); out.gain.value = soundOn ? SOUND.master : 0; out.connect(ac.destination);
-    const len = Math.round(ac.sampleRate * 0.05), buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0), r = rng(0xa5);
-    for (let i = 0; i < len; i++) d[i] = (r() * 2 - 1);
-    audio = { ac, out, noise: buf };
-    return audio;
+    let ac0; try { ac0 = new AC({ sampleRate: SR }); } catch { ac0 = new AC(); }
+    const ac = ac0, out = ac.createGain(), lim = ac.createWaveShaper();
+    const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1; curve[i] = Math.tanh(SOUND.limit * x) / Math.tanh(SOUND.limit); }
+    lim.curve = curve; out.gain.value = soundOn ? 1 : 0; out.connect(lim); lim.connect(ac.destination);
+    const buf = {};
+    for (const k of ['break', 'grains', 'knock', 'tick']) { const d = render(k, 0x018 + k.length); const b = ac.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); buf[k] = b; }
+    buf.crackle = [0, 1, 2, 3, 4, 5].map(i => { const d = render('crackle', 0x018 + i * 977); const b = ac.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); return b; });
+    audio = { ac, out, buf }; return audio;
   }
-  function burst(gain, hz, q, dur, pan) {
-    const A = audio; if (!A || !soundOn) return; const t = A.ac.currentTime + 0.005;
-    const s = A.ac.createBufferSource(); s.buffer = A.noise; s.playbackRate.value = 0.8 + Math.random() * 0.6;
-    const bp = A.ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = hz; bp.Q.value = q;
-    const gn = A.ac.createGain(); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(gain, t + 0.0015); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const p = A.ac.createStereoPanner ? A.ac.createStereoPanner() : null;
-    s.connect(bp); bp.connect(gn); if (p) { p.pan.value = pan || 0; gn.connect(p); p.connect(A.out); } else gn.connect(A.out);
-    s.start(t); s.stop(t + dur + 0.02);
+  let crackN = 0;
+  function sfx(kind, x, gain = 1) {
+    if (!audio || !soundOn || quiet) return; const A = audio, ac = A.ac;
+    const s = ac.createBufferSource(); s.buffer = kind === 'crackle' ? A.buf.crackle[crackN++ % 6] : A.buf[kind];
+    const pan = clamp(0.6 * (x * 720 / Lyt.bw - 360) / 260, -1, 1);
+    const gl = ac.createGain(), gr = ac.createGain(), mg = ac.createChannelMerger(2);
+    gl.gain.value = gain * Math.min(1, 1 - pan); gr.gain.value = gain * Math.min(1, 1 + pan);   // balance law: the centre keeps the full peak
+    s.connect(gl); s.connect(gr); gl.connect(mg, 0, 0); gr.connect(mg, 0, 1); mg.connect(A.out); s.start();
   }
-  function tone(gain, f0, f1, tau, pan) {
-    const A = audio; if (!A || !soundOn) return; const t = A.ac.currentTime + 0.005;
-    const o = A.ac.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + tau * 3);
-    const gn = A.ac.createGain(); gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(gain, t + 0.002); gn.gain.setTargetAtTime(0, t + 0.002, tau);
-    const p = A.ac.createStereoPanner ? A.ac.createStereoPanner() : null;
-    o.connect(gn); if (p) { p.pan.value = pan || 0; gn.connect(p); p.connect(A.out); } else gn.connect(A.out);
-    o.start(t); o.stop(t + tau * 8);
+  let quiet = true;
+
+  // ---------- layout ----------
+  function layout() {
+    let vw, vh;
+    if (rec) { vw = REC.w; vh = REC.h; } else { const r = host.getBoundingClientRect(); vw = r.width || innerWidth; vh = r.height || innerHeight; }
+    const portrait = card || (!still && vw < 600 && vh > vw);
+    Lyt = portrait ? LAYOUT.port : LAYOUT.land;
+    if (rec) u = (vh * 0.8) / Lyt.bh;
+    else if (og) u = 7 / 6;
+    else { u = Math.min(720, vw * 0.92) / Lyt.bw; u = Math.min(u, (vh * (portrait ? 0.78 : 0.84)) / Lyt.bh); }
+    dpr = rec ? 1 : Math.min(2, devicePixelRatio || 1);
+    if (rec) Object.assign(root.style, { width: vw + 'px', height: vh + 'px', right: 'auto', bottom: 'auto' });
+    const px = v => (v * u).toFixed(3) + 'px';
+    Object.assign(body.style, { width: px(Lyt.bw), height: px(Lyt.bh), borderRadius: px(Lyt.br) });
+    Object.assign(shadowEl.style, { height: px(22), top: 'calc(100% - ' + px(5) + ')' });
+    cv.width = Math.round(Lyt.bw * u * dpr); cv.height = Math.round(Lyt.bh * u * dpr); ditherPat = null;
+    const e = Lyt.edge * u;
+    Object.assign($('.em-brand').style, { left: e + 'px', top: (e - CAPTOP * 13) + 'px' });
+    const nfs = clamp(32 * u, 22, 32);
+    Object.assign(nameEl.style, { left: e + 'px', fontSize: nfs + 'px', bottom: (e - (1 - BASE) * nfs) + 'px' });
+    Object.assign($('.em-no').style, { right: e + 'px', bottom: (e - (1 - BASE) * 13) + 'px' });
+    const rfs = Math.max(16, Lyt.read.fs * u);
+    Object.assign(readEl.style, { right: ((Lyt.bw - Lyt.read.x) * u) + 'px', top: (Lyt.read.y * u - BASE * rfs) + 'px', fontSize: rfs + 'px' });
+    nameW = nameEl.getBoundingClientRect().width;
+    Object.assign(dotEl.style, { left: (e + nameW + 14 * u) + 'px', top: ((Lyt.bh - Lyt.edge - 11) * u) + 'px', width: (8 * u) + 'px', height: (8 * u) + 'px' });
+    const h = Lyt.hit;
+    Object.assign(hit.style, { left: px(Lyt.x0), top: px(h.y0), width: px(h.x1 - Lyt.x0), height: px(h.y1 - h.y0) });
+    const sy = Lyt.y - Lyt.stickD / 2;
+    Object.assign(ring.style, { left: (Lyt.x0 * u - 3) + 'px', top: (sy * u - 3) + 'px', width: (Lyt.L * u + 6) + 'px', height: (Lyt.stickD * u + 6) + 'px', borderRadius: '12px' });
   }
-  const sCrackle = k => burst(mix(SOUND.crackle[0], SOUND.crackle[1], k), mix(SOUND.crackleHz[0], SOUND.crackleHz[1], Math.random()), 1.4, 0.012 + 0.02 * k, (Math.random() - 0.5) * 0.3);
-  const sTick = () => { tone(SOUND.tick, SOUND.tickHz[0], SOUND.tickHz[1], 0.03, 0.25); burst(SOUND.tick * 0.5, 3000, 0.8, 0.02, 0.25);
-    setTimeout(() => burst(SOUND.tick * 0.25, 4200, 1, 0.012, 0.3), 70); setTimeout(() => burst(SOUND.tick * 0.15, 3600, 1, 0.01, 0.2), 140); };
-  const sStep = () => tone(SOUND.step, 1800, 1700, 0.012, 0);
-  const sRelight = () => { burst(SOUND.relight, 900, 0.5, 0.25, 0); setTimeout(() => sCrackle(0.8), 120); };
 
   // ---------- input ----------
-  const drag = { id: null, x0: 0, y0: 0, t0: 0, onStick: false, moved: false, wasRunning: false, wasEnded: false };
-  let lastMove = null;
-  root.addEventListener('pointerdown', e => {
-    if (still) return;
-    const A = ensureAudio(); if (A && A.ac.state === 'suspended') A.ac.resume();
-    const r = root.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    drag.id = e.pointerId; drag.x0 = x; drag.y0 = y; drag.t0 = performance.now(); drag.moved = false;
-    drag.onStick = Math.abs(x - cx) < Math.max(SCENE.stickW * 2 * u, 28) && y > baseY - (SCENE.L + 60) * u && y < plateY + 20 * u;
-    root.setPointerCapture(e.pointerId);
-  });
-  root.addEventListener('pointermove', e => {
-    const r = root.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, now = performance.now();
-    if (lastMove && !still) { const dt = Math.max(8, now - lastMove.t) / 1000; applyWind(x, y, (x - lastMove.x) / dt * 0.016, (y - lastMove.y) / dt * 0.016); }
-    lastMove = { x, y, t: now };
+  const drag = { id: null, x0: 0, t0: 0, moved: false, onStick: false, wasEnded: false, knockDone: false };
+  const toU = e => { const r = body.getBoundingClientRect(); return [(e.clientX - r.left) / u, (e.clientY - r.top) / u]; };
+  function unlock() { const A = ensureAudio(); if (A && A.ac.state === 'suspended') A.ac.resume(); }
+  let hinted = false;
+  function firstUse() { if (hinted) return; hinted = true; hintEl.classList.add('em-gone'); }
+  function onDown(e) {
+    if (still || demo) return; unlock(); firstUse();
+    const [x, y] = toU(e), h = Lyt.hit;
+    drag.id = e.pointerId; drag.x0 = x; drag.t0 = performance.now(); drag.moved = false; drag.knockDone = false;
+    drag.onStick = x >= Lyt.x0 - 10 && x <= h.x1 && y >= h.y0 && y <= h.y1;
+    body.setPointerCapture(e.pointerId);
+  }
+  function onMove(e) {
     if (drag.id !== e.pointerId) return;
-    if (!drag.moved && drag.onStick && Math.abs(y - drag.y0) > 4 * u + 3) {
-      drag.moved = true; drag.wasRunning = S.running; drag.wasEnded = S.ended;
-      S.dragging = true; S.ended = false; breakAsh(0);
+    const [x] = toU(e);
+    if (!drag.moved && drag.onStick && Math.abs(x - drag.x0) > SPRING.tapU) {
+      drag.moved = true; drag.wasEnded = S.ended; S.held = true; S.ended = false; S.resumeAt = -1; live.textContent = '';
     }
-    if (S.dragging) setTime((baseY - y) / u / SCENE.L * TIME.max);
-  });
-  const end = e => {
+    if (!drag.moved) return;
+    const tx = clamp(x, Lyt.x0, xOf(1));
+    if (tx > S.tipX + 1 && !drag.knockDone) { drag.knockDone = true; const d = knock(); S.holdUntil = S.t + d; }
+    S.target = tx;
+  }
+  function onUp(e) {
     if (drag.id !== e.pointerId) return; drag.id = null;
-    if (S.dragging) { S.dragging = false; S.lastSet = S.remaining; if (drag.wasEnded) { S.running = true; sRelight(); } }
-    else if (!drag.moved && performance.now() - drag.t0 < 500) toggle();
-  };
-  root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
-  function setTime(s) {
-    s = clamp(Math.round(s / TIME.snap) * TIME.snap, TIME.min, TIME.max);
-    if (s !== S.remaining) { const st = Math.round(s / TIME.step); if (st !== S.lastStep) { S.lastStep = st; sStep(); } }
-    S.remaining = s; aria();
+    if (drag.moved) {
+      S.held = false;
+      const s = clamp(Math.round(((S.target - Lyt.x0) / Lyt.L * TIME.max) / TIME.snap) * TIME.snap, TIME.min, TIME.max);
+      S.target = xOf(s / TIME.max); S.lastSet = s; S.running = false; S.resumeAt = S.t + SPRING.resumeMs / 1000;
+      if (drag.wasEnded) S.glowLift = 1;
+      aria();
+    } else if (performance.now() - drag.t0 < 500) toggle();
   }
   function toggle() {
-    if (S.ended) { S.ended = false; S.remaining = S.lastSet; S.ash = 0; S.running = true; sRelight(); }
+    if (S.ended) { S.ended = false; live.textContent = ''; S.ash = 0; S.target = xOf(S.lastSet / TIME.max); S.running = false; S.resumeAt = S.t + 0.05; S.glowLift = 1; sfx('knock', S.tipX); }
     else S.running = !S.running;
     aria();
   }
-  root.addEventListener('keydown', e => {
-    if (still) return;
-    const A = ensureAudio(); if (A && A.ac.state === 'suspended') A.ac.resume();
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); return; }
-    let s = null;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') s = S.remaining + TIME.step;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') s = S.remaining - TIME.step;
-    if (e.key === 'Home') s = TIME.min; if (e.key === 'End') s = TIME.max;
-    if (s != null) { e.preventDefault(); if (S.ended) S.ended = false; breakAsh(0); setTime(s); S.lastSet = S.remaining; }
+  function setBy(sec) {
+    const s = clamp(sec, TIME.min, TIME.max);
+    if (xOf(s / TIME.max) > S.tipX + 0.5) knock();
+    S.ended = false; live.textContent = ''; S.target = xOf(s / TIME.max); S.remaining = s; S.lastSet = s; aria();
+  }
+  body.addEventListener('pointerdown', onDown); body.addEventListener('pointermove', onMove);
+  body.addEventListener('pointerup', onUp); body.addEventListener('pointercancel', onUp);
+  hit.addEventListener('focus', () => body.classList.add('em-focus')); hit.addEventListener('blur', () => body.classList.remove('em-focus'));
+  hit.addEventListener('keydown', e => {
+    if (still || demo) return; unlock(); firstUse();
+    const k = e.key, cur = Math.ceil(S.remaining);
+    if (k === ' ' || k === 'Enter') { e.preventDefault(); toggle(); return; }
+    const m = { ArrowRight: TIME.key, ArrowUp: TIME.key, ArrowLeft: -TIME.key, ArrowDown: -TIME.key, PageUp: TIME.step, PageDown: -TIME.step }[k];
+    if (m) { e.preventDefault(); setBy(cur + m); }
+    if (k === 'Home') { e.preventDefault(); setBy(TIME.min); } if (k === 'End') { e.preventDefault(); setBy(TIME.max); }
   });
   function aria() {
-    const r = Math.ceil(S.remaining), m = Math.floor(r / 60), s = r % 60;
-    root.setAttribute('aria-valuenow', String(r));
-    root.setAttribute('aria-valuetext', m + ' min ' + s + ' s left, ' + (S.ended ? 'burned out' : S.running ? 'burning' : 'paused'));
+    const s = Math.ceil(S.remaining);
+    hit.setAttribute('aria-valuemin', String(TIME.min)); hit.setAttribute('aria-valuemax', String(demo ? TIME.demoMax : TIME.max));
+    hit.setAttribute('aria-valuenow', String(s)); hit.setAttribute('aria-valuetext', fmt(s) + ' left');
   }
   if (opts.soundEl) opts.soundEl.addEventListener('click', () => {
     soundOn = !soundOn; opts.soundEl.setAttribute('aria-pressed', String(soundOn)); opts.soundEl.querySelector('b').textContent = soundOn ? 'On' : 'Off';
-    const A = ensureAudio(); if (A) { if (A.ac.state === 'suspended') A.ac.resume(); A.out.gain.setTargetAtTime(soundOn ? SOUND.master : 0, A.ac.currentTime, 0.02); }
+    const A = ensureAudio(); if (A) { if (A.ac.state === 'suspended') A.ac.resume(); A.out.gain.setTargetAtTime(soundOn ? 1 : 0, A.ac.currentTime, 0.02); }
   });
+  if (demo && !still) body.addEventListener('pointerdown', unlock);
 
   // ---------- run ----------
-  resize(); init();
-  const prerollSteps = Math.round(REC.preroll / REC.dt);
-  function stepTo(n) { for (let i = 0; i < n; i++) step(REC.dt); }
-  // ?rec: frame n is the state at t = n / 30 after a fixed preroll, stepped at 1/120 s from a seeded start
-  function recFrame(n) { quiet = true; init(); stepTo(prerollSteps + Math.round(n / REC.fps / REC.dt)); draw(); aria();
-    return { frame: n, t: n / REC.fps, remaining: S.remaining, ash: S.ash, th: S.th, glow: glowNow(), particles: drawn, falling: S.falling.length, crumbs: S.crumbs.length }; }
-  let raf = 0, acc = 0, last = 0, frames = 0, fpsT = 0, fps = 0;
-  if (still) { recFrame(0); root.classList.add('em-ready'); window.__emberReady = true; }
-  else {
-    stepTo(prerollSteps); quiet = false; aria();
+  let raf = 0, acc = 0, last = 0, frames = 0, fpsT = 0, fps = 0, ready = null;
+  function frame(n) { quiet = true; init(); timers.length = 0; const N = Math.round(n / REC.fps / REC.dt); for (let i = 0; i < N; i++) step(REC.dt); draw(); aria();
+    return { frame: n, t: n / REC.fps, p: pNow(), tipX: S.tipX, ashLen: S.ash, crackDeg: S.crack * 180 / Math.PI, pieces: S.pieces.length, grains: S.grains.length, light: ROOM.l0 + ROOM.l1 * pNow(), smoke: lastSmoke, read: fmt(S.remaining) }; }
+  const start = () => {
+    layout(); init(); aria();
+    if (still) { frame(0); stage.classList.add('em-ready'); window.__emberReady = true; return; }
+    quiet = false; draw(); stage.classList.add('em-ready');
     const loop = now => {
       raf = requestAnimationFrame(loop);
-      if (!last) last = now;
-      let dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (!reduced) { acc += dt; while (acc >= REC.dt) { step(REC.dt); acc -= REC.dt; } }
-      else { // reduced motion: time, ash and countdown advance; the smoke plume is held still
-        acc += dt; while (acc >= REC.dt) { const t0 = S.t; step(REC.dt); for (let i = 0; i < P.n; i++) P.te[i] += S.t - t0; acc -= REC.dt; } }
+      if (!last) last = now; const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      acc += dt; while (acc >= REC.dt) { step(REC.dt); acc -= REC.dt; }
       draw();
       frames++; if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
     };
     raf = requestAnimationFrame(loop);
-    requestAnimationFrame(() => root.classList.add('em-ready'));
-  }
-  const ro = new ResizeObserver(() => { if (!rec) { resize(); if (still) draw(); } }); ro.observe(host);
+  };
+  ready = (document.fonts && document.fonts.load ? document.fonts.load('500 32px "Inter Var"').catch(() => {}) : Promise.resolve()).then(start);
+  const ro = new ResizeObserver(() => { if (!rec && S) { layout(); if (still) draw(); } }); ro.observe(host);
   return {
-    frame: recFrame,
-    stats: () => ({ fps: Math.round(fps), particles: drawn, cap: CAP, remaining: S.remaining, running: S.running, ash: S.ash, th: S.th }),
+    ready, frame, fps: REC.fps, frames: REC.frames, durationMs: LOOP * 1000,
+    stats: () => ({ fps: Math.round(fps), smokeItems: lastSmoke, layers: { haze: NH, main: NM, thread: NT }, remaining: S.remaining, running: S.running, ended: S.ended, ash: S.ash, pieces: S.pieces.length, grains: S.grains.length, tipX: S.tipX }),
     destroy() { cancelAnimationFrame(raf); ro.disconnect(); if (audio) audio.ac.close(); root.remove(); },
   };
 }

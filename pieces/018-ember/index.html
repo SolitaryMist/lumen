@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Ember</title>
-  <meta name="description" content="A stick of incense that keeps the time. Motion study by @aldininin.">
+  <meta name="description" content="An incense timer that burns down to ash. Motion study by @aldininin.">
 
   <meta property="og:title" content="Ember — Lumen 018">
-  <meta property="og:description" content="A stick of incense that keeps the time.">
+  <meta property="og:description" content="An incense timer that burns down to ash.">
   <meta property="og:image" content="https://lumen-motion.vercel.app/018-ember/og.png">
   <meta property="og:type" content="website">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ember — Lumen 018">
-  <meta name="twitter:description" content="A stick of incense that keeps the time.">
+  <meta name="twitter:description" content="An incense timer that burns down to ash.">
   <meta name="twitter:image" content="https://lumen-motion.vercel.app/018-ember/og.png">
 
   <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,7 +22,7 @@
     html, body {
       height: 100%;
       margin: 0;
-      background: #151311;
+      background: #0B0B0C;
       color: #E8E6E1;
       overflow: hidden;
       font-family: "Inter Var", ui-sans-serif, system-ui, sans-serif;
@@ -74,15 +74,15 @@
   </nav>
 
   <h1 class="sr">Ember</h1>
-  <p class="sr">A stick of incense that keeps the time.</p>
+  <p class="sr">An incense timer that burns down to ash.</p>
   <main id="app"></main>
 
   <script type="module">
     import { mountEmber } from './ember.js';
     const q = new URLSearchParams(location.search);
-    const og = q.has('og'), rec = q.has('rec'), card = q.has('card');
+    const og = q.has('og'), rec = q.has('rec'), card = q.has('card'), demo = q.has('demo');
     if (og || rec || card) document.body.classList.add('og');
-    window.__ember = mountEmber(document.getElementById('app'), { og, rec, card, soundEl: document.querySelector('.links .sound') });
+    window.__ember = mountEmber(document.getElementById('app'), { og, rec, card, demo, soundEl: document.querySelector('.links .sound') });
   </script>
 
   <script defer src="/_vercel/insights/script.js"></script>

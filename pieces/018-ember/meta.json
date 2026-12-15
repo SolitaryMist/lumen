@@ -2,11 +2,11 @@
   "title": "Ember",
   "date": "2026-12-17",
   "tags": [
-    "timer",
     "progress",
-    "canvas",
+    "timer",
+    "particles",
     "audio"
   ],
-  "subtitle": "A stick of incense that keeps the time.",
-  "subtitle_zh": "一支计时的线香。"
+  "subtitle": "An incense timer that burns down to ash.",
+  "subtitle_zh": "烧成灰的计时线香。"
 }
