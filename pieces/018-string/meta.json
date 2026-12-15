@@ -1,0 +1,12 @@
+{
+  "title": "String",
+  "date": "2026-12-17",
+  "tags": [
+    "range",
+    "wire",
+    "physics",
+    "audio"
+  ],
+  "subtitle": "A wire that sets its value as the sound fades.",
+  "subtitle_zh": "余音落定才算数的钢丝。"
+}
