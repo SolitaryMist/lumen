@@ -239,15 +239,16 @@ function beadTile(Rpx, uPx) {
 function windowTile(Rpx) {
   const W_ = GLAZE.win, size = Math.ceil(2 * Rpx) + 4, c = document.createElement('canvas'); c.width = c.height = size;
   const g = c.getContext('2d'), im = g.createImageData(size, size), D = im.data, o = size / 2;
-  const cx = W_.cx * Rpx, cy = W_.cy * Rpx, hw = W_.w * Rpx / 2, hh = W_.h * Rpx / 2, rr = Math.min(hw, hh) * 0.6, soft = W_.soft * Rpx;
+  const cx = W_.cx * Rpx, cy = W_.cy * Rpx, hw = W_.w * Rpx / 2, hh = W_.h * Rpx / 2, rr = hh, soft = W_.soft * Rpx;   // capsule ends: no corners
   for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
     const x = px + 0.5 - o, y = py + 0.5 - o;
-    if (Math.hypot(x, y) > Rpx - 1) continue;
+    const rim = 1 - sstep(Rpx - 4, Rpx - 1, Math.hypot(x, y)); if (rim <= 0) continue;   // fades out before the bead edge
     const qx = Math.abs(x - cx) - (hw - rr), qy = Math.abs(y - cy) - (hh - rr);
     const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
-    const core = W_.a * (1 - sstep(-soft / 2, soft / 2, sd));
+    // the edge falls off over ±soft around the outline, and the light is a little stronger towards its top
+    const core = W_.a * (1 - sstep(-soft, soft, sd)) * (0.85 + 0.15 * clamp(0.5 - (y - cy) / (2 * hh), 0, 1));
     const halo = W_.halo * Math.exp(-(((x - cx) / (hw * 1.9)) ** 2 + ((y - cy) / (hh * 2.6)) ** 2));
-    const a = 1 - (1 - core) * (1 - halo); if (a < 0.002) continue;
+    const a = (1 - (1 - core) * (1 - halo)) * rim; if (a < 0.002) continue;
     const p = (py * size + px) * 4; D[p] = W_.color[0]; D[p + 1] = W_.color[1]; D[p + 2] = W_.color[2]; D[p + 3] = 255 * a;
   }
   g.putImageData(im, 0, 0);
@@ -261,6 +262,70 @@ function shadowTile(sx, sy, blurPx) {
   return c;
 }
 
+// ---------- static ±1 blue-noise dither (64×64 void-and-cluster tile, the same every frame) ----------
+let BN = null;
+export function blueNoise64() {
+  if (BN) return BN;
+  const n = 64, N = n * n, ker = new Float32Array(N);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const dx = Math.min(x, n - x), dy = Math.min(y, n - y); ker[y * n + x] = Math.exp(-(dx * dx + dy * dy) / 4.5); }
+  const on = new Uint8Array(N), E = new Float32Array(N), rank = new Int32Array(N);
+  const put = (p, sg) => { const px = p % n, py = (p / n) | 0; on[p] = sg > 0 ? 1 : 0;
+    for (let y = 0; y < n; y++) { const ry = ((y - py + n) % n) * n, row = y * n; for (let x = 0; x < n; x++) E[row + x] += sg * ker[ry + (x - px + n) % n]; } };
+  const pick = (want, best) => { let b = -1, bv = best ? -Infinity : Infinity; for (let p = 0; p < N; p++) if (on[p] === want && (best ? E[p] > bv : E[p] < bv)) { bv = E[p]; b = p; } return b; };
+  const rnd = xorshift(0x018b1e);
+  let ones = 0; while (ones < N / 10) { const p = (rnd() * N) | 0; if (!on[p]) { put(p, 1); ones++; } }
+  for (;;) { const c = pick(1, true); put(c, -1); const v = pick(0, false); if (v === c) { put(c, 1); break; } put(v, 1); }
+  const start = on.slice(), E0 = E.slice();
+  for (let r = ones - 1; r >= 0; r--) { const c = pick(1, true); put(c, -1); rank[c] = r; }
+  on.set(start); E.set(E0);
+  for (let r = ones; r < N; r++) { const v = pick(0, false); put(v, 1); rank[v] = r; }
+  BN = new Float32Array(N); for (let p = 0; p < N; p++) BN[p] = (rank[p] + 0.5) / N;
+  return BN;
+}
+// adds −1 / 0 / +1 per pixel from the tile, keyed to device pixels
+function ditherImage(im) {
+  const bn = blueNoise64(), D = im.data, w = im.width;
+  for (let i = 0, p = 0; i < D.length; i += 4, p++) {
+    if (!D[i + 3]) continue;
+    const x = p % w, y = (p / w) | 0, d = Math.floor(bn[(y & 63) * 64 + (x & 63)] * 3) - 1;
+    D[i] = clamp(D[i] + d, 0, 255); D[i + 1] = clamp(D[i + 1] + d, 0, 255); D[i + 2] = clamp(D[i + 2] + d, 0, 255);
+  }
+  return im;
+}
+// the page: #0B0B0C with the dither, as a repeating 64×64 tile
+function pageTile() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#0B0B0C'; g.fillRect(0, 0, 64, 64); g.putImageData(ditherImage(g.getImageData(0, 0, 64, 64)), 0, 0);
+  return c.toDataURL();
+}
+// CSS linear-gradient(angle) end points for a w × h box
+function cssLine(deg, w, h) {
+  const a = deg * Math.PI / 180, sx = Math.sin(a), sy = -Math.cos(a), len = Math.abs(w * sx) + Math.abs(h * sy);
+  return [w / 2 - sx * len / 2, h / 2 - sy * len / 2, w / 2 + sx * len / 2, h / 2 + sy * len / 2];
+}
+// the porcelain-white body: base, lower-right shade, raking light, narrow band, inner edge lines, then the dither
+function paintBody(cv, wpx, hpx, rpx, dpr) {
+  cv.width = Math.round(wpx); cv.height = Math.round(hpx);
+  const g = cv.getContext('2d', { willReadFrequently: true }), w = cv.width, h = cv.height;
+  g.clearRect(0, 0, w, h);
+  g.save(); g.beginPath(); g.roundRect(0, 0, w, h, rpx); g.clip();
+  g.fillStyle = BODY.face; g.fillRect(0, 0, w, h);
+  const sh = g.createRadialGradient(w, h, 0, w, h, 1.2 * w);
+  sh.addColorStop(0, 'rgba(80,70,50,0.10)'); sh.addColorStop(0.6, 'rgba(80,70,50,0)');
+  g.save(); g.translate(w, h); g.scale(1, h / w); g.translate(-w, -h);
+  g.fillStyle = sh; g.fillRect(-2 * w, -10 * w, 5 * w, 20 * w); g.restore();
+  const l1 = g.createLinearGradient(...cssLine(135, w, h)); l1.addColorStop(0, 'rgba(255,255,255,0.35)'); l1.addColorStop(0.42, 'rgba(255,255,255,0)');
+  g.fillStyle = l1; g.fillRect(0, 0, w, h);
+  const l2 = g.createLinearGradient(...cssLine(115, w, h)); l2.addColorStop(0.2, 'rgba(255,255,255,0)'); l2.addColorStop(0.34, 'rgba(255,255,255,0.18)'); l2.addColorStop(0.48, 'rgba(255,255,255,0)');
+  g.fillStyle = l2; g.fillRect(0, 0, w, h);
+  // 1 px inner edge lines along the rounded outline (filled ring sections, even-odd)
+  const ring = (dy, col) => { g.beginPath(); g.roundRect(0, 0, w, h, rpx); g.roundRect(0, dy, w, h, rpx); g.fillStyle = col; g.fill('evenodd'); };
+  g.save(); g.beginPath(); g.rect(0, 0, w, h / 2); g.clip(); ring(dpr, 'rgba(255,255,255,0.8)'); g.restore();
+  g.save(); g.beginPath(); g.rect(0, h / 2, w, h / 2); g.clip(); ring(-dpr, 'rgba(60,50,35,0.25)'); g.restore();
+  g.restore();
+  g.putImageData(ditherImage(g.getImageData(0, 0, w, h)), 0, 0);
+}
+
 // ---------- page ----------
 const FONT_URL = new URL('./inter-var.woff2', import.meta.url).href;
 const STYLE = `
@@ -269,16 +334,13 @@ const STYLE = `
 .bd-stage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; visibility: hidden; }
 .bd-ready .bd-stage { visibility: visible; }
 .bd-body { position: relative; width: calc(var(--bw) * var(--u)); height: calc(var(--bh) * var(--u)); border-radius: calc(var(--br) * var(--u));
-  background:
-    linear-gradient(115deg, transparent 20%, rgba(255,255,255,0.18) 34%, transparent 48%),
-    linear-gradient(135deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0) 42%),
-    radial-gradient(120% 120% at 100% 100%, rgba(80,70,50,0.10), transparent 60%),
-    ${BODY.face};
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), inset 0 -1px 0 rgba(60,50,35,0.25), 0 2px 6px rgba(0,0,0,0.55), 0 30px 60px -30px rgba(0,0,0,0.8);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.55), 0 30px 60px -30px rgba(0,0,0,0.8);
   user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; opacity: 0; transition: opacity 160ms linear; }
 .bd-ready .bd-body { opacity: 1; }
 .bd-still .bd-body { transition: none; }
-.bd-body:focus-visible { box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), inset 0 -1px 0 rgba(60,50,35,0.25), 0 0 0 3px #0B0B0C, 0 0 0 5px rgba(31,31,34,0.6); }
+.bd-body:focus-visible { box-shadow: 0 0 0 3px #0B0B0C, 0 0 0 5px rgba(31,31,34,0.6); }
+.bd-face { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; border-radius: inherit; pointer-events: none; }
+.bd-root { background-image: var(--bd-page); background-size: calc(64px / var(--dpr, 1)) calc(64px / var(--dpr, 1)); }
 .bd-grain { position: absolute; inset: 0; border-radius: inherit; background-image: var(--bd-grain); background-size: 128px 128px; opacity: 0.03; pointer-events: none; }
 .bd-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .bd-lbl { position: absolute; line-height: 1; white-space: nowrap; pointer-events: none; }
@@ -305,6 +367,7 @@ const STYLE = `
 const TEMPLATE = `
 <div class="bd-stage">
   <div class="bd-body" role="spinbutton" tabindex="0" aria-label="Beads" aria-valuemin="0" aria-valuemax="8" aria-valuenow="4">
+    <canvas class="bd-face" aria-hidden="true"></canvas>
     <div class="bd-grain"></div>
     <canvas class="bd-canvas" aria-hidden="true"></canvas>
     <span class="bd-lbl bd-brand">LUMEN</span>
@@ -335,8 +398,9 @@ export function mountBeads(root, opts = {}) {
   if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
   root.appendChild(host);
   host.style.setProperty('--bd-grain', 'url(' + grainTile() + ')');
+  host.style.setProperty('--bd-page', 'url(' + pageTile() + ')');
   const $ = s => host.querySelector(s);
-  const body = $('.bd-body'), canvas = $('.bd-canvas'), g = canvas.getContext('2d'), plus = $('.bd-plus'), minus = $('.bd-minus');
+  const body = $('.bd-body'), face = $('.bd-face'), canvas = $('.bd-canvas'), g = canvas.getContext('2d'), plus = $('.bd-plus'), minus = $('.bd-minus');
   const nameEl = $('.bd-name'), brand = $('.bd-brand'), noEl = $('.bd-no'), status = $('.bd-status'), live = $('.bd-sr'), hint = $('.bd-hint');
   const reduced = !still && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(pointer: fine)').matches, canHover = matchMedia('(hover: hover)').matches;
@@ -360,6 +424,8 @@ export function mountBeads(root, opts = {}) {
     host.style.setProperty('--u', u.toFixed(4)); host.style.setProperty('--gu', (u * L.disc / 56).toFixed(4));
     host.style.setProperty('--bw', L.bw + 'px'); host.style.setProperty('--bh', L.bh + 'px'); host.style.setProperty('--br', L.br + 'px');
     canvas.width = Math.round(L.bw * u * dpr); canvas.height = Math.round(L.bh * u * dpr);
+    host.style.setProperty('--dpr', String(dpr));
+    paintBody(face, L.bw * u * dpr, L.bh * u * dpr, L.br * u * dpr, dpr);
     const P = v => (v * u).toFixed(2) + 'px';
     brand.style.left = P(L.pad); brand.style.top = P(L.pad);
     const nameSize = parseFloat(getComputedStyle(nameEl).fontSize);
