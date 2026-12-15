@@ -34,7 +34,7 @@ export const PHYS = {
   hMax: 40, hMin: 14,                    // u (landscape), deflection limits
   gauge: 3,                              // wire width: 3u landscape, 3 CSS px portrait
 };
-export const TRAIL = { echoes: 14, gapMs: 24, a0: 0.26, k: 0.74, envA: 0.16, stripPx: 2, envFade: [0.5, 0.8] };
+export const TRAIL = { echoes: 14, gapMs: 16, a0: 0.26, k: 0.74, envA: 0.16, stripPx: 2, envFade: [0.5, 0.8] };
 export const GLINT = { amp: 0.35, theta: 0.35, width: 0.22, base: 0.7, stops: 48 };
 export const PULL = { delay: 0.1, dur: 0.26, ease: [0.2, 0, 0, 1], follow: 0.03 };
 export const DOTMOVE = { press: 0.26, key: 0.18, ease: [0.45, 0, 0.2, 1] };
@@ -234,7 +234,7 @@ export function mountString(host, opts = {}) {
   }
 
   // ---------- engine ----------
-  const HN = 96; // must cover echoes x gap (14 x 24 ms = 81 steps at 240 Hz)
+  const HN = 96; // must cover echoes x gap (14 x 16 ms = 54 steps at 240 Hz)
   const E = {
     t: 0, rings: [], hold: null, dotA: 0.62, dotAnim: null, value: 62, wobble: 0,
     hist: Array.from({ length: HN }, () => new Float32Array(NP + 1)), histN: 0, histHead: 0,
