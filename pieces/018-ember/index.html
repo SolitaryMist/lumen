@@ -81,7 +81,7 @@
     import { mountEmber } from './ember.js';
     const q = new URLSearchParams(location.search);
     const og = q.has('og'), rec = q.has('rec'), card = q.has('card');
-    if (og || rec) document.body.classList.add('og');
+    if (og || rec || card) document.body.classList.add('og');
     window.__ember = mountEmber(document.getElementById('app'), { og, rec, card, soundEl: document.querySelector('.links .sound') });
   </script>
 

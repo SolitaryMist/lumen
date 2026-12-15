@@ -17,12 +17,14 @@ export const COLOR = {
   text: '#CFC8BC', textDim: '#7C756B',
 };
 // scene in units u (u = viewport height / 1000 in landscape)
-export const SCENE = { plateDy: 290, holderH: 30, holderW: 30, dishRx: 160, dishRy: 13, L: 520, stickW: 9, ashW: 10,
+export const SCENE = { plateDy: 320, holderH: 34, holderW: 60, dishRx: 220, dishRy: 16, L: 600, stickW: 26, ashW: 28,
   readDy: 64, hintDy: 98 };
+// ?card and ?og frame the tip: the scale is zoom × (height / 1000) and the tip sits at tipAt of the height
+export const FOCUS = { zoom: 2, tipAt: 0.54 };
 export const TIME = { max: 180, min: 15, start: 150, snap: 5, step: 15 };     // seconds; full stick = max
-export const ASH = { seed: 0x018e, grow: 1.0, thMin: 30, thMax: 42, keep: [0.1, 0.24], crack: 0.82, leanDeg: 7,
-  firstBreak: 1.2, g: 2400, vx: [30, 70], spin: [1.5, 3.5], crumbs: [5, 8], crumbLife: 2.2, bounce: 0.28 };
-export const HEAT = { onTau: 0.35, offTau: 0.6, paused: 0.12, glowR: 56, waver: [[1.3, 0.025], [2.9, 0.018], [5.3, 0.012]] };
+export const ASH = { seed: 0x018e, grow: 1.0, thMin: 60, thMax: 84, keep: [0.1, 0.24], crack: 0.82, leanDeg: 7,
+  firstBreak: 1.2, g: 2400, vx: [60, 110], spin: [1.5, 3.5], crumbs: [5, 8], crumbLife: 2.2, bounce: 0.28 };
+export const HEAT = { onTau: 0.35, offTau: 0.6, paused: 0.12, glowR: 90, waver: [[1.3, 0.025], [2.9, 0.018], [5.3, 0.012]] };
 export const CRACKLE = { seed: 0x5eed, rate: 2.6, spike: 0.6, spikeTau: 0.09, sparkOver: 0.72, sparkLife: 0.45, sparkMax: 6 };
 // smoke: every particle sits on an analytic path set by its emission time te and age a; the te-terms run at multiples of
 // 2π/7.5 s so the whole plume repeats on a 7.5 s period when the source is still
@@ -47,7 +49,7 @@ const mixc = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const fmt = s => { s = Math.max(0, Math.ceil(s - 1e-6)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 
-const SPECKS = (() => { const r = rng(0x5bec); return Array.from({ length: 22 }, () => [r() * 510, 1.5 + r() * 6]); })();
+const SPECKS = (() => { const r = rng(0x5bec); return Array.from({ length: 40 }, () => [r() * 590, 0.1 + r() * 0.8]); })();
 
 // ---------- styles ----------
 const FONT_URL = new URL('./inter-var.woff2', import.meta.url).href;
@@ -59,18 +61,18 @@ const CSS = '@font-face{font-family:"Inter Var";src:url("' + FONT_URL + '") form
   '.em-read.dim{opacity:.45}.em-read.hot{color:rgb(' + COLOR.amber.join(',') + ')}' +
   '.em-hint{color:' + COLOR.textDim + ';letter-spacing:0.02em;transition:opacity .4s ease}' +
   '.em-root:focus-visible .em-read{outline:2px solid rgba(232,230,225,.5);outline-offset:6px;border-radius:4px}' +
-  '.em-rec .em-hint{display:none}' +
+  '.em-rec .em-hint,.em-focus .em-read{display:none}' +
   '.em-root{opacity:0;transition:opacity .5s ease}.em-root.em-ready{opacity:1}.em-rec.em-root{transition:none}' +
   '@media (prefers-reduced-motion: reduce){.em-root{transition:none}}';
 
 // ---------- mount ----------
 export function mountEmber(host, opts = {}) {
-  const rec = !!opts.rec, card = !!opts.card, still = rec || card;
+  const rec = !!opts.rec, card = !!opts.card, og = !!opts.og, focus = card || og, still = rec || focus;
   const reduced = !still && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const mobile = !still && (matchMedia('(pointer: coarse)').matches || innerWidth < 760);
   if (!document.getElementById('em-css')) { const st = document.createElement('style'); st.id = 'em-css'; st.textContent = CSS; document.head.appendChild(st); }
   const root = document.createElement('div');
-  root.className = 'em-root' + (rec ? ' em-rec' : '');
+  root.className = 'em-root' + (rec || focus ? ' em-rec' : '') + (focus ? ' em-focus' : '');
   root.tabIndex = 0; root.setAttribute('role', 'spinbutton');
   root.setAttribute('aria-label', 'Incense timer'); root.setAttribute('aria-valuemin', String(TIME.min)); root.setAttribute('aria-valuemax', String(TIME.max));
   const cv = document.createElement('canvas'), read = document.createElement('div'), hint = document.createElement('div');
@@ -165,7 +167,7 @@ export function mountEmber(host, opts = {}) {
         p.landed = true;
         const n = Math.round(mix(ASH.crumbs[0], ASH.crumbs[1], S.r1()));
         for (let j = 0; j < n; j++) S.crumbs.push({ x: p.x + (S.r1() - 0.5) * p.len * u * 0.6, y: plateY - u * 1.5, vx: (S.r1() - 0.5) * 120 * u,
-          vy: -(40 + 90 * S.r1()) * u, r: mix(1.2, 2.6, S.r1()), c: mix(0.6, 1, S.r1()), age: 0, b: 0 });
+          vy: -(40 + 90 * S.r1()) * u, r: mix(2.4, 5.2, S.r1()), c: mix(0.6, 1, S.r1()), age: 0, b: 0 });
         if (live) sTick();
       }
     }
@@ -223,6 +225,7 @@ export function mountEmber(host, opts = {}) {
     u = Math.min(H / 1000, W / 560);
     cx = Math.round(W / 2 * dpr) / dpr;
     plateY = H * 0.5 + SCENE.plateDy * u; baseY = plateY - SCENE.holderH * u;
+    if (focus) { u = H / 1000 * FOCUS.zoom; baseY = H * FOCUS.tipAt + TIME.start / TIME.max * SCENE.L * u; plateY = baseY + SCENE.holderH * u; }
     const rs = Math.max(15, 24 * u), hs = Math.max(12, 13 * u);
     read.style.top = (plateY + SCENE.readDy * u - rs / 2) + 'px'; read.style.fontSize = rs + 'px';
     hint.style.top = (plateY + SCENE.hintDy * u - hs / 2) + 'px'; hint.style.fontSize = hs + 'px';
@@ -328,7 +331,7 @@ export function mountEmber(host, opts = {}) {
       ctx.fillStyle = lg; ctx.fillRect(sx, topY, sw, len);
       ctx.fillStyle = COLOR.speck;
       for (const [yy, xx] of SPECKS) { if (yy > S.len - 4) continue;
-        ctx.fillRect(sx + xx * u, baseY - yy * u, Math.max(minDot, 0.8 * u), Math.max(minDot, 0.8 * u)); }
+        ctx.fillRect(sx + xx * sw, baseY - yy * u, Math.max(minDot, 1.6 * u), Math.max(minDot, 1.6 * u)); }
       // the burned band under the tip
       const bh = Math.min(len, 6 * u), cg = ctx.createLinearGradient(0, topY, 0, topY + bh);
       cg.addColorStop(0, COLOR.char); cg.addColorStop(1, 'rgba(58,46,38,0)');
@@ -353,9 +356,9 @@ export function mountEmber(host, opts = {}) {
       ctx.fillStyle = rgba(hot, clamp(0.25 + 0.75 * g, 0, 1) * (len > 0.5 ? 1 : g));
       ctx.beginPath(); ctx.ellipse(cx, topY - 1.4 * u, SCENE.ashW * u * 0.54, Math.max(2.4 * u, minDot), 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = rgba(COLOR.amberHot, 0.8 * g); ctx.beginPath(); ctx.ellipse(cx, topY - 1.4 * u, SCENE.ashW * u * 0.3, Math.max(1.1 * u, minDot / 2), 0, 0, Math.PI * 2); ctx.fill();
-      const cg = ctx.createRadialGradient(cx, topY - 1.5 * u, 0, cx, topY - 1.5 * u, 9 * u);
+      const cg = ctx.createRadialGradient(cx, topY - 1.5 * u, 0, cx, topY - 1.5 * u, 22 * u);
       cg.addColorStop(0, rgba(COLOR.amberHot, 0.55 * g)); cg.addColorStop(1, rgba(COLOR.amber, 0));
-      ctx.fillStyle = cg; ctx.fillRect(cx - 9 * u, topY - 10.5 * u, 18 * u, 18 * u);
+      ctx.fillStyle = cg; ctx.fillRect(cx - 22 * u, topY - 23.5 * u, 44 * u, 44 * u);
     }
     for (const s of S.sparks) {
       const al = 1 - s.age / CRACKLE.sparkLife, sz = Math.max(minDot, 1.3 * u);
@@ -441,7 +444,7 @@ export function mountEmber(host, opts = {}) {
     const A = ensureAudio(); if (A && A.ac.state === 'suspended') A.ac.resume();
     const r = root.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     drag.id = e.pointerId; drag.x0 = x; drag.y0 = y; drag.t0 = performance.now(); drag.moved = false;
-    drag.onStick = Math.abs(x - cx) < Math.max(36 * u, 28) && y > baseY - (SCENE.L + 60) * u && y < plateY + 20 * u;
+    drag.onStick = Math.abs(x - cx) < Math.max(SCENE.stickW * 2 * u, 28) && y > baseY - (SCENE.L + 60) * u && y < plateY + 20 * u;
     root.setPointerCapture(e.pointerId);
   });
   root.addEventListener('pointermove', e => {
