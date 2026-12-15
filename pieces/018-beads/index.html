@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Beads</title>
-  <meta name="description" content="A stepper you can count by ear. Motion study by @aldininin.">
+  <meta name="description" content="A stepper made of porcelain beads. Motion study by @aldininin.">
 
   <meta property="og:title" content="Beads — Lumen 018">
-  <meta property="og:description" content="A stepper you can count by ear.">
+  <meta property="og:description" content="A stepper made of porcelain beads.">
   <meta property="og:image" content="https://lumen-motion.vercel.app/018-beads/og.png">
   <meta property="og:type" content="website">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Beads — Lumen 018">
-  <meta name="twitter:description" content="A stepper you can count by ear.">
+  <meta name="twitter:description" content="A stepper made of porcelain beads.">
   <meta name="twitter:image" content="https://lumen-motion.vercel.app/018-beads/og.png">
 
   <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -74,14 +74,14 @@
   </nav>
 
   <h1 class="sr">Beads</h1>
-  <p class="sr">A stepper you can count by ear.</p>
+  <p class="sr">A stepper made of porcelain beads.</p>
   <main id="app"></main>
 
   <script type="module">
     import { mountBeads } from './beads.js';
-    const still = new URLSearchParams(location.search).has('still');
+    const q = new URLSearchParams(location.search), still = q.has('still'), demo = q.has('demo');
     if (still) document.body.classList.add('og');
-    window.__beads = mountBeads(document.getElementById('app'), { still, soundEl: document.querySelector('.links .sound') });
+    window.__beads = mountBeads(document.getElementById('app'), { still, demo, soundEl: document.querySelector('.links .sound') });
   </script>
 
   <script defer src="/_vercel/insights/script.js"></script>
