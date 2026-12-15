@@ -22,7 +22,8 @@ export const COLOR = {
   ash: ['#B0AAA2', '#8F8880', '#4A3F38'], seam: 'rgba(42,36,32,0.5)', smoke: [207, 199, 184], room: [255, 240, 222],
   dotOn: '#CFC8BC', dotOff: '#5A5248', read: '#E9E2D3', readEnd: '#8A8378',
 };
-export const TIME = { max: 180, min: 15, start: 150, snap: 5, step: 15, key: 5, demoMax: 40 };
+// both modes open at p = 0.62 (frame 0); the normal mode snaps it to 5 s: 0.62 × 180 = 111.6 → 110 s
+export const TIME = { max: 180, min: 15, start: Math.round(0.62 * 180 / 5) * 5, snap: 5, step: 15, key: 5, demoMax: 40 };
 export const EMBER = { core: 10, pith: 4, glow: 26, jitter: [[20, 0.04], [37, 0.03]], paused: 0.45, endCore: 0.35, knockLift: 0.25, knockMs: 300 };
 export const ROOM = { r: 300, l0: 0.012, l1: 0.050 };
 export const ASH = { seed: 0x018e, sag: 0.0020, crackDeg: 14, crackWin: 0.9, crackEase: [0.5, 0, 0.9, 0.45], spin: 2.5, pivot: 0.04,
@@ -70,7 +71,7 @@ const STYLE = '@font-face{font-family:"Inter Var";src:url("' + FONT_URL + '") fo
   '.em-page{position:absolute;inset:0;background-image:var(--em-grain);background-size:128px 128px;opacity:.03;pointer-events:none;z-index:4}' +
   '.em-stage{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;visibility:hidden}' +
   '.em-stage.em-ready{visibility:visible}.em-device{position:relative}' +
-  '.em-body{position:relative;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;' +
+  '.em-body{position:relative;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action: none;' +
   'background:linear-gradient(115deg,transparent 20%,rgba(255,255,255,.025) 34%,transparent 48%),linear-gradient(135deg,rgba(255,255,255,.045) 0%,transparent 42%),' +
   'radial-gradient(120% 120% at 100% 100%,rgba(0,0,0,.25),transparent 60%),linear-gradient(135deg,#1F1916,#14100E);' +
   'box-shadow:0 2px 6px rgba(0,0,0,.7),inset 0 -1px 0 rgba(0,0,0,.6);opacity:0;transition:opacity 160ms linear}' +
@@ -150,7 +151,7 @@ export function mountEmber(host, opts = {}) {
     S = { t: 0, step: 0, remaining: p0 * tmax(), lastSet: TIME.start, running: true, ended: false, held: false,
       tipX: xOf(p0), tipV: 0, target: xOf(p0), ash: Lyt.brk - 0.3 * rate(), crack: 0, glowLift: 0, smokeS: 1,
       pieces: [], grains: [], knockQ: [], holdUntil: -1, resumeAt: -1, dustAcc: 0, dustWin: 0, dustT: 0,
-      r1: rng(ASH.seed), r2: xorshift(CRACKLE.seed), crackleI: 0, knocked: false, endT: -1, loopI: 0 };
+      r1: rng(ASH.seed), r2: xorshift(CRACKLE.seed), crackleI: 0, knocked: false, endT: -1, loopI: 0, gen: 0 };
     S.crack = crackOf(S.ash);
     for (let i = 0; i < HN; i++) { hx[i] = S.tipX; hs[i] = 1; }
   }
@@ -161,12 +162,12 @@ export function mountEmber(host, opts = {}) {
   function newPiece(x, y, len, ang, delay) {
     if (len < 0.5) return;
     if (S.pieces.length >= ASH.maxPieces) S.pieces[0].over = S.pieces[0].over || S.t;
-    S.pieces[S.pieces.length] = { x, y, len, ang, t: -delay, w: ASH.spin, cx: 0, cy: 0, vx: 0, vy: 0, free: false, over: 0 };
+    S.pieces[S.pieces.length] = { seed: S.gen * 31.7 + S.pieces.length * 5.3 + len, x, y, len, ang, t: -delay, w: ASH.spin, cx: 0, cy: 0, vx: 0, vy: 0, free: false, over: 0 };
   }
   function breakAsh() {   // at the first joint (stub): the far part falls
     const a = sagAt(Lyt.stub), x = S.tipX + Lyt.stub, y = Lyt.y - Lyt.ashD / 2 + a;
     newPiece(x, y, S.ash - Lyt.stub, Math.atan(2 * ASH.sag * Lyt.stub) + S.crack, 0);
-    S.ash = Lyt.stub; S.crack = 0; sfx('break', x);
+    S.ash = Lyt.stub; S.crack = 0; S.gen++; sfx('break', x);
   }
   function knock() {     // knock the whole column off in 2–3 parts, 80 ms apart, far end first
     if (S.ash < 1) return 0;
@@ -176,7 +177,7 @@ export function mountEmber(host, opts = {}) {
       newPiece(S.tipX + s0, Lyt.y - Lyt.ashD / 2 + sagAt(s0), seg, Math.atan(2 * ASH.sag * s0), k * ASH.knockGap);
       sched(k * ASH.knockGap, () => sfx('break', S.tipX + s0, k ? 0.5 : 1));
     }
-    S.ash = 0; S.crack = 0; S.glowLift = 1; sfx('knock', S.tipX);
+    S.ash = 0; S.crack = 0; S.glowLift = 1; S.gen++; sfx('knock', S.tipX);
     return (n - 1) * ASH.knockGap;
   }
   const sagAt = s => (reduced ? 0 : ASH.sag) * s * s;
@@ -224,7 +225,7 @@ export function mountEmber(host, opts = {}) {
       if (S.remaining <= 0 && !demo) { S.ended = true; S.running = false; S.endT = S.t; live.textContent = COPY.end; sfx('tick', S.tipX); }
       // the first joint opens over the last 0.9 s before the break
       S.crack = crackOf(S.ash);
-      if (S.ash >= Lyt.brk - 1e-6) { if (reduced) { S.ash = Lyt.stub; sfx('break', S.tipX); } else breakAsh(); }
+      if (S.ash >= Lyt.brk - 1e-6) { if (reduced) { S.ash = Lyt.stub; S.gen++; sfx('break', S.tipX); } else breakAsh(); }
     }
     S.glowLift = Math.max(0, S.glowLift - dt / (EMBER.knockMs / 1000));
     // smoke strength follows the state (thins over 600 ms when paused, 2 s when burned out)
@@ -331,7 +332,9 @@ export function mountEmber(host, opts = {}) {
   function nrm(v, V) { const a = Math.max(0, v - 1), b = Math.min(V - 1, v + 1); let dx = PX[b] - PX[a], dy = PY[b] - PY[a]; const l = Math.hypot(dx, dy) || 1; NR[0] = -dy / l; NR[1] = dx / l; return NR; }
 
   // ---------- draw ----------
-  const FIBERS = (() => { const r = rng(0x5bec); return Array.from({ length: 40 }, () => [r(), r(), 3 + r() * 6]); })();
+  // fibre specks: short tapered flecks of uneven length, width, tilt and strength (seeded, so every run is the same)
+  const FIBERS = (() => { const r = rng(0x5bec); return Array.from({ length: 46 }, () => ({ fx: r(), fy: r(), len: r() < 0.3 ? 1.2 + r() * 1.3 : 3 + r() * 6,
+    tilt: (r() - 0.5) * 0.3, w: 0.5 + r() * 0.8, a: 0.10 + r() * 0.16, bend: (r() - 0.5) * 0.8 })); })();
   let lastSmoke = 0, bgc = null, bgTip = -1;
   function paintRoom(tip, p) {
     if (still || !bgc || bgc.width !== cv.width || bgc.height !== cv.height) { bgc = document.createElement('canvas'); bgc.width = cv.width; bgc.height = cv.height; ditherPat = null; }
@@ -362,7 +365,12 @@ export function mountEmber(host, opts = {}) {
       sg.addColorStop(0, COLOR.stick[0]); sg.addColorStop(0.2, COLOR.stick[0]); sg.addColorStop(0.32, COLOR.stick[1]); sg.addColorStop(0.85, COLOR.stick[1]); sg.addColorStop(1, COLOR.stick[2]);
       ctx.fillStyle = sg; ctx.fillRect(x0, Y - D / 2, tip - x0, D);
       ctx.fillStyle = COLOR.fiber;
-      for (const [fx, fy, fl] of FIBERS) { const x = x0 + fx * Lyt.L; if (x + fl > tip - 12) continue; ctx.fillRect(x, Y - D / 2 + 2 + fy * (D - 4), fl, Math.max(0.7, 1 / (u * dpr) * 2)); }
+      const minW = 2 / (u * dpr);
+      for (const f of FIBERS) {
+        const x = x0 + f.fx * Lyt.L; if (x + f.len > tip - 12) continue;
+        const y = Y - D / 2 + 2.5 + f.fy * (D - 5), w = Math.max(minW, f.w), ex = x + f.len, ey = y + f.tilt * f.len, mx = (x + ex) / 2, my = (y + ey) / 2 + f.bend;
+        ctx.fillStyle = 'rgba(120,104,86,' + f.a.toFixed(3) + ')'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(mx, my - w / 2); ctx.lineTo(ex, ey); ctx.lineTo(mx, my + w / 2); ctx.closePath(); ctx.fill();
+      }
       // charred band: 6 u of char at the ember, easing back to bone over the next 6 u
       const cw = Math.min(12, tip - x0), cg = ctx.createLinearGradient(tip - 12, 0, tip, 0);
       cg.addColorStop(0, 'rgba(58,46,38,0)'); cg.addColorStop(0.5, COLOR.char); cg.addColorStop(1, COLOR.char);
@@ -376,10 +384,10 @@ export function mountEmber(host, opts = {}) {
     // ash
     if (S.ash > 0.3) drawAsh();
     for (const pc of S.pieces) {
-      if (pc.t < 0) { drawChain(pc.x, pc.y, pc.len, pc.ang, 1); continue; }
+      if (pc.t < 0) { drawChain(pc.x, pc.y, pc.len, pc.ang, 1, pc.seed); continue; }
       const al = pc.over ? 1 - (S.t - pc.over) / ASH.overFade : 1;
-      if (pc.free) { ctx.save(); ctx.translate(pc.cx, pc.cy); ctx.rotate(pc.ang); drawLinks(-pc.len / 2, -Lyt.ashD / 2, pc.len, al); ctx.restore(); }
-      else drawChain(pc.x, pc.y, pc.len, pc.ang, al);
+      if (pc.free) { ctx.save(); ctx.translate(pc.cx, pc.cy); ctx.rotate(pc.ang); drawLinks(-pc.len / 2, -Lyt.ashD / 2, pc.len, al, pc.seed); ctx.restore(); }
+      else drawChain(pc.x, pc.y, pc.len, pc.ang, al, pc.seed);
     }
     for (const g of S.grains) {
       const al = g.a * (1 - g.t / g.life) * (g.over ? Math.max(0, 1 - (S.t - g.over) / ASH.overFade) : 1);
@@ -417,36 +425,52 @@ export function mountEmber(host, opts = {}) {
     }
   }
   // one sagging stretch [s0, s1] of the column, with link seams fixed in the world (measured back from the free end)
+  // one sagging stretch [s0, s1] of the column. Link seams are fixed in the world (measured back from the free end);
+  // every link gets its own slightly uneven top and bottom edge and a small shift in grey, seeded by its place and the break count
   function drawSagged(tip, top, s0, s1, _, al) {
-    const D = Lyt.ashD, n = Math.max(2, Math.ceil((s1 - s0) / 2));
+    const D = Lyt.ashD, off = mod(Lyt.brk - Lyt.stub, Lyt.joint), J = Lyt.joint;
     const g = ctx.createLinearGradient(0, top, 0, top + D + sagAt(S.ash));
     g.addColorStop(0, COLOR.ash[0]); g.addColorStop(0.5, COLOR.ash[1]); g.addColorStop(1, COLOR.ash[2]);
-    ctx.globalAlpha = al; ctx.fillStyle = g; ctx.beginPath();
-    for (let i = 0; i <= n; i++) { const s = mix(s0, s1, i / n); ctx.lineTo(tip + s, top + sagAt(s)); }
-    const er = s1 >= S.ash - 0.01 ? Math.min(2.5, (s1 - s0) / 2) : 0;   // round the free end a little
-    if (er) { const s = s1, yy = top + sagAt(s); ctx.lineTo(tip + s + er * 0.6, yy + er * 0.6); ctx.lineTo(tip + s + er * 0.6, yy + D - er * 0.6); }
-    for (let i = n; i >= 0; i--) { const s = mix(s0, s1, i / n); ctx.lineTo(tip + s, top + D + sagAt(s)); }
-    ctx.closePath(); ctx.fill();
+    const cuts = [s1]; for (let s = S.ash - off; s > s0 + 0.05; s -= J) if (s < s1 - 0.05) cuts[cuts.length] = s; cuts[cuts.length] = s0;
+    ctx.globalAlpha = al;
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const b = cuts[i], a = cuts[i + 1], id = Math.floor((S.ash - off - (a + b) / 2) / J) + 1, seed = id * 13.7 + S.gen * 101.3;
+      const eT = (hash1(seed) - 0.5) * 0.9, eB = (hash1(seed + 3.1) - 0.5) * 1.1, n = Math.max(2, Math.ceil((b - a) / 1.5));
+      const rag = (sv, k) => (hash1(Math.round((S.ash - sv) * 2) * 3.3 + S.gen * 17 + k) - 0.5) * 0.5;
+      ctx.beginPath();
+      for (let j = 0; j <= n; j++) { const sv = mix(a, b, j / n); ctx.lineTo(tip + sv, top + sagAt(sv) + eT + rag(sv, 0)); }
+      if (b >= S.ash - 0.01) { const er = Math.min(2.5, (b - a) / 2), yy = top + sagAt(b); ctx.lineTo(tip + b + er * 0.6, yy + er * 0.6 + eT); ctx.lineTo(tip + b + er * 0.6, yy + D - er * 0.6 + eB); }
+      for (let j = n; j >= 0; j--) { const sv = mix(a, b, j / n); ctx.lineTo(tip + sv, top + D + sagAt(sv) + eB + rag(sv, 1)); }
+      ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+      const t = hash1(seed + 7.7) - 0.5;
+      ctx.fillStyle = t > 0 ? 'rgba(255,250,240,' + (t * 0.10).toFixed(3) + ')' : 'rgba(20,16,14,' + (-t * 0.14).toFixed(3) + ')'; ctx.fill();
+    }
     // seams
-    const off = mod(Lyt.brk - Lyt.stub, Lyt.joint);
     ctx.fillStyle = COLOR.seam;
-    for (let s = S.ash - off; s > s0 + 0.4; s -= Lyt.joint) { if (s >= s1 - 0.4) continue; const yy = top + sagAt(s); ctx.fillRect(tip + s - 0.4, yy, 0.8, D); }
+    for (let s = S.ash - off; s > s0 + 0.4; s -= J) { if (s >= s1 - 0.4) continue; const yy = top + sagAt(s); ctx.fillRect(tip + s - 0.4, yy, 0.8, D); }
     // fine grain, about ±3 %
-    const r = rng(0xa5 + Math.round(S.ash * 0));
+    const r = rng(0xa5 + S.gen);
     for (let k = 0, s = S.ash - 1.5; s > s0 && k < 60; k++, s -= 1.7) {
       if (s > s1) continue; const v = r(), yy = top + sagAt(s) + 1.5 + r() * (D - 3);
       ctx.fillStyle = v > 0.5 ? 'rgba(255,250,240,0.035)' : 'rgba(20,16,14,0.05)'; ctx.fillRect(tip + s, yy, 1, 1);
     }
     ctx.globalAlpha = 1;
   }
-  function drawChain(x, y, len, ang, al) { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); drawLinks(0, 0, len, al); ctx.restore(); }
-  function drawLinks(x, y, len, al) {
-    const D = Lyt.ashD, g = ctx.createLinearGradient(0, y, 0, y + D);
+  function drawChain(x, y, len, ang, al, seed) { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); drawLinks(0, 0, len, al, seed); ctx.restore(); }
+  function drawLinks(x, y, len, al, seed = 0) {
+    const D = Lyt.ashD, J = Lyt.joint, g = ctx.createLinearGradient(0, y, 0, y + D);
     g.addColorStop(0, COLOR.ash[0]); g.addColorStop(0.5, COLOR.ash[1]); g.addColorStop(1, COLOR.ash[2]);
-    ctx.globalAlpha = Math.max(0, al); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, len, D, 2); ctx.fill();
-    ctx.fillStyle = COLOR.seam; for (let s = Lyt.joint; s < len - 0.5; s += Lyt.joint) ctx.fillRect(x + s - 0.4, y, 0.8, D);
+    ctx.globalAlpha = Math.max(0, al);
+    for (let s = 0, k = 0; s < len - 0.05; s += J, k++) {
+      const e = Math.min(len, s + J), h = seed + k * 13.7, eT = (hash1(h) - 0.5) * 0.9, eB = (hash1(h + 3.1) - 0.5) * 1.1;
+      ctx.beginPath(); ctx.moveTo(x + s, y + eT); ctx.lineTo(x + e, y + eT * 0.6); ctx.lineTo(x + e, y + D + eB * 0.6); ctx.lineTo(x + s, y + D + eB); ctx.closePath();
+      ctx.fillStyle = g; ctx.fill();
+      const t = hash1(h + 7.7) - 0.5; ctx.fillStyle = t > 0 ? 'rgba(255,250,240,' + (t * 0.10).toFixed(3) + ')' : 'rgba(20,16,14,' + (-t * 0.14).toFixed(3) + ')'; ctx.fill();
+    }
+    ctx.fillStyle = COLOR.seam; for (let s = J; s < len - 0.5; s += J) ctx.fillRect(x + s - 0.4, y, 0.8, D);
     ctx.globalAlpha = 1;
   }
+
 
   // ---------- sound: each event rendered once (xorshift noise through simple filters), scaled to its peak ----------
   let audio = null, soundOn = true;
