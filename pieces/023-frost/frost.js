@@ -151,7 +151,7 @@ const FS = [
 '  // amber heat core (alpha <= 0.38) and idle micro dot',
 '  float core=exp(-dSrc*dSrc/(2.0*pow(26.0*uK,2.0)));',
 '  float coreIn=exp(-dSrc*dSrc/(2.0*pow(7.0*uK,2.0)));',
-'  col+=amber*(0.38*core*uAmber+0.22*coreIn*uAmber)*inside;',
+'  col+=amber*(0.30*core*uAmber+0.04*coreIn*uAmber)*inside;',
 '  float idleHint=exp(-dot(c-vec2(0.0,26.0*uK),c-vec2(0.0,26.0*uK))/(2.0*pow(60.0*uK,2.0)));',
 '  col+=amber*0.035*idleHint*uIdle*inside;',
 '  // confirm sweep along the inner edge',
@@ -167,7 +167,7 @@ const FS = [
 
 // ---------- mount ----------
 export function mountFrost(host, opts = {}) {
-  const still = !!(opts.og || opts.rec || opts.card), demoQ = !!opts.demo;
+  const still = !!(opts.og || opts.card), recQ = !!opts.rec, demoQ = !!opts.demo || recQ;
   const reduced = !still && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const soundBtn = opts.soundEl;
   const offs = []; const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); offs[offs.length] = () => el.removeEventListener(ev, fn, o); };
@@ -203,6 +203,7 @@ export function mountFrost(host, opts = {}) {
   btn.type = 'button'; btn.setAttribute('aria-label', 'Hold to unlock');
   const canvas = document.createElement('canvas'); canvas.className = 'fr-frost'; canvas.setAttribute('aria-hidden', 'true'); panel.appendChild(canvas);
   const ring = mk('fr-ring', panel);
+  const lab = document.createElement('canvas'); lab.className = 'fr-frost fr-label'; lab.setAttribute('aria-hidden', 'true'); panel.appendChild(lab);
   const brand = mk('fr-t fr-brand', body, 'LUMEN'), name = mk('fr-t fr-name', body, 'Frost'), no = mk('fr-t fr-no', body, 'N\u00BA 023');
   const status = mk('fr-status', body);
   const live = mk('sr', root, ''); live.setAttribute('aria-live', 'polite'); live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
@@ -234,6 +235,8 @@ export function mountFrost(host, opts = {}) {
     const bx = (B.cx - B.w / 2 - P.x) * u, by = (B.cy - B.h / 2 - P.y) * u;
     Object.assign(btn.style, { left: bx + 'px', top: by + 'px', width: B.w * u + 'px', height: B.h * u + 'px', borderRadius: B.r * u + 'px' });
     Object.assign(canvas.style, { left: bx - H * u + 'px', top: by - H * u + 'px', width: (B.w + 2 * H) * u + 'px', height: (B.h + 2 * H) * u + 'px' });
+    Object.assign(lab.style, { left: bx - H * u + 'px', top: by - H * u + 'px', width: (B.w + 2 * H) * u + 'px', height: (B.h + 2 * H) * u + 'px' });
+    lab.width = canvas.width; lab.height = canvas.height;
     Object.assign(ring.style, { left: bx - 4 + 'px', top: by - 4 + 'px', width: B.w * u + 8 + 'px', height: B.h * u + 8 + 'px', borderRadius: (B.r * u + 4) + 'px' });
     canvas.width = Math.round((B.w + 2 * H) * u * dpr); canvas.height = Math.round((B.h + 2 * H) * u * dpr);
     const e = Ly.edge;
@@ -245,6 +248,7 @@ export function mountFrost(host, opts = {}) {
     status.style.left = (e * u + nw + 14 * u) + 'px'; status.style.top = ((Ly.bh - e - 11) * u) + 'px';
     hint.style.top = (top + bh + 24) + 'px';
     paintButton();
+    paintLabel();
     if (gl) uploadTex();
     render();
   }
@@ -298,8 +302,33 @@ export function mountFrost(host, opts = {}) {
     const icon = 18 * k, gap = 12 * k;
     const total = icon + gap + tw;
     const x0 = bx + (bw - total) / 2, yc = by + bh / 2;
-    lock(g, x0, yc - icon / 2, icon, unlocked, unlocked ? '#E8E6E1' : '#B9BCC2');
+  }
+
+  function paintLabel() {
+    const k = u * dpr;
+    if (lab.width !== canvas.width || lab.height !== canvas.height) { lab.width = canvas.width; lab.height = canvas.height; }
+    const g = lab.getContext('2d'); g.clearRect(0, 0, lab.width, lab.height);
+    const bx = H * k, by = H * k, bw = B.w * k, bh = B.h * k;
+    const unlocked = labelState === 'unlocked';
+    const label = unlocked ? 'UNLOCKED' : 'HOLD TO UNLOCK';
+    g.font = '500 ' + (15 * u * dpr) + 'px "Inter Var", ui-sans-serif, system-ui, sans-serif';
+    try { g.letterSpacing = (15 * u * dpr * 0.08) + 'px'; } catch (e) {}
+    const tw = g.measureText(label).width;
+    const icon = 18 * k, gap = 12 * k;
+    const total = icon + gap + tw;
+    const x0 = bx + (bw - total) / 2, yc = by + bh / 2;
+    g.save(); rr(g, bx, by, bw, bh, B.r * k); g.clip();
+    if (!unlocked) {
+      g.save(); g.filter = 'blur(' + (3.2 * k) + 'px)'; g.globalAlpha = 0.95;
+      for (let i = 0; i < 4; i++) {
+        lock(g, x0, yc - icon / 2, icon, unlocked, '#0B0D10');
+        g.fillStyle = '#0B0D10'; g.textBaseline = 'middle'; g.fillText(label, x0 + icon + gap, yc + 0.5 * k);
+      }
+      g.restore();
+    }
+    lock(g, x0, yc - icon / 2, icon, unlocked, unlocked ? '#E8E6E1' : '#E3E6EA');
     g.fillStyle = COLOR.text; g.textBaseline = 'middle'; g.fillText(label, x0 + icon + gap, yc + 0.5 * k);
+    g.restore();
   }
 
   // ---------- GL ----------
@@ -336,7 +365,7 @@ export function mountFrost(host, opts = {}) {
     heat: 0, heatAtRelease: 0, amber: 0, releaseT: 0, unlockedT: 0, resetT: 0,
     refFrom: 0, demo: demoQ, demoT: 0, nextDemo: 0, crackleAt: 0, lastMelt: 0,
   };
-  function setLabel(s) { if (labelState !== s) { labelState = s; paintButton(); uploadTex(); } }
+  function setLabel(s) { if (labelState !== s) { labelState = s; paintButton(); uploadTex(); paintLabel(); } }
   function announce(s) { live.textContent = s; }
 
   function heatFront(p) { return 1.36 * Math.pow(clamp(p, 0, 1), 0.8); }
@@ -511,7 +540,7 @@ export function mountFrost(host, opts = {}) {
       f.globalCompositeOperation = 'destination-out'; f.fillStyle = 'rgba(0,0,0,' + (1 - U2.ref) + ')'; f.fillRect(0, 0, fallback.width, fallback.height);
     }
     g.drawImage(fallback, 0, 0);
-    if (S.amber > 0.01) { const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 26 * k); grd.addColorStop(0, 'rgba(255,181,71,' + 0.38 * S.amber + ')'); grd.addColorStop(1, 'rgba(255,181,71,0)'); g.fillStyle = grd; g.fillRect(0, 0, canvas.width, canvas.height); }
+    if (S.amber > 0.01) { const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 26 * k); grd.addColorStop(0, 'rgba(255,181,71,' + 0.34 * S.amber + ')'); grd.addColorStop(1, 'rgba(255,181,71,0)'); g.fillStyle = grd; g.fillRect(0, 0, canvas.width, canvas.height); }
   }
 
   // ---------- sound ----------
@@ -521,10 +550,10 @@ export function mountFrost(host, opts = {}) {
     if (!ctx) {
       ctx = new AC({ latencyHint: 'interactive' });
       master = ctx.createGain(); master.gain.value = 0;
-      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -26; lim.knee.value = 2; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.1;
-      // brickwall ceiling at -22.5 dBFS (sample-wise soft knee from -24 dBFS), catches any transient the compressor lets through
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -26.5; lim.knee.value = 2; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.1;
+      // brickwall ceiling at -23 dBFS (sample-wise soft knee from -24.5 dBFS), catches any transient the compressor lets through
       const wall = ctx.createWaveShaper(); const N = 8192, curve = new Float32Array(N);
-      const knee = Math.pow(10, -24 / 20), ceil = Math.pow(10, -22.5 / 20);
+      const knee = Math.pow(10, -24.5 / 20), ceil = Math.pow(10, -23 / 20);
       for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * 2 - 1, a = Math.abs(x); const y = a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee)); curve[i] = Math.sign(x) * y; }
       wall.curve = curve; wall.oversample = '4x';
       master.connect(lim); lim.connect(wall); wall.connect(ctx.destination);
@@ -645,9 +674,89 @@ export function mountFrost(host, opts = {}) {
     return { t: S.demoT, phase: S.phase };
   }
 
+
+  // ---------- offline soundtrack of one 7.5 s demo loop (for ?rec capture) ----------
+  async function renderLoopAudio(sampleRate = 48000) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OAC(2, Math.round(LOOP * sampleRate), sampleRate);
+    const master = oc.createGain(); master.gain.value = 1;
+    const lim = oc.createDynamicsCompressor(); lim.threshold.value = -26.5; lim.knee.value = 2; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.1;
+    const wall = oc.createWaveShaper(); const N = 8192, curve = new Float32Array(N);
+    const knee = Math.pow(10, -24.5 / 20), ceil = Math.pow(10, -23 / 20);
+    for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * 2 - 1, a = Math.abs(x); const y = a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee)); curve[i] = Math.sign(x) * y; }
+    wall.curve = curve; wall.oversample = '4x';
+    master.connect(lim); lim.connect(wall); wall.connect(oc.destination);
+    const fade = oc.createGain(); fade.gain.value = 0.85; master.connect = master.connect; // master receives voices
+    // master gain 0.85 as in the live chain
+    const pre = oc.createGain(); pre.gain.value = 0.85; pre.connect(master);
+    const n = Math.round(sampleRate * 1.0); const nb = oc.createBuffer(1, n, sampleRate); const d = nb.getChannelData(0), rr = xorshift(21);
+    for (let i = 0; i < n; i++) d[i] = rr();
+    const rnd = xorshift(0x0230);
+    const crackle = t => {
+      const src = oc.createBufferSource(); src.buffer = nb;
+      const bp = oc.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 4500 + Math.abs(rnd()) * 4000; bp.Q.value = 3.5;
+      const gn = oc.createGain(); const peak = 0.0095 * (0.6 + Math.abs(rnd()) * 0.4);
+      gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(peak, t + 0.0015); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
+      src.connect(bp); bp.connect(gn); gn.connect(pre); src.start(t, Math.abs(rnd()) * 0.8); src.stop(t + 0.03);
+    };
+    const hums = [];
+    const humStart = t => {
+      const o = oc.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(220, t + HOLD.confirm);
+      const gn = oc.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(0.012, t + 0.25);
+      o.connect(gn); gn.connect(pre); o.start(t); hums[hums.length] = { o, gn };
+    };
+    const humStop = t => { const h = hums.length ? hums.splice(hums.length - 1, 1)[0] : null; if (!h) return; h.gn.gain.setTargetAtTime(0.0001, t, 0.05); h.o.stop(t + 0.3); };
+    const hiss = t => {
+      const src = oc.createBufferSource(); src.buffer = nb;
+      const bp = oc.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.setValueAtTime(6000, t); bp.frequency.exponentialRampToValueAtTime(3000, t + 0.22);
+      const gn = oc.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(0.010, t + 0.04); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      src.connect(bp); bp.connect(gn); gn.connect(pre); src.start(t); src.stop(t + 0.25);
+    };
+    const chime = t0 => {
+      humStop(t0);
+      const t = t0 + 0.005;
+      for (const [f, a, dd] of [[587.3, 0.0052, 0.65], [880, 0.0037, 0.6], [881.5, 0.0021, 0.6]]) {
+        const o = oc.createOscillator(); o.frequency.value = f; const gn = oc.createGain();
+        gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(a, t + 0.006); gn.gain.exponentialRampToValueAtTime(0.0001, t + dd);
+        o.connect(gn); gn.connect(pre); o.start(t); o.stop(t + dd + 0.05);
+      }
+    };
+    // simulate the demo at the fixed 1/240 s step to place crackles exactly as the live loop would
+    const sv = { phase: 'idle', holdT: 0, demoT: 0, idx: 0 };
+    let next = 0;
+    const steps = Math.round(LOOP / STEP);
+    for (let i = 1; i <= steps; i++) {
+      const prev = sv.demoT; sv.demoT = mod(sv.demoT + STEP, LOOP);
+      const now = i * STEP;
+      if (sv.demoT < prev) { sv.idx = 0; sv.phase = 'idle'; }
+      while (sv.idx < DEMO.length && DEMO[sv.idx][0] <= sv.demoT) {
+        const ev = DEMO[sv.idx];
+        if (ev[1] === 'down') { if (sv.phase === 'refrost' || sv.phase === 'idle') { sv.phase = 'holding'; if (sv.phase === 'holding' && sv.holdT === 0) {} sv.holdT = 0; humStart(now); next = 0; } }
+        else if (sv.phase === 'holding') { sv.phase = 'refrost'; humStop(now); hiss(now); }
+        sv.idx++;
+      }
+      if (prev < 5.60 && sv.demoT >= 5.60 && sv.phase === 'unlocked') { sv.phase = 'reset'; hiss(now); }
+      if (sv.phase === 'holding') {
+        sv.holdT += STEP;
+        if (sv.holdT >= HOLD.confirm) { sv.phase = 'unlocked'; chime(now); }
+        else { next -= STEP; if (next <= 0) { crackle(now); next = 0.09 + Math.abs(rnd()) * 0.07; } }
+      } else if (sv.phase === 'refrost') { sv.rel = (sv.rel || 0) + STEP; if (sv.rel >= HOLD.refrost) { sv.phase = 'idle'; sv.rel = 0; } }
+      else if (sv.phase === 'reset') { sv.rst = (sv.rst || 0) + STEP; if (sv.rst >= HOLD.reset) { sv.phase = 'idle'; sv.rst = 0; } }
+    }
+    const buf = await oc.startRendering();
+    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    let pk = 0; for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+    const out = new Float32Array(L.length * 2);
+    for (let i = 0; i < L.length; i++) { out[2 * i] = L[i]; out[2 * i + 1] = R[i]; }
+    let bin = ''; const bytes = new Uint8Array(out.buffer); for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return { sampleRate, frames: L.length, peak: pk, pcm: btoa(bin) };
+  }
+
   const api = {
     ready: null,
     pose,
+    renderLoopAudio,
+    step(n) { return pose(n / 30); },
     get fps() { return fps; },
     get webgl() { return !!gl; },
     state() { return { phase: S.phase, holdT: S.holdT, heat: S.heat, demoT: S.demoT, label: labelState, amber: S.amber }; },
