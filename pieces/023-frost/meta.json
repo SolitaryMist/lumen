@@ -1,9 +1,9 @@
 {
-  "id": "021-frost",
-  "number": "021",
+  "id": "023-frost",
+  "number": "023",
   "title": "Frost",
   "subtitle": "A frosted button that clears under warmth to confirm an action.",
   "subtitle_zh": "按住融霜才解锁的确认按钮。",
-  "date": "2026-12-23",
+  "date": "2026-12-27",
   "tags": ["button", "frost", "shader", "audio"]
 }

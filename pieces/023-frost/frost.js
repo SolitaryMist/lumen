@@ -1,13 +1,20 @@
-// Lumen 021 · Frost — a hold-to-confirm button under a thin layer of frost.
+// Lumen 023 · Frost — a hold-to-confirm button under a thin layer of frost.
 // Idle: Voronoi crystal frost covers a deep charcoal glass button. Press and hold: one amber heat core at the press point
 // spreads warmth, the frost retreats along the crystal boundaries, and after 1.40 s the button clears and unlocks.
 // Release early: the heat goes out in 180 ms and the frost grows back from the outer edge in about 0.55 s.
 
-// ---------- constants (021 design spec) ----------
+// ---------- constants (023 design spec) ----------
 export const LAND = {
   bw: 720, bh: 432, br: 28, edge: 28,
   panel: { x: 52, y: 76, w: 616, h: 260, r: 22 },
   btn: { cx: 360, cy: 206, w: 340, h: 96, r: 22 },
+  halo: 12,
+};
+// portrait card for phones held upright and for the 4:5 card: taller body, larger hold target
+export const PORT = {
+  bw: 360, bh: 450, br: 24, edge: 24,
+  panel: { x: 18, y: 84, w: 324, h: 262, r: 20 },
+  btn: { cx: 180, cy: 215, w: 281, h: 118, r: 26 },
   halo: 12,
 };
 export const COLOR = {
@@ -29,6 +36,7 @@ export const DEMO = [
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sstep = (e0, e1, x) => { const c = clamp((x - e0) / (e1 - e0), 0, 1); return c * c * (3 - 2 * c); };
 const mod = (a, b) => ((a % b) + b) % b;
+const sndRnd = xorshift(0x0230);
 function xorshift(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296 * 2 - 1; }; }
 
 // ---------- shaders ----------
@@ -51,10 +59,12 @@ const FS = [
 'uniform float uIdle;',  // idle micro dot
 'uniform float uSweep;', // confirm sweep -1..2
 'uniform float uSeed;',
+'uniform float uRimK;',
+'uniform float uRed;',
 'vec2 h2(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}',
 'float h1(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*24634.6345);}',
 'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float a=h1(i),b=h1(i+vec2(1.0,0.0)),c=h1(i+vec2(0.0,1.0)),d=h1(i+vec2(1.0,1.0));return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}',
-'float fbm(vec2 p){return 0.55*noise(p)+0.28*noise(p*2.07+3.1)+0.17*noise(p*4.13+7.7);}',
+'float fbm(vec2 p){return 0.62*noise(p)+0.38*noise(p*1.9+3.1);}',
 // returns (F1, F2-F1, cell id)
 'vec3 voro(vec2 p){vec2 n=floor(p),f=fract(p);float f1=8.0,f2=8.0,id=0.0;for(int j=-1;j<=1;j++){for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j));vec2 o=h2(n+g);vec2 r=g+o-f;float d=dot(r,r);if(d<f1){f2=f1;f1=d;id=h1(n+g+5.3);}else if(d<f2){f2=d;}}}return vec3(sqrt(f1),sqrt(f2)-sqrt(f1),id);}',
 'float rbox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r;}',
@@ -67,7 +77,7 @@ const FS = [
 '  float inside=1.0-sstep(-0.75,0.75,sd);',
 '  // frost height field: large cells (~24u) set melt order, fine crystals (~6u) set the matte grain',
 '  vec3 big=voro(q/24.0+uSeed);',
-'  vec3 fine=voro(q/6.0+uSeed*1.7+11.0);',
+'  vec3 fine=voro(q/10.0+uSeed*1.7+11.0);',
 '  float edgeBig=sstep(0.0,0.16,big.y);',
 '  float edgeFine=sstep(0.0,0.22,fine.y);',
 '  float hC=clamp(0.18+0.46*edgeBig+0.2*(big.x)+0.16*edgeFine*fine.x+0.12*(fbm(q/9.0)-0.5),0.0,1.0);',
@@ -76,29 +86,37 @@ const FS = [
 '  float far=0.0;for(int j=0;j<2;j++){for(int i=0;i<2;i++){vec2 k=vec2(i==0?-bu.x:bu.x,j==0?-bu.y:bu.y);far=max(far,length(k-s));}}',
 '  float dist=length(c-s)/max(far,1.0);',
 '  float melt=sstep(hC-0.14,hC+0.04,uHeat-dist*1.02);',
+'  float redMelt=sstep(0.0,1.0,(uHeat/1.36)*1.25-0.12-0.18*hC);',
+'  if(uRed>0.5){melt=redMelt;}',
 '  if(uMode>0.5&&uMode<1.5){',
 '    float m2=sstep(hC-0.14,hC+0.04,uHeat-dist*1.02);',            // melted mask at the moment of release
 '    float front=(1.0-uRef)*1.2-0.12;',                              // frost front travels from the outer edge inward
-'    float again=sstep(front-0.05,front+0.07,(1.0-dist)+0.16*(hC-0.5)+0.06*(fine.x-0.5));', // 1 = frosted again
-'    melt=m2*again;',
+'    float again=sstep(front-0.07,front+0.12,(1.0-dist)+0.16*(hC-0.5)+0.06*(fine.x-0.5));', // 1 = not yet reached by the front
+'    float veil=sstep(0.0,0.55,uRef)*(0.62+0.2*hC);',                                       // thin new frost over the open area
+'    melt=m2*again*(1.0-veil);',
+'    if(uRed>0.5){melt=sstep(hC-0.14,hC+0.04,uHeat-dist*1.02)*(1.0-sstep(0.0,1.0,uRef));}',
 '  }',
 '  if(uMode>1.5&&uMode<2.5){',
 '    // reset: frost creeps in from the four corners toward the centre',
 '    vec2 cn=abs(c)/bu;float fromCorner=length(vec2(1.0)-cn)/1.4142;',  // 0 at corner, 1 at centre
 '    float g=uRef*1.35;',
-'    float fr=sstep(hC*0.25-0.1,hC*0.25+0.12,g-fromCorner);',
-'    melt=1.0-fr;',
+'    float fr=sstep(hC*0.3-0.16,hC*0.3+0.2,g-fromCorner);',
+'    float rveil=sstep(0.0,0.28,uRef)*(1.0-sstep(0.62,1.0,uRef))*(0.5+0.22*hC);',
+'    melt=(1.0-fr)*(1.0-rveil);',
+'    if(uRed>0.5){melt=1.0-sstep(0.0,1.0,uRef);}',
 '  }',
 '  if(uMode>2.5){melt=1.0;}',
 '  float frost=1.0-melt;',
 '  // halo outside the button: only faint frost bloom',
-'  float haloMask=(1.0-inside)*sstep(12.0*uK,0.0,sd)*0.55;',
+'  float rimOut=(1.0-inside)*sstep(2.0*uK,0.4*uK,sd)*(0.35+0.65*(1.0-edgeFine))*(0.5+0.5*fine.x);',
 '  // frost colour and matte',
-'  float grain=fbm(q/2.2);',
-'  float alpha=mix(0.52,0.78,clamp(0.45*grain+0.35*(1.0-edgeBig)+0.3*fine.x,0.0,1.0));',
+'  float grain=fbm(q/4.5);',
+'  float alpha=mix(0.38,0.58,clamp(0.45*grain+0.35*(1.0-edgeBig)+0.3*fine.x,0.0,1.0));',
+'  float border=(1.0-edgeBig)*0.7+(1.0-edgeFine)*0.25;',
+'  alpha=clamp(alpha+border*0.08,0.0,0.66);',
 '  alpha*=frost;',
-'  vec3 frostCol=vec3(0.8627,0.9020,0.9490);',
-'  frostCol*=0.9+0.16*grain+0.1*(1.0-edgeFine);',
+'  vec3 frostCol=vec3(0.8471,0.8941,0.9490);',
+'  frostCol*=0.88+0.12*grain+0.06*(1.0-edgeFine)+0.08*border;',
 '  // 5-tap refraction of the button beneath',
 '  vec2 nrm=vec2(fbm(q/5.0+1.3)-0.5,fbm(q/5.0+8.1)-0.5);',
 '  vec2 o=(2.2*uK)*nrm*2.0*frost;',
@@ -114,6 +132,9 @@ const FS = [
 '  // melting front: narrow band where melt in [0.15,0.85], with faint chromatic offset',
 '  float band=sstep(0.15,0.4,melt)*(1.0-sstep(0.6,0.85,melt));',
 '  band*=sstep(0.001,0.02,uHeat);',
+'  if(uMode>0.5&&uMode<1.5){band=sstep(0.2,0.5,melt)*(1.0-sstep(0.55,0.9,melt))*0.45;}',
+'  if(uMode>1.5&&uMode<2.5){band=sstep(0.12,0.45,frost)*(1.0-sstep(0.55,0.92,frost))*0.14;}',
+'  band*=uRimK;',,
 '  float ch=1.2*uK;',
 '  vec2 dir=normalize(c-s+vec2(0.001));',
 '  float mR=texture2D(uTex,uv).r;',
@@ -124,15 +145,15 @@ const FS = [
 '  float dSrc=length(c-s);',
 '  rim+=amber*band*0.22*exp(-dSrc/(70.0*uK));',
 '  // composite frost',
-'  float a=alpha*inside+haloMask*frost*0.5;',
+'  float a=alpha*inside+rimOut*frost*0.7;',
 '  vec3 col=mix(under,frostCol,clamp(a,0.0,0.92));',
 '  col+=rim*inside;',
 '  // amber heat core (alpha <= 0.38) and idle micro dot',
 '  float core=exp(-dSrc*dSrc/(2.0*pow(26.0*uK,2.0)));',
 '  float coreIn=exp(-dSrc*dSrc/(2.0*pow(7.0*uK,2.0)));',
 '  col+=amber*(0.38*core*uAmber+0.22*coreIn*uAmber)*inside;',
-'  float idle=exp(-dot(c,c)/(2.0*pow(5.0*uK,2.0)));',
-'  col+=amber*0.08*idle*uIdle*inside;',
+'  float idleHint=exp(-dot(c-vec2(0.0,26.0*uK),c-vec2(0.0,26.0*uK))/(2.0*pow(60.0*uK,2.0)));',
+'  col+=amber*0.035*idleHint*uIdle*inside;',
 '  // confirm sweep along the inner edge',
 '  if(uSweep>-0.5){',
 '    float sx=(c.x/bu.x)*0.5+0.5;',
@@ -182,7 +203,7 @@ export function mountFrost(host, opts = {}) {
   btn.type = 'button'; btn.setAttribute('aria-label', 'Hold to unlock');
   const canvas = document.createElement('canvas'); canvas.className = 'fr-frost'; canvas.setAttribute('aria-hidden', 'true'); panel.appendChild(canvas);
   const ring = mk('fr-ring', panel);
-  const brand = mk('fr-t fr-brand', body, 'LUMEN'), name = mk('fr-t fr-name', body, 'Frost'), no = mk('fr-t fr-no', body, 'N\u00BA 021');
+  const brand = mk('fr-t fr-brand', body, 'LUMEN'), name = mk('fr-t fr-name', body, 'Frost'), no = mk('fr-t fr-no', body, 'N\u00BA 023');
   const status = mk('fr-status', body);
   const live = mk('sr', root, ''); live.setAttribute('aria-live', 'polite'); live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)';
   const hint = mk('fr-hint', root, 'Press and hold to melt the frost');
@@ -200,26 +221,28 @@ export function mountFrost(host, opts = {}) {
   // ---------- layout ----------
   let u = 1, dpr = 1, top = 0, left = 0;
   const BASE = 0.864;
-  const B = LAND.btn, H = LAND.halo, P = LAND.panel;
+  let Ly = LAND, B = LAND.btn, H = LAND.halo, P = LAND.panel;
   function layout() {
     const vw = host.clientWidth || innerWidth, vh = host.clientHeight || innerHeight;
-    u = Math.min((vh * 0.8) / LAND.bh, (vw * 0.92) / LAND.bw);
+    const portrait = (vw < 600 && vh > vw) || !!opts.card;
+    Ly = portrait ? PORT : LAND; B = Ly.btn; H = Ly.halo; P = Ly.panel;
+    u = portrait ? Math.min((vh * 0.82) / Ly.bh, (vw - 24) / Ly.bw) : Math.min((vh * 0.8) / Ly.bh, (vw * 0.92) / Ly.bw);
     dpr = Math.min(DPR_MAX, devicePixelRatio || 1);
-    const bw = LAND.bw * u, bh = LAND.bh * u; left = (vw - bw) / 2; top = (vh - bh) / 2;
-    Object.assign(body.style, { left: left + 'px', top: top + 'px', width: bw + 'px', height: bh + 'px', borderRadius: LAND.br * u + 'px', backgroundSize: 'auto, auto, auto, 128px 128px' });
+    const bw = Ly.bw * u, bh = Ly.bh * u; left = (vw - bw) / 2; top = (vh - bh) / 2;
+    Object.assign(body.style, { left: left + 'px', top: top + 'px', width: bw + 'px', height: bh + 'px', borderRadius: Ly.br * u + 'px', backgroundSize: 'auto, auto, auto, 128px 128px' });
     Object.assign(panel.style, { left: P.x * u + 'px', top: P.y * u + 'px', width: P.w * u + 'px', height: P.h * u + 'px', borderRadius: P.r * u + 'px' });
     const bx = (B.cx - B.w / 2 - P.x) * u, by = (B.cy - B.h / 2 - P.y) * u;
     Object.assign(btn.style, { left: bx + 'px', top: by + 'px', width: B.w * u + 'px', height: B.h * u + 'px', borderRadius: B.r * u + 'px' });
     Object.assign(canvas.style, { left: bx - H * u + 'px', top: by - H * u + 'px', width: (B.w + 2 * H) * u + 'px', height: (B.h + 2 * H) * u + 'px' });
     Object.assign(ring.style, { left: bx - 4 + 'px', top: by - 4 + 'px', width: B.w * u + 8 + 'px', height: B.h * u + 8 + 'px', borderRadius: (B.r * u + 4) + 'px' });
     canvas.width = Math.round((B.w + 2 * H) * u * dpr); canvas.height = Math.round((B.h + 2 * H) * u * dpr);
-    const e = LAND.edge;
+    const e = Ly.edge;
     brand.style.left = e * u + 'px'; brand.style.top = e * u + 'px';
     const nfs = clamp(32 * u, 22, 32);
-    name.style.fontSize = nfs + 'px'; name.style.left = e * u + 'px'; name.style.top = (LAND.bh - e) * u - BASE * nfs + 'px';
-    no.style.right = e * u + 'px'; no.style.left = 'auto'; no.style.top = ((LAND.bh - e) * u - BASE * 13) + 'px';
+    name.style.fontSize = nfs + 'px'; name.style.left = e * u + 'px'; name.style.top = (Ly.bh - e) * u - BASE * nfs + 'px';
+    no.style.right = e * u + 'px'; no.style.left = 'auto'; no.style.top = ((Ly.bh - e) * u - BASE * 13) + 'px';
     const nw = name.getBoundingClientRect().width;
-    status.style.left = (e * u + nw + 14 * u) + 'px'; status.style.top = ((LAND.bh - e - 11) * u) + 'px';
+    status.style.left = (e * u + nw + 14 * u) + 'px'; status.style.top = ((Ly.bh - e - 11) * u) + 'px';
     hint.style.top = (top + bh + 24) + 'px';
     paintButton();
     if (gl) uploadTex();
@@ -293,7 +316,7 @@ export function mountFrost(host, opts = {}) {
       gl.useProgram(prog);
       const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      for (const n of ['uTex', 'uSize', 'uK', 'uHalo', 'uBtn', 'uRad', 'uSrc', 'uHeat', 'uRef', 'uMode', 'uAmber', 'uIdle', 'uSweep', 'uSeed']) uni[n] = gl.getUniformLocation(prog, n);
+      for (const n of ['uTex', 'uSize', 'uK', 'uHalo', 'uBtn', 'uRad', 'uSrc', 'uHeat', 'uRef', 'uMode', 'uAmber', 'uIdle', 'uSweep', 'uSeed', 'uRimK', 'uRed']) uni[n] = gl.getUniformLocation(prog, n);
       texGL = gl.createTexture();
       return true;
     } catch (e) { console.warn('frost: shader unavailable, using 2D fallback', e.message); gl = null; return false; }
@@ -359,12 +382,20 @@ export function mountFrost(host, opts = {}) {
 
   // demo timeline
   let soundDemo = false, demoIdx = 0, demoCycle = -1;
+  function resetAll() { S.phase = 'idle'; S.held = false; S.heat = 0; S.amber = 0; S.holdT = 0; S.releaseT = 0; S.unlockedT = 0; S.resetT = 0; setLabel('hold'); }
+  // fixed-step demo clock: the loop time only advances in 1/240 s steps, so every cycle is identical
+  const STEP = 1 / 240;
+  let demoAcc = 0;
   function demoAdvance(dt) {
+    demoAcc += dt;
+    while (demoAcc >= STEP) { demoAcc -= STEP; demoStep(STEP); }
+  }
+  function demoStep(dt) {
     const prev = S.demoT; S.demoT = mod(S.demoT + dt, LOOP);
-    if (S.demoT < prev) { demoIdx = 0; S.phase = 'idle'; S.held = false; S.heat = 0; S.amber = 0; setLabel('hold'); }
+    if (S.demoT < prev || S.demoT < 1e-9) { demoIdx = 0; resetAll(); S.demoT = S.demoT < 1e-9 ? 0 : S.demoT; }
     while (demoIdx < DEMO.length && DEMO[demoIdx][0] <= S.demoT) {
       const ev = DEMO[demoIdx];
-      if (ev[1] === 'down') { if (S.phase === 'refrost' || S.phase === 'idle') press(ev[2], ev[3], 'demo'); }
+      if (ev[1] === 'down') { if (S.phase === 'refrost' || S.phase === 'idle') press(B.cx, B.cy, 'demo'); }
       else release();
       demoIdx++;
     }
@@ -399,38 +430,88 @@ export function mountFrost(host, opts = {}) {
       gl.uniform1f(uni.uHeat, U2.heat); gl.uniform1f(uni.uRef, U2.ref); gl.uniform1f(uni.uMode, U2.mode);
       gl.uniform1f(uni.uAmber, S.amber); gl.uniform1f(uni.uIdle, U2.idle * (1 - S.amber)); gl.uniform1f(uni.uSweep, U2.sweep);
       gl.uniform1f(uni.uSeed, 2.1);
+      gl.uniform1f(uni.uRimK, reduced ? 0.35 : 1);
+      gl.uniform1f(uni.uRed, reduced ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } else renderFallback(U2);
   }
-  // 2D fallback: frost is a pre-baked overlay; melt is approximated by clearing with destination-out
-  function renderFallback(U2) {
-    const g = canvas.getContext('2d'); if (!g) return;
-    g.globalCompositeOperation = 'source-over';
-    g.drawImage(tex, 0, 0);
-    const k = canvas.width / (B.w + 2 * H);
-    if (!fallback) {
-      fallback = document.createElement('canvas');
+  // 2D fallback: pre-baked frost with Voronoi crystal borders; melting clears cells whose centre is reached by the heat front
+  let fbTex = null, fbCells = null, fbKey = '';
+  function bakeFallback(k) {
+    const W = canvas.width, Hh = canvas.height, key = W + 'x' + Hh;
+    if (fbKey === key) return;
+    fbKey = key;
+    const cell = 22 * k;                       // crystal size in device px (>= 3 px periods on screen)
+    const cols = Math.ceil(W / cell) + 2, rows = Math.ceil(Hh / cell) + 2;
+    const rnd = xorshift(0x023);
+    const pts = [];
+    for (let j = -1; j < rows; j++) for (let i = -1; i < cols; i++) pts[pts.length] = [(i + 0.5 + 0.36 * rnd()) * cell, (j + 0.5 + 0.36 * rnd()) * cell, 0.5 + 0.5 * Math.abs(rnd())];
+    const id = new Int32Array(W * Hh), hgt = new Float32Array(W * Hh);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      let bd = 1e9, bi = 0;
+      for (let n = 0; n < pts.length; n++) { const dx = pts[n][0] - x, dy = pts[n][1] - y; const d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = n; } }
+      id[y * W + x] = bi; hgt[y * W + x] = pts[bi][2];
     }
-    fallback.width = canvas.width; fallback.height = canvas.height;
-    const f = fallback.getContext('2d');
-    const img = f.createImageData(fallback.width, fallback.height);
-    const rnd = xorshift(7);
-    for (let i = 0; i < img.data.length; i += 4) { const n = Math.abs(rnd()); img.data[i] = 220; img.data[i + 1] = 230; img.data[i + 2] = 242; img.data[i + 3] = Math.round(255 * (0.52 + 0.26 * n)); }
+    fbCells = pts;
+    fbTex = document.createElement('canvas'); fbTex.width = W; fbTex.height = Hh;
+    const f = fbTex.getContext('2d'), img = f.createImageData(W, Hh), d = img.data;
+    const grain = xorshift(0x23);
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+      const o = y * W + x, me = id[o];
+      const edge = (x + 1 < W && id[o + 1] !== me) || (y + 1 < Hh && id[o + W] !== me);
+      const n = Math.abs(grain());
+      d[o * 4] = 220; d[o * 4 + 1] = 230; d[o * 4 + 2] = 242;
+      d[o * 4 + 3] = edge ? 225 : Math.round(255 * (0.46 + 0.16 * hgt[o] + 0.08 * n));
+    }
     f.putImageData(img, 0, 0);
     f.globalCompositeOperation = 'destination-in';
     rr(f, H * k, H * k, B.w * k, B.h * k, B.r * k); f.fill();
-    // melt: erase a crystal-ish region around the source
-    let cover = 1;
-    if (U2.mode === 3) cover = 0; else if (U2.mode === 2) cover = 1 - U2.ref; else if (U2.mode === 1) cover = 1 - (1 - U2.ref) * 0 + U2.ref * 0 + (1 - Math.min(1, S.heatAtRelease / 1.3)) + U2.ref * Math.min(1, S.heatAtRelease / 1.3);
-    if (U2.mode === 0 && U2.heat > 0) {
-      f.globalCompositeOperation = 'destination-out';
-      const sx = (S.src[0] - (B.cx - B.w / 2 - H)) * k, sy = (S.src[1] - (B.cy - B.h / 2 - H)) * k;
-      const R = U2.heat / 1.3 * Math.hypot(B.w, B.h) * k * 0.62;
-      const grd = f.createRadialGradient(sx, sy, 0, sx, sy, Math.max(1, R)); grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(0.8, 'rgba(0,0,0,.95)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
-      f.fillStyle = grd; f.fillRect(0, 0, f.canvas.width, f.canvas.height);
-    } else if (cover < 1) { f.globalCompositeOperation = 'destination-out'; f.fillStyle = 'rgba(0,0,0,' + (1 - cover) + ')'; f.fillRect(0, 0, f.canvas.width, f.canvas.height); }
+    // per-cell threshold: cells near the source melt first, crystal borders first
+    fbCells = pts.map(q => ({ x: q[0], y: q[1], h: q[2] }));
+  }
+  function renderFallback(U2) {
+    const g = canvas.getContext('2d'); if (!g) return;
+    const k = canvas.width / (B.w + 2 * H);
+    bakeFallback(k);
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(tex, 0, 0);
+    if (!fallback) fallback = document.createElement('canvas');
+    fallback.width = canvas.width; fallback.height = canvas.height;
+    const f = fallback.getContext('2d');
+    f.drawImage(fbTex, 0, 0);
+    const sx = (S.src[0] - (B.cx - B.w / 2 - H)) * k, sy = (S.src[1] - (B.cy - B.h / 2 - H)) * k;
+    let far = 1;
+    for (const cx of [H * k, H * k + B.w * k]) for (const cy of [H * k, H * k + B.h * k]) far = Math.max(far, Math.hypot(cx - sx, cy - sy));
+    const R = U2.heat / 1.36 * far;
+    f.globalCompositeOperation = 'destination-out';
+    if (U2.mode === 3) { f.fillStyle = 'rgba(0,0,0,1)'; f.fillRect(0, 0, fallback.width, fallback.height); }
+    else if (U2.mode === 0 && U2.heat > 0) {
+      const grd = f.createRadialGradient(sx, sy, 0, sx, sy, Math.max(1, R));
+      grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(0.82, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      f.fillStyle = grd; f.beginPath(); f.arc(sx, sy, Math.max(1, R), 0, Math.PI * 2); f.fill();
+    } else if (U2.mode === 1) {
+      // melted area from release, veiled by returning frost, closed from the outer edge inward
+      const Rr = S.heatAtRelease / 1.36 * far;
+      f.globalCompositeOperation = 'source-over';
+      const keep = document.createElement('canvas'); keep.width = fallback.width; keep.height = fallback.height;
+      const kk = keep.getContext('2d'); kk.drawImage(fbTex, 0, 0);
+      kk.globalCompositeOperation = 'destination-out';
+      kk.fillStyle = 'rgba(0,0,0,1)'; kk.beginPath(); kk.arc(sx, sy, Math.max(1, Rr * 0.9), 0, Math.PI * 2); kk.fill();
+      const veil = 0.62 * sstep(0, 0.55, U2.ref);
+      f.clearRect(0, 0, fallback.width, fallback.height); f.drawImage(fbTex, 0, 0);
+      f.save(); f.beginPath(); f.arc(sx, sy, Math.max(1, Rr * 0.9), 0, Math.PI * 2); f.clip();
+      f.globalCompositeOperation = 'destination-out'; f.fillStyle = 'rgba(0,0,0,' + (1 - veil) * (1 - U2.ref) + ')'; f.fillRect(0, 0, fallback.width, fallback.height);
+      f.restore();
+      // front from outside: restore frost outside a shrinking radius
+      const outer = Math.max(B.w, B.h) * k * (1.1 - 1.1 * U2.ref);
+      f.globalCompositeOperation = 'source-over';
+      f.save(); f.beginPath(); f.rect(0, 0, fallback.width, fallback.height); f.arc(B.w * k / 2 + H * k, B.h * k / 2 + H * k, Math.max(0.01, outer), 0, Math.PI * 2, true); f.clip('evenodd');
+      f.drawImage(fbTex, 0, 0); f.restore();
+    } else if (U2.mode === 2) {
+      f.globalCompositeOperation = 'destination-out'; f.fillStyle = 'rgba(0,0,0,' + (1 - U2.ref) + ')'; f.fillRect(0, 0, fallback.width, fallback.height);
+    }
     g.drawImage(fallback, 0, 0);
-    if (S.amber > 0.01) { const sx = (S.src[0] - (B.cx - B.w / 2 - H)) * k, sy = (S.src[1] - (B.cy - B.h / 2 - H)) * k; const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 26 * k); grd.addColorStop(0, 'rgba(255,181,71,' + 0.38 * S.amber + ')'); grd.addColorStop(1, 'rgba(255,181,71,0)'); g.fillStyle = grd; g.fillRect(0, 0, canvas.width, canvas.height); }
+    if (S.amber > 0.01) { const grd = g.createRadialGradient(sx, sy, 0, sx, sy, 26 * k); grd.addColorStop(0, 'rgba(255,181,71,' + 0.38 * S.amber + ')'); grd.addColorStop(1, 'rgba(255,181,71,0)'); g.fillStyle = grd; g.fillRect(0, 0, canvas.width, canvas.height); }
   }
 
   // ---------- sound ----------
@@ -439,9 +520,16 @@ export function mountFrost(host, opts = {}) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     if (!ctx) {
       ctx = new AC({ latencyHint: 'interactive' });
-      master = ctx.createGain(); master.gain.value = soundOn ? 0.85 : 0;
-      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -24; lim.knee.value = 2; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.1;
-      master.connect(lim); lim.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 0;
+      const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -26; lim.knee.value = 2; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.1;
+      // brickwall ceiling at -22.5 dBFS (sample-wise soft knee from -24 dBFS), catches any transient the compressor lets through
+      const wall = ctx.createWaveShaper(); const N = 8192, curve = new Float32Array(N);
+      const knee = Math.pow(10, -24 / 20), ceil = Math.pow(10, -22.5 / 20);
+      for (let i = 0; i < N; i++) { const x = (i / (N - 1)) * 2 - 1, a = Math.abs(x); const y = a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee)); curve[i] = Math.sign(x) * y; }
+      wall.curve = curve; wall.oversample = '4x';
+      master.connect(lim); lim.connect(wall); wall.connect(ctx.destination);
+      // every new context starts silent and fades in over 80 ms, so device start-up transients never reach the output
+      if (soundOn) master.gain.setTargetAtTime(0.85, ctx.currentTime + 0.01, 0.025);
       const n = Math.round(ctx.sampleRate * 1.0); noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate); const d = noiseBuf.getChannelData(0), r = xorshift(21);
       for (let i = 0; i < n; i++) d[i] = r();
     }
@@ -452,13 +540,13 @@ export function mountFrost(host, opts = {}) {
   function crackle() {
     if (!audible()) return;
     const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noiseBuf;
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 4500 + Math.random() * 4000; bp.Q.value = 3.5;
-    const gn = ctx.createGain(); const peak = 0.0095 * (0.6 + Math.random() * 0.4);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 4500 + Math.abs(sndRnd()) * 4000; bp.Q.value = 3.5;
+    const gn = ctx.createGain(); const peak = 0.0095 * (0.6 + Math.abs(sndRnd()) * 0.4);
     gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(peak, t + 0.0015); gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.014);
-    src.connect(bp); bp.connect(gn); gn.connect(master); src.start(t, Math.random() * 0.8); src.stop(t + 0.03);
+    src.connect(bp); bp.connect(gn); gn.connect(master); src.start(t, Math.abs(sndRnd()) * 0.8); src.stop(t + 0.03);
   }
   let crackleNext = 0;
-  function crackleTick(dt) { crackleNext -= dt; if (crackleNext <= 0) { crackle(); crackleNext = 0.09 + Math.random() * 0.07; } }
+  function crackleTick(dt) { crackleNext -= dt; if (crackleNext <= 0) { crackle(); crackleNext = 0.09 + Math.abs(sndRnd()) * 0.07; } }
   function hum(start) {
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -466,7 +554,7 @@ export function mountFrost(host, opts = {}) {
       if (!audible()) return;
       if (humOsc) { try { humOsc.stop(); } catch (e) {} }
       humOsc = ctx.createOscillator(); humOsc.type = 'sine'; humOsc.frequency.setValueAtTime(140, t); humOsc.frequency.linearRampToValueAtTime(220, t + HOLD.confirm);
-      humGain = ctx.createGain(); humGain.gain.setValueAtTime(0.0001, t); humGain.gain.linearRampToValueAtTime(0.012, t + 0.25);
+      humGain = ctx.createGain(); humGain.gain.value = 0; humGain.gain.setValueAtTime(0.0001, t); humGain.gain.linearRampToValueAtTime(0.012, t + 0.25);
       humOsc.connect(humGain); humGain.connect(master); humOsc.start(t);
     } else if (humOsc) { humGain.gain.cancelScheduledValues(t); humGain.gain.setTargetAtTime(0.0001, t, 0.05); try { humOsc.stop(t + 0.3); } catch (e) {} humOsc = null; }
   }
@@ -490,7 +578,7 @@ export function mountFrost(host, opts = {}) {
   function setSound(v) {
     soundOn = v; if (!soundBtn) return;
     soundBtn.setAttribute('aria-pressed', String(soundOn)); soundBtn.innerHTML = 'Sound <b>' + (soundOn ? 'On' : 'Off') + '</b>';
-    if (master) { const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(soundOn ? 0.85 : 0, t, 0.01); }
+    if (master) { const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(soundOn ? 0.85 : 0, t, 0.02); }
     if (!soundOn) hum(false);
   }
 
@@ -547,8 +635,19 @@ export function mountFrost(host, opts = {}) {
   let alive = true, readyRes; const ready = new Promise(r => { readyRes = r; });
   fontReady.then(() => { if (!alive) return; start(); readyRes(api); });
 
+  function pose(t) {
+    const tt = mod(t, LOOP);
+    demoIdx = 0; resetAll(); S.demoT = 0; demoAcc = 0; S.demo = true;
+    const n = Math.round(tt / STEP);
+    for (let i = 0; i < n; i++) demoStep(STEP);
+    S.demoT = tt < 1e-9 || Math.abs(tt - LOOP) < 1e-9 ? 0 : S.demoT;
+    render();
+    return { t: S.demoT, phase: S.phase };
+  }
+
   const api = {
     ready: null,
+    pose,
     get fps() { return fps; },
     get webgl() { return !!gl; },
     state() { return { phase: S.phase, holdT: S.holdT, heat: S.heat, demoT: S.demoT, label: labelState, amber: S.amber }; },
