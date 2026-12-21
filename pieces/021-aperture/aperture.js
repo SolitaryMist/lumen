@@ -15,7 +15,7 @@ export const PORT = {
   c: { x: 180, y: 228 },
   ring: { ro: 124, ri: 106 }, clip: 99, pivot: 104,
   read: { x: 32, base: 104, size: 32 }, ev: { x: 328, base: 104, size: 13, right: true },
-  scale: { x0: 44, x1: 316, y: 388, size: 13, horizontal: true },
+  scale: { x0: 44, x1: 316, y: 390, size: 13, horizontal: true },
 };
 export const COLOR = {
   page: '#0B0B0C', body: '#16171A', panelTop: '#191B1F', panelBot: '#121316',
@@ -27,7 +27,7 @@ export const COLOR = {
 export const STOPS = ['f/1.4', 'f/2', 'f/2.8', 'f/4', 'f/5.6', 'f/11'];
 export const RADII = [56, 46, 36, 27, 19, 11];
 export const EVS = ['EV 0.0', 'EV \u22121.0', 'EV \u22122.0', 'EV \u22123.0', 'EV \u22124.0', 'EV \u22126.0'];
-export const SPRING = { wn: 28, zeta: 0.72 };
+export const SPRING = { wn: 28, zeta: 0.69 };
 export const RING = { perStop: 14 * Math.PI / 180, detents: 72 };
 export const START = 2;
 export const LOOP = 7.5, DT = 1 / 240;
@@ -61,7 +61,7 @@ export function mountAperture(host, opts = {}) {
     '.ap-body{position:absolute;box-sizing:border-box;background-color:' + COLOR.body + ';' +
       'box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.6),0 24px 48px -18px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4)}' +
     '.ap-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
-    '.ap-hit{position:absolute;inset:0;outline:none;' + 'tou' + 'ch-action:none}' +
+    '.ap-hit{position:absolute;inset:0;outline:none;touch-action:none}' +
     '.ap-t{position:absolute;white-space:nowrap;line-height:1;pointer-events:none;font-feature-settings:"tnum" 1}' +
     '.ap-brand{font-size:13px;font-weight:600;letter-spacing:.12em;color:' + COLOR.muted + '}' +
     '.ap-name{font-weight:500;letter-spacing:-0.03em;color:' + COLOR.text + '}' +
@@ -228,7 +228,7 @@ export function mountAperture(host, opts = {}) {
   // Each blade is a circular arc edge: the blade is the exterior of a circle of radius RB whose centre Q lies
   // opposite the blade, so the arc passes at distance a (the opening radius) from the optical centre.
   const N = 9, STEP = TAU / N;
-  const RB = 150;            // arc radius in landscape u
+  const RB = 118;            // arc radius in landscape u (polish list: R_blade ≈ 118u)
   const SWING = 0.55;        // blade swing (rad) from f/1.4 to f/11, linkage rotation
   function swingOf(a) { return SWING * (RADII[0] * S - a) / ((RADII[0] - RADII[5]) * S); }
   function bladeGeom(i, a, rot) {
@@ -247,7 +247,7 @@ export function mountAperture(host, opts = {}) {
     const ang = rot + i * STEP + swingOf(clip);
     const lit = -(Math.cos(ang) + Math.sin(ang)) / Math.SQRT2; // -1..1
     const lift = Math.round(6 * lit);
-    const c0 = [40 + lift, 43 + lift, 49 + lift], c1 = [31 + lift, 33 + lift, 38 + lift], c2 = [22 + lift, 24 + lift, 28 + lift];
+    const c0 = [36 + lift, 39 + lift, 45 + lift], c1 = [28 + lift, 31 + lift, 36 + lift], c2 = [19 + lift, 21 + lift, 25 + lift];
     const bgd = g.createLinearGradient(C.x - clip * 0.8, C.y - clip, C.x + clip * 0.6, C.y + clip);
     bgd.addColorStop(0, 'rgb(' + c0 + ')'); bgd.addColorStop(0.5, 'rgb(' + c1 + ')'); bgd.addColorStop(1, 'rgb(' + c2 + ')');
     return bgd;
@@ -274,7 +274,7 @@ export function mountAperture(host, opts = {}) {
   function paintBlade(i, a, rot, C, clip) {
     const gm = bladeGeom(i, a, rot);
     g.save();
-    g.shadowColor = 'rgba(0,0,0,0.62)'; g.shadowBlur = 5 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
+    g.shadowColor = 'rgba(0,0,0,0.58)'; g.shadowBlur = 3.5 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
     g.beginPath(); bladePath(g, gm, C); g.fillStyle = bladeFill(C, clip, i, rot); g.fill('evenodd');
     g.restore();
     g.save(); g.beginPath(); bladePath(g, gm, C); g.clip('evenodd');
@@ -290,7 +290,7 @@ export function mountAperture(host, opts = {}) {
     const qx = C.x + gm.qx, qy = C.y + gm.qy;
     const w = 1.5 * S;
     const steps = 28, span = 1.25;
-    const A = hex(COLOR.bevelDark), Bl = hex(COLOR.bevelLit);
+    const A = hex('#25282E'), Bl = hex('#4B515B');
     for (let j = 0; j < steps; j++) {
       const t0 = gm.phi - span + (2 * span) * j / steps, t1 = gm.phi - span + (2 * span) * (j + 1.15) / steps;
       const tm = (t0 + t1) / 2;
@@ -385,22 +385,30 @@ export function mountAperture(host, opts = {}) {
     lg.globalCompositeOperation = 'source-over';
     g = save;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(L, 0, 0); g.restore();
-    // warm edge reflection where each blade meets the opening
-    const warm = 0.18 * (0.45 + 0.55 * (1 - a / (56 * S)));
+    // warm edge reflection only near the opening: from the opening rim, fading to 0 about 20u further out along the arc
+    const warmMax = 0.28 * (0.6 + 0.4 * (1 - a / (56 * S)));
+    const inHole = (x, y) => { for (let j = 0; j < N; j++) { const go = bladeGeom(j, a, rot); if (Math.hypot(x - C.x - go.qx, y - C.y - go.qy) > go.Rb + 0.01) return false; } return true; };
     for (let i = 0; i < N; i++) {
-      const gm = bladeGeom(i, a, rot), qx = C.x + gm.qx, qy = C.y + gm.qy, o = 1.2 * S;
-      // only the part of this arc that borders the opening: inside every other blade's arc circle
-      g.save();
-      for (let j = 0; j < N; j++) {
-        if (j === i) continue;
-        const go = bladeGeom(j, a, rot);
-        g.beginPath(); g.arc(C.x + go.qx, C.y + go.qy, go.Rb, 0, TAU); g.clip();
+      const gm = bladeGeom(i, a, rot), qx = C.x + gm.qx, qy = C.y + gm.qy, o = 1.5 * S;
+      const steps = 48, span = 1.3;
+      for (let q = 0; q < steps; q++) {
+        const t0 = gm.phi - span + 2 * span * q / steps, t1 = gm.phi - span + 2 * span * (q + 1.1) / steps, tm = (t0 + t1) / 2;
+        const px = qx + gm.Rb * Math.cos(tm), py = qy + gm.Rb * Math.sin(tm);
+        // distance along the arc from the nearest point that borders the opening
+        let best = Infinity;
+        for (let m = -40; m <= 40; m++) {
+          const tt = tm + m * 0.012;
+          if (inHole(qx + (gm.Rb - 0.6 * S) * Math.cos(tt), qy + (gm.Rb - 0.6 * S) * Math.sin(tt))) best = Math.min(best, Math.abs(m * 0.012) * gm.Rb);
+        }
+        const radial = Math.hypot(px - C.x, py - C.y) - a;
+        const dist = Math.max(best === Infinity ? 0 : best, radial);
+        if (dist >= 20 * S) continue;
+        const al = warmMax * (1 - dist / (20 * S));
+        g.beginPath();
+        g.arc(qx, qy, gm.Rb, t0, t1);
+        g.arc(qx, qy, gm.Rb + o, t1, t0, true);
+        g.closePath(); g.fillStyle = 'rgba(255,181,71,' + al.toFixed(3) + ')'; g.fill();
       }
-      g.beginPath();
-      g.arc(qx, qy, gm.Rb, gm.phi - 0.9, gm.phi + 0.9);
-      g.arc(qx, qy, gm.Rb - o, gm.phi + 0.9, gm.phi - 0.9, true);
-      g.closePath(); g.fillStyle = 'rgba(255,181,71,' + warm.toFixed(3) + ')'; g.fill();
-      g.restore();
     }
     g.restore(); g.restore();
   }
@@ -576,8 +584,11 @@ export function mountAperture(host, opts = {}) {
 
   const start = () => {
     layout(); syncAria();
-    if (demoQ && !reduced) { E.demo = true; E.demoLast = 0; E.t = 0; }
-    draw(); root.classList.add('ap-in');
+    if (demoQ && !reduced) { E.demo = true; E.demoLast = 0; E.t = 0; hint.style.display = 'none'; }
+    draw();
+    // deterministic capture modes show the finished frame at once, with no entrance fade
+    if (still || demoQ) root.style.transition = 'none';
+    root.classList.add('ap-in');
     if (still) window.__apertureReady = true;
     wake();
   };

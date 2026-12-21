@@ -2,8 +2,13 @@
   "id": "021-aperture",
   "number": "021",
   "title": "Aperture",
-  "subtitle": "Nine anodized blades that open and close with a mechanical stop.",
-  "subtitle_zh": "九片联动咬合的机械光圈。",
+  "subtitle": "Nine anodized blades that open and close by stop.",
+  "subtitle_zh": "九片联动开合的机械光圈。",
   "date": "2026-12-23",
-  "tags": ["selector", "aperture", "mechanics", "audio"]
+  "tags": [
+    "selector",
+    "aperture",
+    "mechanics",
+    "audio"
+  ]
 }
