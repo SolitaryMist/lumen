@@ -80,7 +80,7 @@
     const q = new URLSearchParams(location.search);
     const og = q.has('og'), rec = q.has('rec'), card = q.has('card'), demo = q.has('demo');
     if (og || rec || card) document.body.classList.add('og');
-    window.__string = mountString(document.getElementById('app'), { og, rec, card, demo, soundEl: document.querySelector('.links .sound') });
+    window.__string = mountString(document.getElementById('app'), { og, rec, card, demo, page: true, soundEl: document.querySelector('.links .sound') });
   </script>
 
   <script defer src="/_vercel/insights/script.js"></script>

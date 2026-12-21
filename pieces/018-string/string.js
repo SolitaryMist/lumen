@@ -130,9 +130,11 @@ export function mountString(host, opts = {}) {
   const offs = []; const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); offs[offs.length] = () => el.removeEventListener(ev, fn, o); };
 
   host.innerHTML = '';
+  let fontReady = Promise.resolve();
+  try { if (typeof FontFace === 'function' && document.fonts) { const ff = new FontFace('Inter Var', 'url(' + new URL('./inter-var.woff2', import.meta.url).href + ')', { weight: '100 900' }); document.fonts.add(ff); fontReady = ff.load().catch(() => {}); } } catch (e) {}
   const css = document.createElement('style');
   css.textContent =
-    '.sg{position:absolute;inset:0;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity 160ms linear}' +
+    '.sg{position:absolute;inset:0;font-family:"Inter Var",ui-sans-serif,system-ui,sans-serif;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity 160ms linear}' +
     '.sg.sg-in{opacity:1}' +
     '.sg-body{position:absolute;box-sizing:border-box;background-color:' + COLOR.body + ';' +
       'box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.6),0 24px 48px -18px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4)}' +
@@ -173,8 +175,7 @@ export function mountString(host, opts = {}) {
     x.putImageData(im, 0, 0); return c.toDataURL();
   }
   const grain = grainURL(128, 0.045, 0x18);
-  document.documentElement.style.background = COLOR.page + ' url(' + grain + ')';
-  document.body.style.background = 'transparent';
+  if (opts.page) { document.documentElement.style.background = COLOR.page + ' url(' + grain + ')'; document.body.style.background = 'transparent'; }
   body.style.backgroundImage = 'linear-gradient(135deg, rgba(255,255,255,0.05) 0%, transparent 42%), linear-gradient(115deg, transparent 20%, rgba(255,255,255,0.03) 34%, transparent 48%), radial-gradient(120% 120% at 100% 100%, rgba(0,0,0,.25), transparent 60%), url(' + grain + ')';
 
   // ---------- layout ----------
@@ -460,8 +461,8 @@ export function mountString(host, opts = {}) {
   // deterministic: rebuild the state at time t by running the script from t - 3 s
   function runTo(t) {
     E.rings = []; E.hold = null; E.dotAnim = null; E.histN = 0; E.histHead = 0; E.events = []; E.script = true; E.scriptSilent = true; E.status = false;
-    E.t = t - 3; E.dotA = 0.9; E.value = 90; E.ticks.fill(0); E.ticks[9] = 1;
-    const steps = Math.round(3 / DT); for (let i = 0; i < steps; i++) advance(DT);
+    const span = 3.5, t0 = t - span; E.t = t0; E.dotA = 0.9; E.value = 90; E.ticks.fill(0); E.ticks[9] = 1;
+    const steps = Math.round(span / DT); for (let i = 0; i < steps; i++) { advance(t0 + (i + 1) * DT - E.t); E.t = t0 + (i + 1) * DT; }
     E.t = t;
   }
 
@@ -480,16 +481,19 @@ export function mountString(host, opts = {}) {
     }
     draw(); root.classList.add('sg-in'); wake();
   };
-  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(start);
+  let alive = true, readyRes; const ready = new Promise(r => { readyRes = r; });
+  fontReady.then(() => { if (!alive) return; start(); readyRes(api); });
 
-  return {
+  const api = {
+    ready: null,
     fps: 30, frames: 225, durationMs: 7500,
+    stepTime(t) { runTo(mod(Math.round(t * 240), 1800) / 240); draw(); return { t: E.t }; },
     get value() { return E.value; },
     step(n) { runTo(mod(n, 225) / 30); draw(); return { t: E.t, rings: E.rings.length }; },
     state(n) { runTo(mod(n, 225) / 30); const H = E.hold, W = Ly.wire; return { a: H ? H.a : (E.rings.length ? E.rings[E.rings.length - 1].a : E.dotA), v: E.value, h: H ? H.d : 0, dotX: W.x0 + (W.x1 - W.x0) * E.dotA, dotY: W.y + uAt(U, E.dotA), env: E.rings.reduce((s, r) => s + ringEnv(r, E.t), 0) }; },
     events() { return E.events.slice(); },
-    // QA: largest gap (u) between neighbouring echoes and between the wire and echo 1, at the current state
-    echoGaps() { const per = TRAIL.gapMs / 1000 / DT, A = new Float32Array(NP + 1), B = new Float32Array(NP + 1); const out = []; let prev = U; for (let j = 1; j <= TRAIL.echoes; j++) { histAt(per * j, A); let m = 0; for (let i = 0; i <= NP; i++) m = Math.max(m, Math.abs(A[i] - prev[i])); out[out.length] = +m.toFixed(2); B.set(A); prev = B.slice(); } return { gauge, gaps: out }; },
-    destroy() { cancelAnimationFrame(raf); clearTimeout(keyTimer); offs.forEach(f => f()); muteVoices(); if (ctx) ctx.close(); host.innerHTML = ''; },
+    destroy() { alive = false; cancelAnimationFrame(raf); raf = 0; clearTimeout(keyTimer); offs.forEach(f => f()); muteVoices(); if (ctx) ctx.close(); ctx = null; host.innerHTML = ''; },
   };
+  api.ready = ready;
+  return api;
 }
