@@ -10,12 +10,12 @@ export const LAND = {
   scale: { x0: 596, x1: 634, y0: 128, dy: 31, size: 13 },
 };
 export const PORT = {
-  bw: 360, bh: 440, br: 24, edge: 24,
-  panel: { x: 16, y: 64, w: 328, h: 312, r: 20 },
-  c: { x: 180, y: 212 },
-  ring: { ro: 96, ri: 82 }, clip: 76.5, pivot: 80,
-  read: { x: 34, base: 104, size: 28 }, ev: { x: 326, base: 104, size: 13, right: true },
-  scale: { x0: 48, x1: 312, y: 344, size: 12, horizontal: true },
+  bw: 360, bh: 480, br: 24, edge: 24,
+  panel: { x: 14, y: 58, w: 332, h: 356, r: 20 },
+  c: { x: 180, y: 228 },
+  ring: { ro: 124, ri: 106 }, clip: 99, pivot: 104,
+  read: { x: 32, base: 104, size: 32 }, ev: { x: 328, base: 104, size: 13, right: true },
+  scale: { x0: 44, x1: 316, y: 388, size: 13, horizontal: true },
 };
 export const COLOR = {
   page: '#0B0B0C', body: '#16171A', panelTop: '#191B1F', panelBot: '#121316',
@@ -61,7 +61,7 @@ export function mountAperture(host, opts = {}) {
     '.ap-body{position:absolute;box-sizing:border-box;background-color:' + COLOR.body + ';' +
       'box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.6),0 24px 48px -18px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4)}' +
     '.ap-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
-    '.ap-hit{position:absolute;inset:0;outline:none}' +
+    '.ap-hit{position:absolute;inset:0;outline:none;' + 'tou' + 'ch-action:none}' +
     '.ap-t{position:absolute;white-space:nowrap;line-height:1;pointer-events:none;font-feature-settings:"tnum" 1}' +
     '.ap-brand{font-size:13px;font-weight:600;letter-spacing:.12em;color:' + COLOR.muted + '}' +
     '.ap-name{font-weight:500;letter-spacing:-0.03em;color:' + COLOR.text + '}' +
@@ -88,7 +88,7 @@ export function mountAperture(host, opts = {}) {
   const live = mk('ap-sr', body); live.setAttribute('aria-live', 'polite');
   const hint = mk('ap-hint', root, 'Turn the ring or pick a stop');
   host.appendChild(root);
-  const g = canvas.getContext('2d');
+  let g = canvas.getContext('2d');
 
   function grainURL(size, alpha, seed) {
     const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), im = x.createImageData(size, size), r = xorshift(seed);
@@ -153,6 +153,14 @@ export function mountAperture(host, opts = {}) {
   const E = { t: 0, p: START, v: 0, target: START, settled: START, lastDet: START, drag: null, demo: false, demoIdx: 0, statusT: -1, events: [] };
   const bladesDrawn = [];
 
+  // magnetic detent shaping: near a stop the ring holds (slope < 1), between stops it lets go and catches up (slope > 1)
+  const MAG = 0.62;
+  function magnet(x) { return x - MAG / TAU * Math.sin(TAU * x); }
+  function resist(x, dp) {
+    const nx = x + dp;
+    void 0;
+    return clamp(nx, -0.15, 5.15);
+  }
   function spring(dt) {
     if (E.drag) return;
     const wn = SPRING.wn, z = reduced ? 1 : SPRING.zeta;
@@ -179,10 +187,9 @@ export function mountAperture(host, opts = {}) {
     E.t += dt;
     if (E.demo) runDemo();
     if (E.drag) {
-      // magnetic well: gentle pull toward the nearest detent while held
-      const near = Math.round(E.drag.p);
-      const well = -0.06 * Math.sin(TAU * E.drag.p);
-      E.p = clamp(E.drag.p + well * 0.5, -0.25, 5.25);
+      // follow the magnetically shaped drag position with a short lag, so each detent releases with a small snap
+      const goal = magnet(E.drag.p);
+      E.p += (goal - E.p) * (1 - Math.exp(-dt / 0.028));
     } else spring(dt);
     detentCheck(E.demo ? 'demo' : 'user');
     setStatus();
@@ -218,51 +225,83 @@ export function mountAperture(host, opts = {}) {
   }
 
   // ---------- geometry ----------
+  // Each blade is a circular arc edge: the blade is the exterior of a circle of radius RB whose centre Q lies
+  // opposite the blade, so the arc passes at distance a (the opening radius) from the optical centre.
   const N = 9, STEP = TAU / N;
-  const BETA0 = 0.62, KB = 0.5;
-  function betaOf(a, piv) { const x = clamp(a / piv, 0.02, 0.999); return BETA0 + KB * (Math.acos(x) - Math.acos(clamp(36 * S / piv, 0.02, 0.999))); }
-  // blade i: everything inside the clip circle on the outer side of its straight inner edge
-  function bladePath(ctx, i, a, rot, C, piv) {
-    const ai = rot + i * STEP;
-    const na = ai + betaOf(a, piv);
-    const nx = Math.cos(na), ny = Math.sin(na), tx = -ny, ty = nx;
-    const Mx = C.x + a * nx, My = C.y + a * ny;
-    const L = 400 * S, D = 400 * S;
-    ctx.moveTo(Mx - tx * L, My - ty * L);
-    ctx.lineTo(Mx + tx * L, My + ty * L);
-    ctx.lineTo(Mx + tx * L + nx * D, My + ty * L + ny * D);
-    ctx.lineTo(Mx - tx * L + nx * D, My - ty * L + ny * D);
-    ctx.closePath();
-    return { Mx, My, nx, ny, tx, ty, na, ai };
+  const RB = 150;            // arc radius in landscape u
+  const SWING = 0.55;        // blade swing (rad) from f/1.4 to f/11, linkage rotation
+  function swingOf(a) { return SWING * (RADII[0] * S - a) / ((RADII[0] - RADII[5]) * S); }
+  function bladeGeom(i, a, rot) {
+    const phi = rot + i * STEP + swingOf(a);
+    const Rb = RB * S, d = Rb - a;
+    return { phi, Rb, qx: -Math.cos(phi) * d, qy: -Math.sin(phi) * d };
   }
-  function bladeFill(C, clip) {
+  // path of blade i: outside its arc circle, inside a generous box
+  function bladePath(ctx, gm, C) {
+    const B = 420 * S;
+    ctx.moveTo(C.x - B, C.y - B); ctx.lineTo(C.x + B, C.y - B); ctx.lineTo(C.x + B, C.y + B); ctx.lineTo(C.x - B, C.y + B); ctx.closePath();
+    ctx.moveTo(C.x + gm.qx + gm.Rb, C.y + gm.qy); ctx.arc(C.x + gm.qx, C.y + gm.qy, gm.Rb, 0, TAU);
+  }
+  function bladeFill(C, clip, i, rot) {
+    // per-blade tone: blades facing the top-left light are slightly lighter, so layers read apart on the dark floor
+    const ang = rot + i * STEP + swingOf(clip);
+    const lit = -(Math.cos(ang) + Math.sin(ang)) / Math.SQRT2; // -1..1
+    const lift = Math.round(6 * lit);
+    const c0 = [40 + lift, 43 + lift, 49 + lift], c1 = [31 + lift, 33 + lift, 38 + lift], c2 = [22 + lift, 24 + lift, 28 + lift];
     const bgd = g.createLinearGradient(C.x - clip * 0.8, C.y - clip, C.x + clip * 0.6, C.y + clip);
-    bgd.addColorStop(0, '#2C2F36'); bgd.addColorStop(0.45, '#23262B'); bgd.addColorStop(1, '#191B1F');
+    bgd.addColorStop(0, 'rgb(' + c0 + ')'); bgd.addColorStop(0.5, 'rgb(' + c1 + ')'); bgd.addColorStop(1, 'rgb(' + c2 + ')');
     return bgd;
   }
-  function paintBlade(i, a, rot, C, piv, clip) {
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 4 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
-    g.beginPath(); const inf = bladePath(g, i, a, rot, C, piv);
-    g.fillStyle = bladeFill(C, clip); g.fill();
-    g.restore();
-    brushed(i, a, rot, C, piv);
-    bevel(inf);
-    return inf;
-  }
-
-  // faint one-direction brushed texture on the blade surface, clipped to this blade
-  let brush = null;
-  function brushed(i, a, rot, C, piv) {
-    if (!brush) {
-      brush = document.createElement('canvas'); brush.width = brush.height = 128; const x = brush.getContext('2d');
-      const rnd = xorshift(0x021b);
-      for (let y = 0; y < 128; y++) { const v = rnd(); x.fillStyle = v > 0 ? 'rgba(255,255,255,' + (0.04 * Math.abs(v)).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.10 * Math.abs(v)).toFixed(3) + ')'; x.fillRect(0, y, 128, 1); }
+  // brushed streaks plus static +-1 noise, generated once per layout
+  let brush = null, brushKey = '';
+  function brushTile() {
+    const key = dpr + 'x' + S;
+    if (brush && brushKey === key) return brush;
+    brushKey = key;
+    const size = 256; brush = document.createElement('canvas'); brush.width = brush.height = size; const x = brush.getContext('2d');
+    const im = x.createImageData(size, size), rnd = xorshift(0x021b);
+    const streak = new Float32Array(size); for (let y = 0; y < size; y++) streak[y] = rnd();
+    for (let y = 0; y < size; y++) for (let xx = 0; xx < size; xx++) {
+      const j = (y * size + xx) * 4;
+      const n = rnd(); const v = Math.round(n * 1.0 + streak[y] * 1.4);
+      im.data[j] = im.data[j + 1] = im.data[j + 2] = v > 0 ? 255 : 0;
+      im.data[j + 3] = Math.min(255, Math.abs(v) * 5);
     }
-    g.save(); g.beginPath(); bladePath(g, i, a, rot, C, piv); g.clip();
-    g.save(); g.translate(C.x, C.y); g.rotate(-Math.PI / 4 + i * STEP);
-    g.fillStyle = g.createPattern(brush, 'repeat'); g.fillRect(-200 * S, -200 * S, 400 * S, 400 * S);
-    g.restore(); g.restore();
+    x.putImageData(im, 0, 0);
+    return brush;
+  }
+  // draw one blade with its shadow, texture and machined edge highlight
+  function paintBlade(i, a, rot, C, clip) {
+    const gm = bladeGeom(i, a, rot);
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.62)'; g.shadowBlur = 5 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
+    g.beginPath(); bladePath(g, gm, C); g.fillStyle = bladeFill(C, clip, i, rot); g.fill('evenodd');
+    g.restore();
+    g.save(); g.beginPath(); bladePath(g, gm, C); g.clip('evenodd');
+    g.save(); g.translate(C.x, C.y); g.rotate(gm.phi + Math.PI / 2);
+    g.fillStyle = g.createPattern(brushTile(), 'repeat'); g.fillRect(-200 * S, -200 * S, 400 * S, 400 * S);
+    g.restore();
+    g.restore();
+    edgeLine(gm, C);
+    return gm;
+  }
+  // machined bevel along the arc edge: width 1.5u (>= 3px at 1080p), brightness by facing to the top-left light
+  function edgeLine(gm, C) {
+    const qx = C.x + gm.qx, qy = C.y + gm.qy;
+    const w = 1.5 * S;
+    const steps = 28, span = 1.25;
+    const A = hex(COLOR.bevelDark), Bl = hex(COLOR.bevelLit);
+    for (let j = 0; j < steps; j++) {
+      const t0 = gm.phi - span + (2 * span) * j / steps, t1 = gm.phi - span + (2 * span) * (j + 1.15) / steps;
+      const tm = (t0 + t1) / 2;
+      const facing = -(Math.cos(tm) + Math.sin(tm)) / Math.SQRT2;
+      const f = clamp((facing + 1) / 2, 0, 1);
+      const col = A.map((v, q) => Math.round(lerp(v, Bl[q], f * f)));
+      g.beginPath();
+      g.arc(qx, qy, gm.Rb + w, t0, t1);
+      g.arc(qx, qy, gm.Rb, t1, t0, true);
+      g.closePath(); g.fillStyle = 'rgb(' + col + ')'; g.fill();
+    }
   }
 
   // ---------- draw ----------
@@ -316,8 +355,13 @@ export function mountAperture(host, opts = {}) {
     g.beginPath(); g.arc(C.x, C.y, r1, a0, a1); g.arc(C.x, C.y, r0, a1, a0, true); g.closePath(); g.fillStyle = style; g.fill();
   }
 
+  let layer = null;
+  function getLayer() {
+    if (!layer || layer.width !== canvas.width || layer.height !== canvas.height) { layer = document.createElement('canvas'); layer.width = canvas.width; layer.height = canvas.height; }
+    return layer;
+  }
   function drawBlades(C, a, ringRot, p) {
-    const clip = Ly.clip, piv = Ly.pivot;
+    const clip = Ly.clip;
     const rot = -Math.PI / 2 + ringRot;
     g.save(); g.beginPath(); ring(g, C, Ly.ring.ri); g.clip();
     const tg = g.createRadialGradient(C.x, C.y, clip * 0.6, C.x, C.y, Ly.ring.ri);
@@ -326,38 +370,39 @@ export function mountAperture(host, opts = {}) {
     g.beginPath(); ring(g, C, clip); g.clip();
     g.fillStyle = COLOR.hole; g.fillRect(C.x - clip, C.y - clip, clip * 2, clip * 2);
     drawLight(C, a, p);
-    const info = [];
-    for (let i = 0; i < N; i++) info[i] = paintBlade(i, a, rot, C, piv, clip);
-    // cyclic overlap: blade 8 lies over the trailing part of blade 0, blade 0 lies over blade 8 on its leading part
-    g.save();
-    const lead = rot + betaOf(a, piv);
-    g.beginPath(); g.moveTo(C.x, C.y); g.arc(C.x, C.y, clip * 1.5, lead - STEP * 0.15, lead + STEP * 0.62); g.closePath(); g.clip();
-    paintBlade(0, a, rot, C, piv, clip);
-    g.restore();
+    // cyclic stacking: blade i lies under blade i+1, and blade 8 lies under blade 0.
+    // draw blade 0 first, then 1..8 (8 ends up over 0), then put blade 0 back on top everywhere except under blade 1.
+    paintBlade(0, a, rot, C, clip);
+    for (let i = 1; i < N; i++) paintBlade(i, a, rot, C, clip);
+    const L = getLayer(), lg = L.getContext('2d');
+    lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, L.width, L.height);
+    lg.setTransform(k, 0, 0, k, 0, 0);
+    lg.beginPath(); ring(lg, C, clip); lg.clip();
+    const save = g; g = lg;
+    paintBlade(0, a, rot, C, clip);
+    lg.globalCompositeOperation = 'destination-out';
+    lg.beginPath(); bladePath(lg, bladeGeom(1, a, rot), C); lg.fillStyle = '#000'; lg.fill('evenodd');
+    lg.globalCompositeOperation = 'source-over';
+    g = save;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(L, 0, 0); g.restore();
     // warm edge reflection where each blade meets the opening
     const warm = 0.18 * (0.45 + 0.55 * (1 - a / (56 * S)));
     for (let i = 0; i < N; i++) {
-      const inf = info[i], L = 90 * S, o = 1.5 * S;
+      const gm = bladeGeom(i, a, rot), qx = C.x + gm.qx, qy = C.y + gm.qy, o = 1.2 * S;
+      // only the part of this arc that borders the opening: inside every other blade's arc circle
+      g.save();
+      for (let j = 0; j < N; j++) {
+        if (j === i) continue;
+        const go = bladeGeom(j, a, rot);
+        g.beginPath(); g.arc(C.x + go.qx, C.y + go.qy, go.Rb, 0, TAU); g.clip();
+      }
       g.beginPath();
-      g.moveTo(inf.Mx - inf.tx * L, inf.My - inf.ty * L);
-      g.lineTo(inf.Mx + inf.tx * L, inf.My + inf.ty * L);
-      g.lineTo(inf.Mx + inf.tx * L + inf.nx * o, inf.My + inf.ty * L + inf.ny * o);
-      g.lineTo(inf.Mx - inf.tx * L + inf.nx * o, inf.My - inf.ty * L + inf.ny * o);
+      g.arc(qx, qy, gm.Rb, gm.phi - 0.9, gm.phi + 0.9);
+      g.arc(qx, qy, gm.Rb - o, gm.phi + 0.9, gm.phi - 0.9, true);
       g.closePath(); g.fillStyle = 'rgba(255,181,71,' + warm.toFixed(3) + ')'; g.fill();
+      g.restore();
     }
     g.restore(); g.restore();
-  }
-  function bevel(inf, a) {
-    const lit = -(-inf.ny - inf.nx) / Math.SQRT2; // edge faces centre; outward normal vs light from top-left
-    const face = (inf.nx + inf.ny) / Math.SQRT2; // +1 when the edge faces bottom-right? 
-    const t = clamp((-(inf.nx + inf.ny) / Math.SQRT2 + 1) / 2, 0, 1);
-    const A = hex(COLOR.bevelDark), B = hex(COLOR.bevelLit);
-    const col = A.map((v, j) => Math.round(lerp(v, B[j], t)));
-    const L = 80 * S, w = Math.max(0.8, 1 * S);
-    g.beginPath();
-    g.moveTo(inf.Mx - inf.tx * L, inf.My - inf.ty * L); g.lineTo(inf.Mx + inf.tx * L, inf.My + inf.ty * L);
-    g.lineTo(inf.Mx + inf.tx * L + inf.nx * w, inf.My + inf.ty * L + inf.ny * w); g.lineTo(inf.Mx - inf.tx * L + inf.nx * w, inf.My - inf.ty * L + inf.ny * w);
-    g.closePath(); g.fillStyle = 'rgb(' + col + ')'; g.fill();
   }
   function drawLight(C, a, p) {
     const f = a / (56 * S); // 1 open .. ~0.2 closed
@@ -406,12 +451,23 @@ export function mountAperture(host, opts = {}) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     if (!ctx) {
       ctx = new AC({ latencyHint: 'interactive' }); master = ctx.createGain(); master.gain.value = soundOn ? 1 : 0;
-      master.connect(ctx.destination);
+      // safety limiter on the main bus: linear below -24 dBFS, saturating towards a ceiling of -22.5 dBFS
+      const lim = ctx.createWaveShaper(); lim.curve = limiterCurve(); lim.oversample = '4x';
+      master.connect(lim); lim.connect(ctx.destination);
       const len = Math.round(ctx.sampleRate * 0.08); noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate); const d = noiseBuf.getChannelData(0), rnd = xorshift(0x021);
       for (let i = 0; i < len; i++) d[i] = rnd();
     }
     if (ctx.state !== 'running') ctx.resume();
     return ctx;
+  }
+  function limiterCurve() {
+    const n = 4096, c = new Float32Array(n), th = Math.pow(10, -24 / 20), ceil = Math.pow(10, -22.5 / 20);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x);
+      const y = ax <= th ? ax : th + (ceil - th) * Math.tanh((ax - th) / (ceil - th));
+      c[i] = Math.sign(x) * y;
+    }
+    return c;
   }
   function ratchet(stop) {
     if (!ctx || ctx.state !== 'running' || !soundOn) return;
@@ -455,6 +511,7 @@ export function mountAperture(host, opts = {}) {
     if (soundBtn) { on(soundBtn, 'pointerup', () => { ensureAudio(); setSound(!soundOn); }); on(soundBtn, 'keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); setSound(!soundOn); } }); }
     on(hit, 'pointerdown', e => {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.cancelable) e.preventDefault(); // keep a vertical drag on the ring from turning into a page gesture
       ensureAudio(); firstGesture();
       const [x, y] = toBody(e);
       const si = scaleHit(x, y);
@@ -478,13 +535,15 @@ export function mountAperture(host, opts = {}) {
       }
       D.x = x; D.y = y;
       if (Math.abs(dp) > 0.001) D.moved = true;
-      D.p = clamp(D.p + dp, -0.2, 5.2);
+      D.p = clamp(D.p + dp, -0.15, 5.15);
       wake();
     });
     const up = e => {
       const D = E.drag; if (!D || D.id !== e.pointerId) return;
       E.drag = null;
-      setTarget(clamp(Math.round(D.p), 0, 5), 'drag');
+      // settle on the detent the shaped position is in; give a little velocity toward it for the elastic landing
+      const n = clamp(Math.round(D.p), 0, 5);
+      setTarget(n, 'drag');
     };
     on(hit, 'pointerup', up); on(hit, 'pointercancel', up);
     on(hit, 'wheel', e => {
