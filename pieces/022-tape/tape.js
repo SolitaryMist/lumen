@@ -25,19 +25,19 @@ const LAND = {
   k: 1,
 };
 const PORT = {
-  bw: 360, bh: 440, br: 24, edge: 24,
-  win: { x: 16, y: 100, w: 328, h: 226, r: 20 },
-  cL: [104, 200], cR: [256, 200], hub: 17, rMax: 54, rMin: 21.5,
-  gL: [58, 282], gR: [302, 282], gr: 6.5, head: { x: 180, y: 290, w: 44, h: 14 }, tape: 1.8,
-  screws: [[180, 86], [180, 340]], screwR: 3.6,
-  read: { x: 36, base: 132, size: 24 }, total: { dx: 7, size: 12 }, badge: { x: 324, base: 132 },
-  k: 0.72,
+  bw: 360, bh: 548, br: 26, edge: 24,
+  win: { x: 14, y: 112, w: 332, h: 312, r: 22 },
+  cL: [106, 244], cR: [254, 244], hub: 21, rMax: 64, rMin: 25,
+  gL: [50, 372], gR: [310, 372], gr: 8, head: { x: 180, y: 382, w: 50, h: 16 }, tape: 2,
+  screws: [[180, 94], [180, 442]], screwR: 4,
+  read: { x: 34, base: 150, size: 28 }, total: { dx: 8, size: 13 }, badge: { x: 326, base: 150 },
+  k: 0.86,
 };
-export const TAPE = { total: 180, p0: 0.38, gauge: 0.2, reelGain: 14, maxRate: 8 };
+export const TAPE = { total: 180, p0: 0.38, gauge: 0.2, maxRate: 8 };
 export const LOOP = 7.5;
 // inertia: coast time constant after a reel is let go, spring back to the transport speed, tape-run tension wave
-export const MOTION = { coast: 0.55, settleTau: 0.22, startTau: 0.12, stopDur: 0.12, waveMax: 3.5, waveHz: 8.5, waveDecay: 0.32 };
-export const SOUND = { sr: 48000, loop: 12, musicDb: -21.5, clickDb: -29, hissDb: -52, lp: 3200, wow: 0.003, limit: 1.2 };
+export const MOTION = { coastDur: 0.5, settleTau: 0.22, startTau: 0.12, stopDur: 0.12, waveMax: 3.5, waveHz: 8.5, waveDecay: 0.32 };
+export const SOUND = { sr: 48000, loop: 12, musicDb: -22.7, demoBoostDb: 7.2, clickDb: -29, hissDb: -52, lp: 3200, wow: 0.003, limit: 1.2 };
 export const COPY = { hint: 'Drag either reel or the bar, space to play' };
 
 // ---------- helpers ----------
@@ -59,24 +59,35 @@ const fmtRate = r => (r < 0 ? '\u2212' : '') + Math.abs(r).toFixed(1) + '\u00D7'
 // radii from area conservation; tape length L = pi (R_max^2 - R_min^2) / gauge
 export function radii(p, Ly) { const a = Ly.rMin * Ly.rMin, b = Ly.rMax * Ly.rMax - a; return [Math.sqrt(a + (1 - p) * b), Math.sqrt(a + p * b)]; }
 const tapeLen = Ly => Math.PI * (Ly.rMax * Ly.rMax - Ly.rMin * Ly.rMin) / TAPE.gauge;
+// reel angles as a function of position: theta_L = (L / B) (R_L(p) - R_L(p0)), theta_R = -(L / B) (R_R(p) - R_R(p0))
+export function anglesAt(p, Ly) {
+  const B = Ly.rMax * Ly.rMax - Ly.rMin * Ly.rMin, k = 2 * tapeLen(Ly) / B, [rL, rR] = radii(p, Ly), [aL, aR] = radii(TAPE.p0, Ly);
+  return [k * (rL - aL), -k * (rR - aR)];
+}
 
 // ---------- demo script ----------
 // returns [p, rate, mode] at loop time t. The badge rates follow the design script (1.0x, up to 3.6x, -4.2x); the demo
 // moves the position faster than a real 3-minute tape so the script reads clearly within 7.5 s.
+// Closed loop: the rewind goes a little past 0.38 (to PREW) and the final 1.0x play brings the position back to exactly
+// 0.38 at 7.5 s, so position, radii, reel angles and light all meet the first frame.
 const Q = t => t * t * t * (t * (t * 6 - 15) + 10);   // quintic ease
+const S1 = (0.44 - 0.38) / 1.6;             // p per second at 1.0x in the demo
+const RAMP = 0.12;                          // spin-up from 0 to 1.0x after the rewind
+const PREW = 0.38 - S1 * (1.3 - RAMP / 2);  // rewind target, so the last 1.3 s of play lands on 0.38
 export function demoAt(t) {
   t = mod(t, LOOP);
-  const s1 = (0.44 - 0.38) / 1.6;
-  if (t < 1.6) return [0.38 + s1 * t, 1, 'play'];
+  if (t < 1.6) return [0.38 + S1 * t, 1, 'play'];
   if (t < 3.4) { const q = (t - 1.6) / 1.8; return [0.44 + 0.28 * easeFF(q), 1 + 2.6 * Math.sin(Math.PI * Math.pow(q, 0.8)), 'ff']; }
-  if (t < 3.65) { const q = (t - 3.4) / 0.25; return [0.72, 1.55 * (1 - easeBrake(q)), 'brake'];; }
+  if (t < 3.65) { const q = (t - 3.4) / 0.25; return [0.72, 1.55 * (1 - easeBrake(q)), 'brake']; }
   if (t < 4.0) return [0.72, 0, 'stop'];
   if (t < 6.2) {
     // rewind: position follows a bell-shaped speed, rate goes 0 -> -4.2 -> 0
     const q = (t - 4.0) / 2.2;
-    return [0.72 - 0.34 * Q(q), -4.2 * Math.sin(Math.PI * q), 'rew'];
+    return [0.72 + (PREW - 0.72) * Q(q), -4.2 * Math.sin(Math.PI * q), 'rew'];
   }
-  const q = clamp((t - 6.2) / 0.12, 0, 1); return [0.38 + s1 * (t - 6.2), q, 'play'];
+  const d = t - 6.2;
+  if (d < RAMP) { const q = d / RAMP; return [PREW + S1 * RAMP * (q * q * q - 0.5 * q * q * q * q), q * q * (3 - 2 * q), 'play']; }
+  return [PREW + S1 * (RAMP / 2 + d - RAMP), 1, 'play'];
 }
 
 // ---------- page ----------
@@ -87,6 +98,7 @@ const STYLE = '@font-face{font-family:"Inter Var";src:url("' + FONT_URL + '") fo
   '.tp.tp-in{opacity:1}' +
   '.tp-body{position:absolute;box-sizing:border-box;background-color:' + COLOR.body + ';overflow:hidden;' +
     'box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 -1px 0 rgba(0,0,0,.6),0 24px 48px -18px rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4)}' +
+  '.tp-body{touch-action:none}' +
   '.tp-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block}' +
   '.tp-t{position:absolute;white-space:nowrap;line-height:1;pointer-events:none;font-feature-settings:"tnum" 1}' +
   '.tp-brand{font-size:13px;font-weight:600;letter-spacing:.12em;color:' + COLOR.muted + '}' +
@@ -131,7 +143,7 @@ export function mountTape(host, opts = {}) {
   const mk = (cls, parent, txt, tag) => { const e = document.createElement(tag || 'div'); e.className = cls; if (txt) e.textContent = txt; (parent || root).appendChild(e); return e; };
   const body = mk('tp-body');
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true'); body.appendChild(canvas);
-  const brand = mk('tp-t tp-brand', body, 'LUMEN'), name = mk('tp-t tp-name', body, 'Tape'), no = mk('tp-t tp-no', body, 'N\u00BA 021');
+  const brand = mk('tp-t tp-brand', body, 'LUMEN'), name = mk('tp-t tp-name', body, 'Tape'), no = mk('tp-t tp-no', body, 'N\u00BA 022');
   const status = mk('tp-status', body);
   const read = mk('tp-t tp-read', body), total = mk('tp-t tp-total', body, '/ 03:00'), badge = mk('tp-t tp-badge', body);
   const key = mk('tp-key', body, '', 'button'); key.type = 'button'; key.setAttribute('role', 'spinbutton');
@@ -199,47 +211,45 @@ export function mountTape(host, opts = {}) {
   const rateOf = () => S.v;   // transport rate in multiples of normal play
 
   // ---------- simulation ----------
-  function advance(dt, v) {   // move position by rate v for dt, turn the reels by the tape length passed
-    const p0 = S.p; S.p = clamp(S.p + v * dt / TAPE.total, 0, 1);
-    const dp = S.p - p0; if (dp === 0) return;
-    const len = dp * Ltot, [rL, rR] = radii((p0 + S.p) / 2, Ly);
-    S.thL -= len / rL; S.thR -= len / rR;   // both reels turn counter-clockwise when the tape runs forward
+  function syncAngles() { [S.thL, S.thR] = anglesAt(S.p, Ly); }
+  function advance(dt, v) {   // move position by rate v for dt; reel angles follow from the position
+    S.p = clamp(S.p + v * dt / TAPE.total, 0, 1);
+    syncAngles();
   }
-  let demoPrevP = TAPE.p0;
-  function stepDemo(dt) {
-    const li = Math.floor(S.t / LOOP + 1e-9);
-    const tt = mod(S.t, LOOP);
-    const d = demoAt(tt);
-    let p = d[0], rate = d[1];
-    S.p = p; S.v = rate; S.demoRate = rate;
-    S.playing = !(tt >= 3.4 && tt < 6.2) || rate !== 0;
-    S.mode = d[2] === 'brake' ? 'stop' : d[2];
-    if (d[2] === 'brake' && Math.abs(rate) < 0.05) S.mode = 'stop';
-    const dp = p - demoPrevP;
-    if (Math.abs(dp) > 1e-9 && Math.abs(dp) < 0.2) { const len = dp * Ltot, [rL, rR] = radii((p + demoPrevP) / 2, Ly); S.thL -= len / rL; S.thR -= len / rR; }
-    demoPrevP = p;
-    // mechanical sounds at the script events
-    for (const [at, kind] of [[1.6, 'clunk'], [3.4, 'stop'], [4.0, 'clunk'], [6.2, 'clunk']]) if (tt - dt < at && tt >= at) sfx(kind);
-    if (li > S.loopI) S.loopI = li;
+  function demoState(t) {
+    const tt = mod(t, LOOP), d = demoAt(tt);
+    S.p = d[0]; S.v = d[1]; S.demoRate = d[1];
+    S.mode = d[2] === 'brake' ? 'brake' : d[2];
+    [S.thL, S.thR] = anglesAt(S.p, Ly);
+    const e = 1 / 240, a0 = demoAt(tt - e)[1], a1 = demoAt(tt + e)[1];
+    const acc = (a1 - a0) / (2 * e);
+    S.wave = reduced ? 0 : Math.min(MOTION.waveMax * Ly.k, Math.abs(acc) * 0.12);
+    S.wavePh = tt * 2 * Math.PI * MOTION.waveHz;
+    S.playing = Math.abs(S.v) > 0.05;
+    S.led = ledTarget(tt);
   }
   function step(dt) {
     S.t += dt;
     const vPrev = S.v;
-    if (demo) stepDemo(dt);
+    if (demo) demoState(S.t);
     else {
       if (S.drag) {
         // position is driven by the pointer; v is estimated from recent motion
       } else if (S.seek) {
         const k = 1 - Math.exp(-dt / 0.08); const np = S.p + (S.seek.to - S.p) * k;
         S.v = (np - S.p) / dt * TAPE.total; advance(dt, S.v);
-        if (Math.abs(S.seek.to - S.p) < 2e-4) { S.p = S.seek.to; S.seek = null; S.coast = true; }
+        if (Math.abs(S.seek.to - S.p) < 2e-4) { S.p = S.seek.to; S.seek = null; S.coast = true; S.coastT = 0; S.coastFrom = S.v; }
       } else if (S.coast) {
-        S.v *= Math.exp(-dt / MOTION.coast);
-        if (Math.abs(S.v) < 0.08) {
-          S.coast = false;
-          if (S.wasPlaying) { S.playing = true; S.startT = S.t; sfx('start'); }
-        }
+        S.coastT += dt;
+        const q = clamp(S.coastT / MOTION.coastDur, 0, 1), target = S.wasPlaying ? 1 : 0;
+        // fast reel spin first bleeds off, then the rate eases into the target
+        const e = q * q * (3 - 2 * q);
+        S.v = mix(S.coastFrom, target, e);
         advance(dt, S.v);
+        if (q >= 1) {
+          S.coast = false; S.v = target;
+          if (S.wasPlaying) { S.playing = true; S.startT = -1; sfx('start'); }
+        }
       } else if (S.playing) {
         const target = 1;
         if (S.stopT >= 0) {   // tape stop: rate falls to 0
@@ -260,12 +270,20 @@ export function mountTape(host, opts = {}) {
     if (!reduced && Math.abs(acc) > 6) S.wave = Math.min(MOTION.waveMax * Ly.k * 1.6, S.wave + Math.abs(acc) * dt * 0.05);
     S.wave *= Math.exp(-dt / MOTION.waveDecay);
     S.wavePh += dt * 2 * Math.PI * MOTION.waveHz * (1 + 0.15 * Math.min(3, Math.abs(S.v)));
+    if (demo) { audioFrame(); return; }
     // LED: 18% paused, breathing while playing, brighter with speed
     const moving = Math.abs(S.v) > 0.05;
     let target = moving ? 1 : 0.18;
-    if (moving) target = Math.min(1.3, 1 + 0.1 * (Math.abs(S.v) - 1 > 0 ? Math.abs(S.v) - 1 : 0)) * (reduced ? 1 : 1 + 0.04 * Math.sin(S.t * 2 * Math.PI / 2.4));
+    if (moving) target = Math.min(1.3, 1 + 0.1 * (Math.abs(S.v) - 1 > 0 ? Math.abs(S.v) - 1 : 0)) * (reduced ? 1 : 1 + 0.04 * Math.sin(S.t * 2 * Math.PI / 2.5));
     S.led += (target - S.led) * (1 - Math.exp(-dt / 0.08));
     audioFrame();
+  }
+
+  function ledTarget(tt) {
+    const moving = Math.abs(S.v) > 0.05;
+    if (!moving) return 0.18;
+    const breathe = reduced ? 1 : 1 + 0.04 * Math.sin(tt * 2 * Math.PI / 2.5);   // 2.5 s: three breaths per 7.5 s loop
+    return Math.min(1.3, 1 + 0.1 * Math.max(0, Math.abs(S.v) - 1)) * breathe;
   }
 
   // ---------- geometry of the tape run ----------
@@ -566,9 +584,12 @@ registerProcessor('tape-reader', TapeReader);
     audioStarting = true;
     let ac; try { ac = new AC({ sampleRate: SR }); } catch { ac = new AC(); }
     const out = ac.createGain(), lim = ac.createWaveShaper();
-    const curve = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1; curve[i] = Math.tanh(SOUND.limit * x) / Math.tanh(SOUND.limit); }
+    // safety limiter: linear below the threshold, then bends toward a ceiling of -22.5 dBFS
+    const C = dB(-21.2), TH = dB(-23.5);
+    const curve = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const x = i / 2048 - 1, m = Math.abs(x); curve[i] = Math.sign(x) * (m <= TH ? m : TH + (C - TH) * Math.tanh((m - TH) / (C - TH))); }
     lim.curve = curve; out.gain.value = soundOn ? 1 : 0; out.connect(lim); lim.connect(ac.destination);
     const clicks = {}; for (const k of ['start', 'stop', 'clunk']) { const d = renderClick(k); const b = ac.createBuffer(1, d.length, SR); b.copyToChannel(d, 0); clicks[k] = b; }
+    if (demo) out.gain.value = soundOn ? dB(SOUND.demoBoostDb) : 0;
     const A = { ac, out, clicks, node: null, el: null, pending: 1 }; audio = A;
     const [L, R] = renderMusic();
     try {
@@ -630,10 +651,11 @@ registerProcessor('tape-reader', TapeReader);
     const dL = Math.hypot(x - Ly.cL[0], y - Ly.cL[1]), dR = Math.hypot(x - Ly.cR[0], y - Ly.cR[1]);
     const [rL, rR] = radii(S.p, Ly);
     let kind = 'tap';
-    if (dL <= rL + 4 && dL > Ly.hub * 0.3) kind = 'reelL'; else if (dR <= rR + 4 && dR > Ly.hub * 0.3) kind = 'reelR';
-    else if (y > Ly.gL[1] - 16 * Ly.k && y < Ly.win.y + Ly.win.h && x > Ly.gL[0] - 20 && x < Ly.gR[0] + 20) kind = 'bar';
+    const pad = Ly === PORT ? 16 : 8;
+    if (dL <= Math.max(rL, Ly.rMin) + pad && dL > Ly.hub * 0.3) kind = 'reelL'; else if (dR <= Math.max(rR, Ly.rMin) + pad && dR > Ly.hub * 0.3) kind = 'reelR';
+    else if (y > Ly.gL[1] - (Ly === PORT ? 30 : 18) && y < Ly.bh - 44 && x > Ly.gL[0] - 24 && x < Ly.gR[0] + 24) kind = 'bar';
     const c = kind === 'reelR' ? Ly.cR : Ly.cL;
-    S.drag = { id: e.pointerId, kind, x0: x, y0: y, t0: performance.now(), moved: false, lastX: x, lastA: Math.atan2(y - c[1], x - c[0]), lastT: S.t, vEst: 0, p0: S.p, c };
+    S.drag = { id: e.pointerId, kind, x0: x, y0: y, t0: performance.now(), moved: false, lastX: x, lastA: Math.atan2(y - c[1], x - c[0]), lastMs: performance.now(), moveMs: performance.now(), vEst: 0, p0: S.p, c };
     S.seek = null;
     try { body.setPointerCapture(e.pointerId); } catch (err) {}
   }
@@ -654,12 +676,12 @@ registerProcessor('tape-reader', TapeReader);
       D.lastA = a;
       const R = D.kind === 'reelL' ? radii(S.p, Ly)[0] : radii(S.p, Ly)[1];
       // turning a reel counter-clockwise (negative canvas angle) winds forward
-      dp = -da * R / Ltot * TAPE.reelGain;
+      dp = -da * R / Ltot;   // 1:1: the grabbed reel turns exactly with the pointer
     }
     D.lastX = x;
     const p0 = S.p; S.p = clamp(S.p + dp, 0, 1);
-    const real = S.p - p0, len = real * Ltot, [rL, rR] = radii((p0 + S.p) / 2, Ly); S.thL -= len / rL; S.thR -= len / rR;
-    const dtm = Math.max(1 / 240, S.t - D.lastT); D.lastT = S.t;
+    const real = S.p - p0; syncAngles();
+    const now = performance.now(); const dtm = Math.max(1 / 240, (now - D.lastMs) / 1000); D.lastMs = now; D.moveMs = now;
     const inst = real / dtm * TAPE.total;
     D.vEst += (inst - D.vEst) * 0.5; S.v = clamp(D.vEst, -TAPE.maxRate, TAPE.maxRate);
   }
@@ -667,7 +689,7 @@ registerProcessor('tape-reader', TapeReader);
     const D = S.drag; if (!D || D.id !== e.pointerId) return; S.drag = null;
     if (!D.moved) { if (performance.now() - D.t0 < 600) toggle(); return; }
     if (D.kind === 'tap') return;
-    S.coast = true; S.v = clamp(D.vEst * 0.8, -TAPE.maxRate, TAPE.maxRate);
+    S.coast = true; S.coastT = 0; S.coastFrom = clamp(D.vEst, -TAPE.maxRate, TAPE.maxRate); S.v = S.coastFrom;
   }
   on(body, 'pointerdown', onDown); on(body, 'pointermove', onMove); on(body, 'pointerup', onUp); on(body, 'pointercancel', onUp);
   on(window, 'keydown', e => {
@@ -683,21 +705,22 @@ registerProcessor('tape-reader', TapeReader);
   });
   if (opts.soundEl) on(opts.soundEl, 'click', () => {
     soundOn = !soundOn; opts.soundEl.setAttribute('aria-pressed', String(soundOn)); opts.soundEl.querySelector('b').textContent = soundOn ? 'On' : 'Off';
-    ensureAudio().then(A => { if (A) { if (A.ac.state === 'suspended') A.ac.resume(); A.out.gain.setTargetAtTime(soundOn ? 1 : 0, A.ac.currentTime, 0.02); } });
+    ensureAudio().then(A => { if (A) { if (A.ac.state === 'suspended') A.ac.resume(); A.out.gain.setTargetAtTime(soundOn ? (demo ? dB(SOUND.demoBoostDb) : 1) : 0, A.ac.currentTime, 0.02); } });
   });
 
   // ---------- run ----------
-  let raf = 0, last = 0, acc = 0, frames = 0, fpsT = 0, fps = 0;
+  let frozen = false, raf = 0, last = 0, acc = 0, frames = 0, fpsT = 0, fps = 0;
   const DT = 1 / 120;
   function start() {
     layout(); init(); draw(); root.classList.add('tp-in');
     if (still) { window.__tapeReady = true; return; }
     const loop = now => {
       raf = requestAnimationFrame(loop);
+      if (frozen) return;
       if (!last) last = now; const dt = Math.min(0.1, (now - last) / 1000); last = now;
       acc += dt; let n = 0; while (acc >= DT && n < 16) { step(DT); acc -= DT; n++; }
       // drag velocity decays toward zero when the pointer rests
-      if (S.drag && S.drag.moved) { S.drag.vEst *= 0.9; if (S.t - S.drag.lastT > 0.05) S.v += (0 - S.v) * 0.2; }
+      if (S.drag && S.drag.moved && performance.now() - S.drag.moveMs > 60) { S.drag.vEst *= 0.8; S.v = S.drag.vEst; }
       if (S.seek === null && S.wasPlaying && !S.coast && !S.playing && false) {}
       draw();
       frames++; if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
@@ -708,7 +731,8 @@ registerProcessor('tape-reader', TapeReader);
   const ro = new ResizeObserver(() => { if (!opts.rec) { layout(); if (still) draw(); } }); ro.observe(host);
   return {
     ready,
-    stats: () => ({ fps: Math.round(fps), p: S.p, v: S.v, playing: S.playing, r: radii(S.p, Ly), mode: S.mode, led: S.led, audio: !!audio, layout: Ly === PORT ? 'port' : 'land' }),
+    frame(n) { frozen = true; quiet = true; init(); S.t = n / 30; if (demo) demoState(S.t); draw(); const [rL, rR] = radii(S.p, Ly); return { frame: n, t: n / 30, p: S.p, rL, rR, thL: S.thL, thR: S.thR, led: S.led, wave: S.wave, v: S.v }; },
+    stats: () => ({ fps: Math.round(fps), p: S.p, thL: S.thL, thR: S.thR, coast: S.coast, u, body: (() => { const r = body.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })(), centres: [Ly.cL, Ly.cR], v: S.v, playing: S.playing, r: radii(S.p, Ly), mode: S.mode, led: S.led, audio: !!audio, layout: Ly === PORT ? 'port' : 'land' }),
     destroy() { cancelAnimationFrame(raf); ro.disconnect(); offs.forEach(f => f()); if (audio) audio.ac.close(); root.remove(); css.remove(); },
   };
 }
