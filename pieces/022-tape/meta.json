@@ -2,8 +2,13 @@
   "id": "022-tape",
   "number": "022",
   "title": "Tape",
-  "subtitle": "Dual reels that wind audio in real time, shifting pitch as you pull.",
+  "subtitle": "Dual reels that shift pitch as you wind the tape.",
   "subtitle_zh": "拉动就会变速变调的双轴磁带。",
   "date": "2026-12-25",
-  "tags": ["audio", "reel", "physics", "transport"]
+  "tags": [
+    "audio",
+    "reel",
+    "physics",
+    "transport"
+  ]
 }

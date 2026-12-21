@@ -1,4 +1,4 @@
-// Tape — dual reels that wind audio in real time, shifting pitch as you pull.
+// Lumen 022 · Tape — dual reels that shift pitch as you wind the tape.
 // A cold-graphite deck with a frosted acrylic window over two reels of iron-oxide tape. The packs trade area as the
 // position moves: R_L^2 + R_R^2 stays constant, and each reel turns at w = v / R, so the full left reel turns slowly
 // while the small right reel spins quickly. The tape runs off the bottom of each pack, round a steel guide roller and
@@ -33,7 +33,7 @@ const PORT = {
   read: { x: 34, base: 150, size: 28 }, total: { dx: 8, size: 13 }, badge: { x: 326, base: 150 },
   k: 0.86,
 };
-export const TAPE = { total: 180, p0: 0.38, gauge: 0.2, maxRate: 8 };
+export const TAPE = { total: 180, p0: 0.38, gauge: 1.9, maxRate: 8 };
 export const LOOP = 7.5;
 // inertia: coast time constant after a reel is let go, spring back to the transport speed, tape-run tension wave
 export const MOTION = { coastDur: 0.5, settleTau: 0.22, startTau: 0.12, stopDur: 0.12, waveMax: 3.5, waveHz: 8.5, waveDecay: 0.32 };
@@ -41,6 +41,7 @@ export const SOUND = { sr: 48000, loop: 12, musicDb: -22.7, demoBoostDb: 7.2, cl
 export const COPY = { hint: 'Drag either reel or the bar, space to play' };
 
 // ---------- helpers ----------
+const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -308,7 +309,7 @@ export function mountTape(host, opts = {}) {
     x.fillStyle = cg; x.fill();
     // inner top shade
     x.save(); rr(x, W.x, W.y, W.w, W.h, W.r); x.clip();
-    const sh = x.createLinearGradient(0, W.y, 0, W.y + 18); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = sh; x.fillRect(W.x, W.y, W.w, 20);
+    const sh = x.createLinearGradient(0, W.y, 0, W.y + 18); sh.addColorStop(0, 'rgba(0,0,0,.605)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = sh; x.fillRect(W.x, W.y, W.w, 20);
     x.restore();
     // window rim: dark outer edge then glass inner edge
     rr(x, W.x - 0.5, W.y - 0.5, W.w + 1, W.h + 1, W.r + 0.5); x.lineWidth = 1; x.lineJoin = 'round';
@@ -328,12 +329,17 @@ export function mountTape(host, opts = {}) {
     x.closePath(); x.fillStyle = col; x.fill('evenodd'); x.restore();
   }
   function screw(x, sx, sy, r) {
-    x.beginPath(); x.arc(sx, sy + 0.6, r + 0.6, 0, 7); x.fillStyle = 'rgba(0,0,0,.45)'; x.fill();
+    x.beginPath(); x.arc(sx, sy + 0.6, r + 0.6, 0, TAU); x.fillStyle = 'rgba(0,0,0,.45)'; x.fill();
     const gd = x.createRadialGradient(sx - r * 0.4, sy - r * 0.4, r * 0.1, sx, sy, r); gd.addColorStop(0, '#7C828B'); gd.addColorStop(1, '#3A3E45');
-    x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fillStyle = gd; x.fill();
+    x.beginPath(); x.arc(sx, sy, r, 0, TAU); x.fillStyle = gd; x.fill();
     x.save(); x.translate(sx, sy); x.rotate(-0.5); x.fillStyle = 'rgba(10,11,12,.75)'; x.fillRect(-r * 0.75, -0.55, r * 1.5, 1.1); x.restore();
   }
-  function ringFill(x, cx, cy, r0, r1, col) { x.beginPath(); x.arc(cx, cy, r1, 0, 7); x.arc(cx, cy, r0, 0, 7, true); x.fillStyle = col; x.fill('evenodd'); }
+  function ringFill(x, cx, cy, r0, r1, col) {
+    // closed subpaths (a full circle from 0 to exactly TAU); the hole is cut by the nonzero rule via opposite winding
+    x.beginPath(); x.arc(cx, cy, r1, 0, TAU); x.closePath();
+    if (r0 > 0) { x.moveTo(cx + r0, cy); x.arc(cx, cy, r0, 0, TAU, true); x.closePath(); }
+    x.fillStyle = col; x.fill();
+  }
   function quad(x, a, b, w, col) {
     const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * w / 2, ny = dx / l * w / 2;
     x.beginPath(); x.moveTo(a[0] + nx, a[1] + ny); x.lineTo(b[0] + nx, b[1] + ny); x.lineTo(b[0] - nx, b[1] - ny); x.lineTo(a[0] - nx, a[1] - ny); x.closePath(); x.fillStyle = col; x.fill();
@@ -346,15 +352,15 @@ export function mountTape(host, opts = {}) {
   function drawReel(x, c, R, th, hubR) {
     const [cx, cy] = c;
     // shadow under the pack
-    x.beginPath(); x.arc(cx, cy + 2.5 * Ly.k, R + 2, 0, 7); x.fillStyle = 'rgba(0,0,0,.45)'; x.fill();
+    x.beginPath(); x.arc(cx, cy + 2.5 * Ly.k, R + 2, 0, TAU); x.fillStyle = 'rgba(0,0,0,.45)'; x.fill();
     // pack: warm brown radial base with fine concentric layer rings
     const pg = x.createRadialGradient(cx - R * 0.25, cy - R * 0.3, hubR * 0.5, cx, cy, R);
     pg.addColorStop(0, '#4A3328'); pg.addColorStop(0.55, COLOR.tapeOut); pg.addColorStop(1, COLOR.tapeIn);
-    x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fillStyle = pg; x.fill();
-    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+    x.beginPath(); x.arc(cx, cy, R, 0, TAU); x.fillStyle = pg; x.fill();
+    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, TAU); x.clip();
     const step = 1.35 * Ly.k + 0.25;
     for (let r = hubR + 2, i = 0; r < R - 0.6; r += step, i++) {
-      const a = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(i * 2.3));
+      const a = 1.15 * (0.05 + 0.05 * (0.5 + 0.5 * Math.sin(i * 2.3)));
       ringFill(x, cx, cy, r, r + 0.45, 'rgba(20,12,9,' + a.toFixed(3) + ')');
     }
     // silky sheen turning with the reel
@@ -367,11 +373,11 @@ export function mountTape(host, opts = {}) {
     }
     x.restore();
     // outer rim highlight
-    ringFill(x, cx, cy, R - 1 * Ly.k, R, 'rgba(107,75,60,.85)');
+    ringFill(x, cx, cy, R - 0.7 * Ly.k, R, 'rgba(107,75,60,.85)');
     ringFill(x, cx, cy, R, R + 0.6, 'rgba(0,0,0,.5)');
     // hub: brushed aluminium
-    x.beginPath(); x.arc(cx, cy + 1, hubR + 1.2, 0, 7); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
-    x.save(); x.beginPath(); x.arc(cx, cy, hubR, 0, 7); x.clip();
+    x.beginPath(); x.arc(cx, cy + 1, hubR + 1.2, 0, TAU); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
+    x.save(); x.beginPath(); x.arc(cx, cy, hubR, 0, TAU); x.clip();
     x.translate(cx, cy); x.rotate(th);
     if (x.createConicGradient) {
       const hg = x.createConicGradient(-0.8, 0, 0);
@@ -383,17 +389,17 @@ export function mountTape(host, opts = {}) {
     const vg = x.createRadialGradient(0, 0, hubR * 0.2, 0, 0, hubR); vg.addColorStop(0, 'rgba(255,255,255,.10)'); vg.addColorStop(0.8, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
     x.fillStyle = vg; x.fillRect(-hubR, -hubR, 2 * hubR, 2 * hubR);
     // three-prong drive: dark centre well with three teeth
-    x.beginPath(); x.arc(0, 0, hubR * 0.5, 0, 7); x.fillStyle = '#1A1B1E'; x.fill();
+    x.beginPath(); x.arc(0, 0, hubR * 0.5, 0, TAU); x.fillStyle = '#1A1B1E'; x.fill();
     for (let i = 0; i < 3; i++) {
       x.save(); x.rotate(i * 2 * Math.PI / 3);
       x.fillStyle = '#AEB4BC'; x.beginPath(); x.moveTo(-hubR * 0.1, -hubR * 0.5); x.lineTo(hubR * 0.1, -hubR * 0.5); x.lineTo(hubR * 0.13, -hubR * 0.2); x.lineTo(-hubR * 0.13, -hubR * 0.2); x.closePath(); x.fill();
       x.restore();
     }
-    x.beginPath(); x.arc(0, 0, hubR * 0.16, 0, 7); x.fillStyle = '#8C929B'; x.fill();
+    x.beginPath(); x.arc(0, 0, hubR * 0.16, 0, TAU); x.fillStyle = '#8C929B'; x.fill();
     // three tiny screws on the hub ring
     for (let i = 0; i < 3; i++) {
       const a = i * 2 * Math.PI / 3 + Math.PI / 3, rr0 = hubR * 0.74;
-      x.beginPath(); x.arc(Math.cos(a) * rr0, Math.sin(a) * rr0, hubR * 0.075, 0, 7); x.fillStyle = 'rgba(40,43,48,.8)'; x.fill();
+      x.beginPath(); x.arc(Math.cos(a) * rr0, Math.sin(a) * rr0, hubR * 0.075, 0, TAU); x.fillStyle = 'rgba(40,43,48,.8)'; x.fill();
     }
     x.restore();
     ringFill(x, cx, cy, hubR - 0.8, hubR, 'rgba(255,255,255,.18)');
@@ -402,11 +408,11 @@ export function mountTape(host, opts = {}) {
 
   function drawRoller(x, c, r, th) {
     const [cx, cy] = c;
-    x.beginPath(); x.arc(cx, cy + 1.2, r + 1, 0, 7); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
+    x.beginPath(); x.arc(cx, cy + 1.2, r + 1, 0, TAU); x.fillStyle = 'rgba(0,0,0,.5)'; x.fill();
     const gd = x.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r); gd.addColorStop(0, '#D5D9DE'); gd.addColorStop(0.6, COLOR.steel); gd.addColorStop(1, '#4C5159');
-    x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = gd; x.fill();
+    x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fillStyle = gd; x.fill();
     x.save(); x.translate(cx, cy); x.rotate(th * 0.5); x.fillStyle = 'rgba(30,32,36,.55)'; x.fillRect(-r * 0.55, -0.5, r * 1.1, 1); x.restore();
-    x.beginPath(); x.arc(cx, cy, r * 0.22, 0, 7); x.fillStyle = '#2A2D32'; x.fill();
+    x.beginPath(); x.arc(cx, cy, r * 0.22, 0, TAU); x.fillStyle = '#2A2D32'; x.fill();
   }
 
   function draw() {
@@ -429,7 +435,7 @@ export function mountTape(host, opts = {}) {
       for (let i = 0; i <= n; i++) { const s = i / n, o = wave * Math.sin(Math.PI * s) * Math.sin(2 * Math.PI * 1.5 * s + S.wavePh + ph); pts[pts.length] = ([a[0] + dx * s + nx * o, a[1] + dy * s + ny * o]); }
       return pts;
     };
-    const poly = (pts, w, col) => { for (let i = 0; i < pts.length - 1; i++) quad(g, pts[i], pts[i + 1], w, col); for (const q of pts) { g.beginPath(); g.arc(q[0], q[1], w / 2, 0, 7); g.fillStyle = col; g.fill(); } };
+    const poly = (pts, w, col) => { for (let i = 0; i < pts.length - 1; i++) quad(g, pts[i], pts[i + 1], w, col); for (const q of pts) { g.beginPath(); g.arc(q[0], q[1], w / 2, 0, TAU); g.fillStyle = col; g.fill(); } };
     const col = COLOR.tapeRun, hi = 'rgba(140,100,78,.55)';
     poly(wavy(tL.p1, tL.p2, 0), tw, col);
     poly(wavy(tR.p1, tR.p2, 1.7), tw, col);
@@ -442,6 +448,16 @@ export function mountTape(host, opts = {}) {
     const bL = [Ly.gL[0], runY], bR = [Ly.gR[0], runY];
     poly(wavy(bL, bR, 3.1).map(q => [q[0], q[1]]), tw, col);
     void segs; void hi;
+    // recessed position scale between the bottom rollers: a faint groove, 7 fine ticks, a small grey marker
+    {
+      const k = Ly.k, x0 = Ly.gL[0], x1 = Ly.gR[0], gy0 = runY + 6 * k, gh = 2 * k;
+      rr(g, x0, gy0, x1 - x0, gh, gh / 2); g.fillStyle = 'rgba(255,255,255,0.06)'; g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let i = 0; i < 7; i++) { const tx = x0 + (x1 - x0) * i / 6; g.fillRect(tx - 0.25 * k, gy0 - 0.5 * k, 0.5 * k, 1 * k); }
+      const mx = x0 + (x1 - x0) * clamp(p, 0, 1), my = gy0 - 1.2 * k, mw = 1.8 * k;
+      g.beginPath(); g.moveTo(mx - mw, my - 2.2 * k); g.lineTo(mx + mw, my - 2.2 * k); g.lineTo(mx, my); g.closePath();
+      g.fillStyle = 'rgba(157,162,170,0.55)'; g.fill();
+    }
     // reels
     drawReel(g, Ly.cL, rL, S.thL, Ly.hub);
     drawReel(g, Ly.cR, rR, S.thR, Ly.hub);
