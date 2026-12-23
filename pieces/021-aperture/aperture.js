@@ -265,7 +265,7 @@ export function mountAperture(host, opts = {}) {
       const j = (y * size + xx) * 4;
       const n = rnd(); const v = Math.round(n * 1.0 + streak[y] * 1.4);
       im.data[j] = im.data[j + 1] = im.data[j + 2] = v > 0 ? 255 : 0;
-      im.data[j + 3] = Math.min(255, Math.abs(v) * 5);
+      im.data[j + 3] = Math.min(255, Math.abs(v) * 2.5);
     }
     x.putImageData(im, 0, 0);
     return brush;
@@ -347,8 +347,13 @@ export function mountAperture(host, opts = {}) {
     g.restore();
     g.restore();
     // rim edges: top-left highlight, bottom-right dark edge (narrow filled annuli)
-    annulus(C, ro, ro - 1.2 * S, Math.PI * 0.75, Math.PI * 1.75, 'rgba(255,255,255,0.14)');
-    annulus(C, ro, ro - 1.2 * S, -Math.PI * 0.25, Math.PI * 0.75, 'rgba(0,0,0,0.45)');
+    // outer rim edge: one full ring with a 135 degree linear gradient, light at top-left, dark at bottom-right
+    const rim = g.createLinearGradient(C.x - ro * Math.SQRT1_2, C.y - ro * Math.SQRT1_2, C.x + ro * Math.SQRT1_2, C.y + ro * Math.SQRT1_2);
+    rim.addColorStop(0, 'rgba(255,255,255,0.14)');
+    rim.addColorStop(0.42, 'rgba(255,255,255,0.05)');
+    rim.addColorStop(0.58, 'rgba(0,0,0,0.12)');
+    rim.addColorStop(1, 'rgba(0,0,0,0.45)');
+    annulus(C, ro, ro - 1.2 * S, 0, TAU, rim);
     annulus(C, ri + 1.2 * S, ri, 0, TAU, 'rgba(0,0,0,0.5)');
   }
   function annulus(C, r1, r0, a0, a1, style) {
@@ -381,7 +386,10 @@ export function mountAperture(host, opts = {}) {
     const save = g; g = lg;
     paintBlade(0, a, rot, C, clip);
     lg.globalCompositeOperation = 'destination-out';
-    lg.beginPath(); bladePath(lg, bladeGeom(1, a, rot), C); lg.fillStyle = '#000'; lg.fill('evenodd');
+    // blades 1..4 are stacked above blade 0, so cut all of them out of the redrawn blade 0 (cutting only blade 1
+    // let the back of blade 0 cover blades 2..4 near the top and left, leaving a texture step)
+    lg.fillStyle = '#000';
+    for (let j = 1; j <= 4; j++) { lg.beginPath(); bladePath(lg, bladeGeom(j, a, rot), C); lg.fill('evenodd'); }
     lg.globalCompositeOperation = 'source-over';
     g = save;
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(L, 0, 0); g.restore();
