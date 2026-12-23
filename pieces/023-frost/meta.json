@@ -1,0 +1,14 @@
+{
+  "id": "023-frost",
+  "number": "023",
+  "title": "Frost",
+  "subtitle": "A hold button that clears its own frost to confirm.",
+  "subtitle_zh": "按住融霜才解锁的确认按钮。",
+  "date": "2026-12-27",
+  "tags": [
+    "button",
+    "frost",
+    "shader",
+    "audio"
+  ]
+}
