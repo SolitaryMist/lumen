@@ -270,13 +270,10 @@ export function mountAperture(host, opts = {}) {
     x.putImageData(im, 0, 0);
     return brush;
   }
-  // draw one blade with its shadow, texture and machined edge highlight
+  // draw one blade with its texture and machined edge highlight (shadow is cast in a symmetric pass)
   function paintBlade(i, a, rot, C, clip) {
     const gm = bladeGeom(i, a, rot);
-    g.save();
-    g.shadowColor = 'rgba(0,0,0,0.58)'; g.shadowBlur = 3.5 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
     g.beginPath(); bladePath(g, gm, C); g.fillStyle = bladeFill(C, clip, i, rot); g.fill('evenodd');
-    g.restore();
     g.save(); g.beginPath(); bladePath(g, gm, C); g.clip('evenodd');
     g.save(); g.translate(C.x, C.y); g.rotate(gm.phi + Math.PI / 2);
     g.fillStyle = g.createPattern(brushTile(), 'repeat'); g.fillRect(-200 * S, -200 * S, 400 * S, 400 * S);
@@ -360,11 +357,6 @@ export function mountAperture(host, opts = {}) {
     g.beginPath(); g.arc(C.x, C.y, r1, a0, a1); g.arc(C.x, C.y, r0, a1, a0, true); g.closePath(); g.fillStyle = style; g.fill();
   }
 
-  let layer = null;
-  function getLayer() {
-    if (!layer || layer.width !== canvas.width || layer.height !== canvas.height) { layer = document.createElement('canvas'); layer.width = canvas.width; layer.height = canvas.height; }
-    return layer;
-  }
   function drawBlades(C, a, ringRot, p) {
     const clip = Ly.clip;
     const rot = -Math.PI / 2 + ringRot;
@@ -375,24 +367,33 @@ export function mountAperture(host, opts = {}) {
     g.beginPath(); ring(g, C, clip); g.clip();
     g.fillStyle = COLOR.hole; g.fillRect(C.x - clip, C.y - clip, clip * 2, clip * 2);
     drawLight(C, a, p);
-    // cyclic stacking: blade i lies under blade i+1, and blade 8 lies under blade 0.
-    // draw blade 0 first, then 1..8 (8 ends up over 0), then put blade 0 back on top everywhere except under blade 1.
-    paintBlade(0, a, rot, C, clip);
-    for (let i = 1; i < N; i++) paintBlade(i, a, rot, C, clip);
-    const L = getLayer(), lg = L.getContext('2d');
-    lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalCompositeOperation = 'source-over'; lg.clearRect(0, 0, L.width, L.height);
-    lg.setTransform(k, 0, 0, k, 0, 0);
-    lg.beginPath(); ring(lg, C, clip); lg.clip();
-    const save = g; g = lg;
-    paintBlade(0, a, rot, C, clip);
-    lg.globalCompositeOperation = 'destination-out';
-    // blades 1..4 are stacked above blade 0, so cut all of them out of the redrawn blade 0 (cutting only blade 1
-    // let the back of blade 0 cover blades 2..4 near the top and left, leaving a texture step)
-    lg.fillStyle = '#000';
-    for (let j = 1; j <= 4; j++) { lg.beginPath(); bladePath(lg, bladeGeom(j, a, rot), C); lg.fill('evenodd'); }
-    lg.globalCompositeOperation = 'source-over';
-    g = save;
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(L, 0, 0); g.restore();
+    // 9-fold cyclic symmetry: blade i is outside C_i and visible inside C_{(i+1)%9}..C_{(i+3)%9} (d=1..3 covers 100% of the annulus with zero overlap and zero holes across f/1.4..f/11 in both landscape and portrait)
+    for (let i = 0; i < N; i++) {
+      g.save();
+      for (let d = 1; d <= 3; d++) {
+        const gj = bladeGeom((i + d) % N, a, rot);
+        g.beginPath();
+        g.arc(C.x + gj.qx, C.y + gj.qy, gj.Rb, 0, TAU);
+        g.clip();
+      }
+      paintBlade(i, a, rot, C, clip);
+      g.restore();
+    }
+    // symmetric drop shadow cast by each blade i onto the blade underneath (inside C_i, clipped by C_{(i+1)%9}..C_{(i+3)%9})
+    for (let i = 0; i < N; i++) {
+      const gm = bladeGeom(i, a, rot);
+      g.save();
+      g.beginPath(); g.arc(C.x + gm.qx, C.y + gm.qy, gm.Rb, 0, TAU); g.clip();
+      for (let d = 1; d <= 3; d++) {
+        const gj = bladeGeom((i + d) % N, a, rot);
+        g.beginPath();
+        g.arc(C.x + gj.qx, C.y + gj.qy, gj.Rb, 0, TAU);
+        g.clip();
+      }
+      g.shadowColor = 'rgba(0,0,0,0.58)'; g.shadowBlur = 3.5 * S * k; g.shadowOffsetX = 2 * S * k; g.shadowOffsetY = 3 * S * k;
+      g.beginPath(); bladePath(g, gm, C); g.fillStyle = '#000'; g.fill('evenodd');
+      g.restore();
+    }
     // warm edge reflection only near the opening: from the opening rim, fading to 0 about 20u further out along the arc
     const warmMax = 0.28 * (0.6 + 0.4 * (1 - a / (56 * S)));
     const inHole = (x, y) => { for (let j = 0; j < N; j++) { const go = bladeGeom(j, a, rot); if (Math.hypot(x - C.x - go.qx, y - C.y - go.qy) > go.Rb + 0.01) return false; } return true; };
