@@ -1,0 +1,14 @@
+{
+  "id": "024-flip-dot",
+  "number": "024",
+  "title": "Flip Dot",
+  "subtitle": "Electromechanical discs that ripple with light and sound.",
+  "subtitle_zh": "随声波与指针翻涌的机电磁翻点阵。",
+  "date": "2026-12-24",
+  "tags": [
+    "matrix",
+    "mechanics",
+    "audio",
+    "light"
+  ]
+}
