@@ -1,0 +1,15 @@
+{
+  "id": "024-deck",
+  "number": "024",
+  "title": "Deck",
+  "subtitle": "Interruptible card stack with shared-element in-place expansion.",
+  "subtitle_zh": "可随时打断的卡片堆叠与原位共享元素展开。",
+  "date": "2026-12-24",
+  "tags": [
+    "cards",
+    "stack",
+    "shared-element",
+    "spring",
+    "app-ui"
+  ]
+}
