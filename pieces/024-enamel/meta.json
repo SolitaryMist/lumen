@@ -1,0 +1,14 @@
+{
+  "id": "024-enamel",
+  "number": "024",
+  "title": "Enamel",
+  "subtitle": "Kiln-fired glass enamel inlaid in metal with backlit detent.",
+  "subtitle_zh": "金属掐丝包裹的窑变釉面物理按压开关。",
+  "date": "2026-12-24",
+  "tags": [
+    "switch",
+    "enamel",
+    "shader",
+    "audio"
+  ]
+}
