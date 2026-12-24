@@ -1,0 +1,15 @@
+{
+  "id": "024-reel",
+  "number": "024",
+  "title": "Reel",
+  "subtitle": "Parallax depth cover carousel with a linked vernier ruler.",
+  "subtitle_zh": "视差景深封面轮播与联动游标刻度。",
+  "date": "2026-12-24",
+  "tags": [
+    "carousel",
+    "parallax",
+    "spring",
+    "vernier",
+    "audio"
+  ]
+}
