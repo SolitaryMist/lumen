@@ -1,0 +1,15 @@
+{
+  "id": "024-tray",
+  "number": "024",
+  "title": "Tray",
+  "subtitle": "A bottom sheet that springs its height, corners, and backdrop depth across steps.",
+  "subtitle_zh": "高度、圆角与背景景深随步骤连续变形的动态底部托盘。",
+  "date": "2026-12-24",
+  "tags": [
+    "sheet",
+    "tray",
+    "spring",
+    "gesture",
+    "app-ui"
+  ]
+}
