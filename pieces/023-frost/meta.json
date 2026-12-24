@@ -4,7 +4,7 @@
   "title": "Frost",
   "subtitle": "A hold button that clears its own frost to confirm.",
   "subtitle_zh": "按住融霜才解锁的确认按钮。",
-  "date": "2026-12-27",
+  "date": "2026-12-23",
   "tags": [
     "button",
     "frost",
