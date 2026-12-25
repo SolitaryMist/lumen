@@ -1,0 +1,15 @@
+{
+  "id": "026-tray",
+  "number": "026",
+  "title": "Tray",
+  "subtitle": "A bottom tray that morphs height and corners across steps.",
+  "subtitle_zh": "随步骤自适应变形的动态底部托盘。",
+  "date": "2026-12-25",
+  "tags": [
+    "sheet",
+    "tray",
+    "spring",
+    "gesture",
+    "app-ui"
+  ]
+}
