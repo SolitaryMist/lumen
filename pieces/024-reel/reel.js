@@ -1,16 +1,20 @@
-// 024 Reel — Parallax Depth Cover Carousel + Linked Vernier Ruler
+// 024 Reel — Parallax Depth Cover Carousel + Linked Vernier Scale
 // Physics & visual constants centralized at top.
 
-const SPRING_STIFFNESS = 120;
-const SPRING_DAMPING = 20;
-const SPRING_MASS = 1;
-const REDUCED_DAMPING = 34;
+export const SPRING_STIFFNESS = 280;
+export const SPRING_DAMPING = 30;
+export const SPRING_MASS = 1;
+const REDUCED_DAMPING = 44;
 
 const TICKS_PER_CARD = 10;
-const TICK_SPACING_DESKTOP = 11.5;
-const TICK_SPACING_MOBILE = 9.5;
+const TICK_SPACING_DESKTOP = 12;
+const TICK_SPACING_MOBILE = 10;
+const PARALLAX_ART_MAX = 18;
+const PARALLAX_FOIL_MAX = 8;
+const READOUT_SETTLE_MS = 180;
 const AUDIO_MIN_INTERVAL_MS = 28;
-const AUDIO_MASTER_GAIN = 0.085; // Compressor + gain guarantees peak <= -20 dBFS
+const AUDIO_MASTER_GAIN = 0.082; // Compressor + gain guarantees peak < -20 dBFS
+export const REC_DURATION = 7.5;
 
 const COVERS = [
   {
@@ -74,7 +78,7 @@ const COVERS = [
     draw: drawDune
   },
   {
-    id: 'ruby',
+    id: 'garnet',
     num: '06',
     title: 'Velvet Refraction',
     artist: 'Clara Vance',
@@ -83,7 +87,7 @@ const COVERS = [
     duration: '04:05',
     bloom: [214, 74, 90],
     accent: '#E35B6B',
-    draw: drawRuby
+    draw: drawGarnet
   },
   {
     id: 'bronze',
@@ -105,6 +109,84 @@ function clamp(v, lo, hi) {
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
+}
+
+function smootherstep(x) {
+  const t = clamp(x, 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+// Smooth inertial ease with subtle <= 4px spring overshoot (~0.015 card)
+function springFlickEase(p) {
+  const t = clamp(p, 0, 1);
+  return smootherstep(t) + Math.sin(t * Math.PI * 2.15) * Math.pow(1 - t, 2.4) * Math.pow(t, 1.3) * 0.14;
+}
+
+// Deterministic 7.50s seamless loop trajectory (Frame 0 === Frame 225)
+// Starts on Cover 03 (pos=2.0), flicks +2 to Cover 05, micro-scrubs vernier, flicks back to Cover 03.
+function recPosAt(u) {
+  if (u < 0.12) return 2.0;
+  if (u < 1.72) return 2.0 + 2.0 * springFlickEase((u - 0.12) / 1.60);
+  if (u < 2.22) return 4.0;
+  if (u < 2.92) return lerp(4.0, 4.62, smootherstep((u - 2.22) / 0.70));
+  if (u < 3.72) return lerp(4.62, 3.58, smootherstep((u - 2.92) / 0.80));
+  if (u < 4.32) return lerp(3.58, 4.0, smootherstep((u - 3.72) / 0.60));
+  if (u < 4.77) return 4.0;
+  if (u < 7.02) return 4.0 - 2.0 * springFlickEase((u - 4.77) / 2.25);
+  return 2.0;
+}
+
+export function recTrajectory(t) {
+  const u = ((t % REC_DURATION) + REC_DURATION) % REC_DURATION;
+  const pos = recPosAt(u);
+  const eps = 0.008;
+  const uPrev = ((u - eps) + REC_DURATION) % REC_DURATION;
+  const uNext = (u + eps) % REC_DURATION;
+  const vel = (recPosAt(uNext) - recPosAt(uPrev)) / (2 * eps);
+  const isScrub = u >= 2.22 && u < 4.32;
+  const inMotion =
+    (u >= 0.12 && u < 1.72) ||
+    isScrub ||
+    (u >= 4.77 && u < 7.02);
+  const inSettleTail =
+    (u >= 1.72 && u < 1.72 + READOUT_SETTLE_MS / 1000) ||
+    (u >= 4.32 && u < 4.32 + READOUT_SETTLE_MS / 1000) ||
+    (u >= 7.02 && u < 7.02 + READOUT_SETTLE_MS / 1000);
+  const showDecimal = inMotion || inSettleTail;
+  return { pos, vel: Math.abs(vel) < 0.001 ? 0 : vel, dragging: isScrub, showDecimal };
+}
+
+// ---------------------------------------------------------------------------
+// Static Anti-Banding Grain & Blue-Noise-Like Dither Pattern
+// ---------------------------------------------------------------------------
+
+function createStaticGrainDataUrl() {
+  if (typeof document === 'undefined') return '';
+  const size = 192;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(size, size);
+  const d = img.data;
+  // Deterministic high-frequency interleaved gradient noise (blue-noise-like +/-1 dither)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const n1 = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+      const f1 = n1 - Math.floor(n1);
+      const n2 = Math.sin((x + 17) * 39.3468 + (y + 31) * 11.135) * 24634.6345;
+      const f2 = n2 - Math.floor(n2);
+      // Triangular PDF centered at 128 for band-free 8-bit quantization
+      const v = Math.round(clamp(128 + (f1 - f2) * 127, 0, 255));
+      d[idx] = v;
+      d[idx + 1] = v;
+      d[idx + 2] = v;
+      d[idx + 3] = 255;
+    }
+  }
+  octx.putImageData(img, 0, 0);
+  return off.toDataURL('image/png');
 }
 
 // ---------------------------------------------------------------------------
@@ -295,13 +377,13 @@ function drawTerracotta(ctx, w, h) {
   ctx.fillStyle = wash;
   ctx.fillRect(0, 0, w, h);
 
-  // Minimal dark architectural plinth line
-  ctx.strokeStyle = 'rgba(255, 224, 200, 0.25)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.12, h * 0.5);
-  ctx.lineTo(w * 0.88, h * 0.5);
-  ctx.stroke();
+  // Soft horizontal shadow-light transition across clay flutes (no hard mid-seam)
+  const softLight = ctx.createLinearGradient(0, h * 0.36, 0, h * 0.64);
+  softLight.addColorStop(0, 'rgba(255, 210, 176, 0)');
+  softLight.addColorStop(0.5, 'rgba(255, 216, 186, 0.085)');
+  softLight.addColorStop(1, 'rgba(18, 11, 9, 0)');
+  ctx.fillStyle = softLight;
+  ctx.fillRect(0, h * 0.36, w, h * 0.28);
 
   addEditorialGrain(ctx, w, h, 0.055);
 }
@@ -429,7 +511,7 @@ function drawDune(ctx, w, h) {
   addEditorialGrain(ctx, w, h, 0.055);
 }
 
-function drawRuby(ctx, w, h) {
+function drawGarnet(ctx, w, h) {
   // Cool slate charcoal background
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, '#1A1C24');
@@ -532,7 +614,7 @@ function drawBronze(ctx, w, h) {
 }
 
 // ---------------------------------------------------------------------------
-// Subtle Haptic-Style Web Audio (Peak strictly <= -20 dBFS via compressor)
+// Subtle Haptic-Style Web Audio (Peak strictly < -20 dBFS via compressor)
 // ---------------------------------------------------------------------------
 
 function createTickAudio() {
@@ -562,7 +644,6 @@ function createTickAudio() {
       comp.connect(master);
       master.connect(ctx.destination);
 
-      // Short filtered white-noise buffer for mechanical transient
       const len = Math.floor(ctx.sampleRate * 0.02);
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const ch = noiseBuf.getChannelData(0);
@@ -589,7 +670,6 @@ function createTickAudio() {
     const spd = clamp(Math.abs(speed), 0.2, 8);
     const velScale = clamp(0.55 + spd * 0.09, 0.55, 1.0);
 
-    // 1. Crisp micro-transient sine ping
     const osc = ac.createOscillator();
     const gOsc = ac.createGain();
     const baseFreq = isMajor ? 1080 + spd * 45 : 1620 + spd * 60;
@@ -607,7 +687,6 @@ function createTickAudio() {
     osc.start(t);
     osc.stop(t + 0.022);
 
-    // 2. Bandpass mechanical click transient
     if (noiseBuf) {
       const src = ac.createBufferSource();
       src.buffer = noiseBuf;
@@ -633,30 +712,126 @@ function createTickAudio() {
     setEnabled(val) {
       enabled = Boolean(val);
     },
-    isEnabled: () => enabled
+    isEnabled: () => enabled,
+    destroy() {
+      if (ctx) {
+        const c = ctx;
+        ctx = null;
+        c.close().catch(() => {});
+      }
+    }
   };
 }
 
 // ---------------------------------------------------------------------------
-// Main Mount Function
+// Self-contained style injection for embedded React / Vue mounts
+// ---------------------------------------------------------------------------
+
+function ensureEmbeddedStyles() {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById('reel-core-styles') || document.getElementById('reel-embedded-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'reel-embedded-styles';
+  style.textContent = `
+    .reel-embed-root { position: relative; width: 100%; height: 100%; min-height: 480px; background: #0A0B0D; color: #F2F0EC; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: "Inter Var", ui-sans-serif, system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; --bg: #0A0B0D; --ink: #F2F0EC; --ink-muted: #8B8F98; --ink-dim: #525660; --amber: #FFB547; --card-size: clamp(208px, min(40vh, 66vw), 340px); --radius: 22px; --bloom-r: 224; --bloom-g: 114; --bloom-b: 74; }
+    .reel-embed-root .ambient-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .reel-embed-root .ambient-bloom { position: absolute; left: 50%; top: 44%; width: min(920px, 130%); height: min(760px, 95%); transform: translate(-50%, -50%); background: radial-gradient(ellipse 56% 52% at 50% 48%, rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0.22) 0%, rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0.08) 60%, rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0) 100%); }
+    .reel-embed-root .ambient-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse 82% 76% at 50% 48%, rgba(10, 11, 13, 0) 35%, rgba(6, 7, 9, 0.58) 100%); }
+    .reel-embed-root .ambient-grain { position: absolute; inset: 0; opacity: 0.03; background-repeat: repeat; background-size: 192px 192px; }
+    .reel-embed-root .stage-shell { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 3vh, 30px); }
+    .reel-embed-root .carousel-viewport { position: relative; width: 100%; height: calc(var(--card-size) + 28px); display: flex; align-items: center; justify-content: center; perspective: 1200px; touch-action: none; outline: none; }
+    .reel-embed-root .carousel-track { position: relative; width: var(--card-size); height: var(--card-size); transform-style: preserve-3d; }
+    .reel-embed-root .cover-card { position: absolute; inset: 0; border-radius: var(--radius); transform-origin: center center; will-change: transform, opacity; backface-visibility: hidden; }
+    .reel-embed-root .cover-frame { position: relative; width: 100%; height: 100%; border-radius: var(--radius); overflow: hidden; background: #14161A; box-shadow: 0 30px 68px rgba(0,0,0,0.68), 0 10px 24px rgba(0,0,0,0.44); isolation: isolate; }
+    .reel-embed-root .cover-art-wrap { position: absolute; inset: -12%; width: 124%; height: 124%; will-change: transform; }
+    .reel-embed-root .cover-art-canvas { width: 100%; height: 100%; display: block; }
+    .reel-embed-root .cover-foil { position: absolute; inset: 0; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+    .reel-embed-root .foil-top, .reel-embed-root .foil-bottom { display: flex; align-items: center; justify-content: space-between; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.68); font-variant-numeric: tabular-nums; }
+    .reel-embed-root .foil-badge { padding: 3px 7px; border-radius: 999px; background: rgba(10,11,13,0.34); border: 1px solid rgba(255,255,255,0.14); }
+    .reel-embed-root .cover-sheen, .reel-embed-root .cover-rim, .reel-embed-root .cover-scrim { position: absolute; inset: 0; border-radius: var(--radius); pointer-events: none; }
+    .reel-embed-root .cover-sheen { background: linear-gradient(132deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.04) 26%, rgba(255,255,255,0) 56%, rgba(0,0,0,0.18) 100%); }
+    .reel-embed-root .cover-rim { box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), inset 0 0 0 1px rgba(255,255,255,0.08); }
+    .reel-embed-root .cover-scrim { background: #08090B; }
+    .reel-embed-root .vernier-wrap { position: relative; width: min(560px, 88%); display: flex; flex-direction: column; align-items: center; gap: 4px; touch-action: none; }
+    .reel-embed-root .vernier-canvas { width: 100%; height: 62px; display: block; }
+    .reel-embed-root .vernier-readout { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.14em; font-variant-numeric: tabular-nums; color: #525660; }
+    .reel-embed-root .vernier-readout .val { color: #FFB547; font-weight: 560; }
+    .reel-embed-root .meta-panel { position: relative; width: min(460px, 86%); min-height: 60px; text-align: center; pointer-events: none; }
+    .reel-embed-root .meta-slot { position: relative; width: 100%; height: 32px; overflow: hidden; }
+    .reel-embed-root .meta-sub-slot { position: relative; width: 100%; height: 22px; margin-top: 3px; overflow: hidden; }
+    .reel-embed-root .meta-title { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; font-size: 22px; font-weight: 560; letter-spacing: -0.025em; color: #F2F0EC; transition: transform 0.22s cubic-bezier(0.22,1,0.36,1), opacity 0.22s ease; }
+    .reel-embed-root .meta-sub { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 13px; color: #8B8F98; transition: transform 0.22s cubic-bezier(0.22,1,0.36,1) 0.04s, opacity 0.22s ease 0.04s; }
+    .reel-embed-root .meta-enter-next { transform: translateY(10px); opacity: 0; }
+    .reel-embed-root .meta-enter-prev { transform: translateY(-10px); opacity: 0; }
+    .reel-embed-root .meta-active { transform: translateY(0); opacity: 1; }
+    .reel-embed-root .meta-exit-next { transform: translateY(-10px); opacity: 0; }
+    .reel-embed-root .meta-exit-prev { transform: translateY(10px); opacity: 0; }
+  `;
+  document.head.appendChild(style);
+}
+
+// ---------------------------------------------------------------------------
+// Mount 024 Reel
 // ---------------------------------------------------------------------------
 
 export function mountReel(root, opts = {}) {
-  const { demo = false, og = false, soundEl = null, bloomEl = null } = opts;
-  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const audio = createTickAudio();
+  const { og = false, rec = false, card = false, demo = false, soundEl = null, bloomEl = null, grainEl = null } = opts;
+  ensureEmbeddedStyles();
 
-  if (soundEl) {
-    soundEl.addEventListener('click', () => {
-      const next = !audio.isEnabled();
-      audio.setEnabled(next);
+  const mq = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+  let reducedMotion = mq ? mq.matches : false;
+  const onMotionChange = (e) => { reducedMotion = e.matches; };
+  if (mq && mq.addEventListener) mq.addEventListener('change', onMotionChange);
+
+  const audio = createTickAudio();
+  const isEmbedded = !bloomEl;
+  let localAmbient = null;
+  let activeBloomEl = bloomEl;
+  let activeGrainEl = grainEl;
+
+  if (isEmbedded) {
+    root.classList.add('reel-embed-root');
+    localAmbient = document.createElement('div');
+    localAmbient.className = 'ambient-layer';
+    localAmbient.setAttribute('aria-hidden', 'true');
+    const bDiv = document.createElement('div');
+    bDiv.className = 'ambient-bloom';
+    const vDiv = document.createElement('div');
+    vDiv.className = 'ambient-vignette';
+    const gDiv = document.createElement('div');
+    gDiv.className = 'ambient-grain';
+    localAmbient.appendChild(bDiv);
+    localAmbient.appendChild(vDiv);
+    localAmbient.appendChild(gDiv);
+    root.appendChild(localAmbient);
+    activeBloomEl = bDiv;
+    activeGrainEl = gDiv;
+  }
+
+  // Apply static 3% blue-noise-like dither once (zero frame-to-frame flicker)
+  if (activeGrainEl) {
+    const grainUrl = createStaticGrainDataUrl();
+    if (grainUrl) {
+      activeGrainEl.style.backgroundImage = 'url(' + grainUrl + ')';
+    }
+  }
+
+  const onSoundClick = () => {
+    const next = !audio.isEnabled();
+    audio.setEnabled(next);
+    if (soundEl) {
       soundEl.setAttribute('aria-pressed', String(next));
-      soundEl.innerHTML = next ? 'Sound <b>On</b>' : 'Sound <b>Off</b>';
-      if (next) {
-        audio.unlock();
-        audio.tick(true, 1.2);
-      }
-    });
+      soundEl.innerHTML = 'Sound <b>' + (next ? 'On' : 'Off') + '</b>';
+    }
+    if (next) {
+      audio.unlock();
+      audio.tick(true, 1.2);
+    }
+  };
+  if (soundEl) {
+    soundEl.addEventListener('click', onSoundClick);
   }
 
   // Build DOM structure
@@ -674,11 +849,10 @@ export function mountReel(root, opts = {}) {
   track.className = 'carousel-track';
   viewport.appendChild(track);
 
-  // Create 7 cover cards
   const cardRefs = COVERS.map((item, idx) => {
-    const card = document.createElement('div');
-    card.className = 'cover-card';
-    card.dataset.index = String(idx);
+    const el = document.createElement('div');
+    el.className = 'cover-card';
+    el.dataset.index = String(idx);
 
     const frame = document.createElement('div');
     frame.className = 'cover-frame';
@@ -720,10 +894,10 @@ export function mountReel(root, opts = {}) {
     frame.appendChild(sheen);
     frame.appendChild(rim);
     frame.appendChild(scrim);
-    card.appendChild(frame);
-    track.appendChild(card);
+    el.appendChild(frame);
+    track.appendChild(el);
 
-    return { card, artWrap, foil, sheen, rim, scrim };
+    return { card: el, artWrap, foil, sheen, rim, scrim };
   });
 
   // Vernier Ruler
@@ -737,7 +911,7 @@ export function mountReel(root, opts = {}) {
 
   const readout = document.createElement('div');
   readout.className = 'vernier-readout';
-  readout.innerHTML = '<span class="val" id="vernier-val">01.00</span><span>/</span><span>07.00</span>';
+  readout.innerHTML = '<span class="val" id="vernier-val">03</span><span>/</span><span>07</span>';
   vernierWrap.appendChild(readout);
   const readoutValEl = readout.querySelector('.val');
 
@@ -758,16 +932,19 @@ export function mountReel(root, opts = {}) {
   shell.appendChild(metaPanel);
   root.appendChild(shell);
 
-  const hint = document.createElement('div');
-  hint.className = 'hint';
-  hint.textContent = 'Drag, scroll, or press ← →';
-  if (demo || og) hint.classList.add('hidden');
-  document.body.appendChild(hint);
+  let hint = null;
+  if (!isEmbedded) {
+    hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = 'Drag, scroll, or press ← →';
+    if (demo || og || rec || card) hint.classList.add('hidden');
+    document.body.appendChild(hint);
+  }
 
-  // Cached layout metrics (never read layout inside rAF!)
+  // Cached layout metrics (never read layout inside rAF)
   let cardSize = 320;
   let vernierW = 560;
-  let vernierH = 58;
+  let vernierH = 62;
   let vernierDpr = 1;
   let isMobile = false;
   const vCtx = vernierCanvas.getContext('2d');
@@ -790,14 +967,14 @@ export function mountReel(root, opts = {}) {
   window.addEventListener('resize', measureLayout, { passive: true });
 
   // -------------------------------------------------------------------------
-  // Physics State
+  // Physics & Loop State
   // -------------------------------------------------------------------------
   const N = COVERS.length;
-  let pos = 2; // Continuous index [0 .. N-1] (starts centered with symmetric flanking covers)
-  let vel = 0;            // Cards per second
+  let pos = 2; // Start centered on Cover 03 (Fluted Clay)
+  let vel = 0;
   let target = pos;
   let dragging = false;
-  let dragSource = 'carousel'; // 'carousel' | 'vernier'
+  let dragSource = 'carousel';
   let activePointerId = null;
   let dragStartX = 0;
   let dragStartPos = 0;
@@ -810,25 +987,32 @@ export function mountReel(root, opts = {}) {
   let lastMajorAudioIdx = activeIdx;
   let lastMinorAudioStep = Math.round(pos * 5);
   let userInteracted = false;
-  let demoActive = demo && !reducedMotion;
-  let demoTimer = 0;
-  let demoStepIdx = 0;
-  const DEMO_SCRIPT = [
-    { target: 3, wait: 1.45 },
-    { target: 4, wait: 1.55 },
-    { target: 5, wait: 1.55 },
-    { target: 1, wait: 1.85 },
-    { target: 2, wait: 1.65 }
-  ];
+
+  // Readout decimal vs integer settle state
+  let showDecimal = false;
+  let settledSinceMs = null;
+
+  // Deterministic ?rec / ?demo state
+  let recLive = rec;
+  let recManualSeek = false;
+  let recElapsed = 0;
+  let demoActive = demo && !rec && !reducedMotion;
+  let demoElapsed = 0;
 
   // Staggered Metadata Rendering
   let currentTitleEl = null;
   let currentSubEl = null;
+  const pendingMetaTimers = new Set();
 
   function renderMeta(index, direction = 1, instant = false) {
     const item = COVERS[clamp(index, 0, N - 1)];
     const enterCls = direction >= 0 ? 'meta-enter-next' : 'meta-enter-prev';
     const exitCls = direction >= 0 ? 'meta-exit-next' : 'meta-exit-prev';
+
+    if (instant) {
+      titleSlot.innerHTML = '';
+      subSlot.innerHTML = '';
+    }
 
     const nextTitle = document.createElement('h2');
     nextTitle.className = 'meta-title ' + (instant ? 'meta-active' : enterCls);
@@ -846,42 +1030,47 @@ export function mountReel(root, opts = {}) {
     titleSlot.appendChild(nextTitle);
     subSlot.appendChild(nextSub);
 
-    const prevTitle = currentTitleEl;
-    const prevSub = currentSubEl;
+    const prevTitle = instant ? null : currentTitleEl;
+    const prevSub = instant ? null : currentSubEl;
     currentTitleEl = nextTitle;
     currentSubEl = nextSub;
 
     if (!instant) {
-      // Force transition on next frame without reading layout synchronously inside rAF
       requestAnimationFrame(() => {
-        nextTitle.classList.remove(enterCls);
-        nextTitle.classList.add('meta-active');
-        nextSub.classList.remove(enterCls);
-        nextSub.classList.add('meta-active');
-
         if (prevTitle) {
           prevTitle.classList.remove('meta-active');
           prevTitle.classList.add(exitCls);
-          setTimeout(() => prevTitle.remove(), 480);
+          const tid = setTimeout(() => {
+            pendingMetaTimers.delete(tid);
+            if (prevTitle.parentNode) prevTitle.remove();
+          }, 300);
+          pendingMetaTimers.add(tid);
         }
         if (prevSub) {
           prevSub.classList.remove('meta-active');
           prevSub.classList.add(exitCls);
-          setTimeout(() => prevSub.remove(), 520);
+          const sid = setTimeout(() => {
+            pendingMetaTimers.delete(sid);
+            if (prevSub.parentNode) prevSub.remove();
+          }, 340);
+          pendingMetaTimers.add(sid);
         }
+        nextTitle.classList.remove(enterCls);
+        nextTitle.classList.add('meta-active');
+        nextSub.classList.remove(enterCls);
+        nextSub.classList.add('meta-active');
       });
-    } else {
-      if (prevTitle) prevTitle.remove();
-      if (prevSub) prevSub.remove();
     }
   }
+
   renderMeta(activeIdx, 1, true);
 
   function markInteracted() {
+    if (demoActive) demoActive = false;
+    if (recLive) { recLive = false; recManualSeek = false; }
     if (!userInteracted) {
       userInteracted = true;
-      demoActive = false;
-      hint.classList.add('hidden');
+      if (hint) hint.classList.add('hidden');
       audio.unlock();
     }
   }
@@ -899,7 +1088,7 @@ export function mountReel(root, opts = {}) {
   }
 
   // -------------------------------------------------------------------------
-  // Pointer Interaction (Carousel + Vernier Ruler)
+  // Pointer, Wheel & Keyboard Interaction
   // -------------------------------------------------------------------------
 
   function onPointerDown(e, source) {
@@ -947,7 +1136,6 @@ export function mountReel(root, opts = {}) {
     dragging = false;
     activePointerId = null;
 
-    // Tap side card to spring directly to it
     if (dragSource === 'carousel' && dragMoved < 7) {
       const hitCard = e.target && e.target.closest ? e.target.closest('.cover-card') : null;
       if (hitCard && hitCard.dataset.index != null) {
@@ -960,34 +1148,34 @@ export function mountReel(root, opts = {}) {
       }
     }
 
-    // Carry release velocity into damped harmonic spring with inertial projection
     const now = performance.now();
     const stale = now - lastPointerT > 95;
     vel = stale ? 0 : dragVelEma;
 
-    let projected = pos + vel * 0.22;
+    const projected = pos + vel * 0.22;
     let snapped = Math.round(projected);
 
-    // Ensure brisk short flicks reliably advance by at least 1 card
     if (Math.abs(vel) > 1.35 && snapped === Math.round(dragStartPos)) {
       snapped += Math.sign(vel);
     }
     target = clamp(snapped, 0, N - 1);
   }
 
-  viewport.addEventListener('pointerdown', (e) => onPointerDown(e, 'carousel'));
+  const onViewportDown = (e) => onPointerDown(e, 'carousel');
+  const onVernierDown = (e) => onPointerDown(e, 'vernier');
+
+  viewport.addEventListener('pointerdown', onViewportDown);
   viewport.addEventListener('pointermove', onPointerMove);
   viewport.addEventListener('pointerup', onPointerUp);
   viewport.addEventListener('pointercancel', onPointerUp);
 
-  vernierWrap.addEventListener('pointerdown', (e) => onPointerDown(e, 'vernier'));
+  vernierWrap.addEventListener('pointerdown', onVernierDown);
   vernierWrap.addEventListener('pointermove', onPointerMove);
   vernierWrap.addEventListener('pointerup', onPointerUp);
   vernierWrap.addEventListener('pointercancel', onPointerUp);
 
-  // Wheel / Trackpad support (horizontal & vertical)
   let wheelSnapTimer = null;
-  viewport.addEventListener('wheel', (e) => {
+  const onWheel = (e) => {
     e.preventDefault();
     markInteracted();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -1000,10 +1188,10 @@ export function mountReel(root, opts = {}) {
     wheelSnapTimer = setTimeout(() => {
       target = clamp(Math.round(pos), 0, N - 1);
     }, 90);
-  }, { passive: false });
+  };
+  viewport.addEventListener('wheel', onWheel, { passive: false });
 
-  // Keyboard Navigation
-  window.addEventListener('keydown', (e) => {
+  const onKeyDown = (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
       markInteracted();
@@ -1024,11 +1212,16 @@ export function mountReel(root, opts = {}) {
       markInteracted();
       target = Number(e.key) - 1;
     }
-  });
+  };
+  window.addEventListener('keydown', onKeyDown);
 
   // -------------------------------------------------------------------------
-  // Vernier Ruler Renderer (High-DPI Canvas, zero DOM thrashing)
+  // Vernier Ruler Renderer (Pixel-aligned >= 2px lines, single amber accent)
   // -------------------------------------------------------------------------
+
+  function snapPx(val) {
+    return Math.round(val * vernierDpr) / vernierDpr;
+  }
 
   function drawVernier(currentPos) {
     const w = vernierW;
@@ -1038,25 +1231,25 @@ export function mountReel(root, opts = {}) {
     ctx.setTransform(vernierDpr, 0, 0, vernierDpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    const cx = w * 0.5;
+    const cx = snapPx(w * 0.5);
     const tickPx = isMobile ? TICK_SPACING_MOBILE : TICK_SPACING_DESKTOP;
     const totalTicks = (N - 1) * TICKS_PER_CARD;
-    const baseBottom = h - 6;
+    const baseBottom = snapPx(h - 6);
 
     // Subtle center amber underglow
-    const glow = ctx.createRadialGradient(cx, baseBottom - 14, 2, cx, baseBottom - 14, 78);
-    glow.addColorStop(0, 'rgba(255, 181, 71, 0.22)');
-    glow.addColorStop(0.55, 'rgba(255, 181, 71, 0.06)');
+    const glow = ctx.createRadialGradient(cx, baseBottom - 14, 2, cx, baseBottom - 14, 76);
+    glow.addColorStop(0, 'rgba(255, 181, 71, 0.20)');
+    glow.addColorStop(0.6, 'rgba(255, 181, 71, 0.06)');
     glow.addColorStop(1, 'rgba(255, 181, 71, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(cx - 84, 0, 168, h);
+    ctx.fillRect(cx - 82, 0, 164, h);
 
-    // Draw ticks from 0 to totalTicks
     for (let t = 0; t <= totalTicks; t++) {
       const tickCardPos = t / TICKS_PER_CARD;
-      const x = cx + (tickCardPos - currentPos) * TICKS_PER_CARD * tickPx;
-      if (x < -12 || x > w + 12) continue;
+      const rawX = cx + (tickCardPos - currentPos) * TICKS_PER_CARD * tickPx;
+      if (rawX < -12 || rawX > w + 12) continue;
 
+      const x = snapPx(rawX);
       const dist = Math.abs(x - cx);
       const edgeFade = clamp(1 - Math.max(0, dist - w * 0.34) / (w * 0.16), 0, 1);
       if (edgeFade <= 0.01) continue;
@@ -1064,42 +1257,39 @@ export function mountReel(root, opts = {}) {
       const isMajor = (t % TICKS_PER_CARD) === 0;
       const isMid = !isMajor && (t % (TICKS_PER_CARD / 2)) === 0;
 
-      // Smooth cosine proximity boost near center pointer
       const focus = Math.exp(-(dist * dist) / (2 * 36 * 36));
-      const amberMix = Math.exp(-(dist * dist) / (2 * 16 * 16));
+      const amberMix = Math.exp(-(dist * dist) / (2 * 12 * 12));
 
-      const baseLen = isMajor ? 17 : isMid ? 11 : 6.5;
-      const len = baseLen + focus * (isMajor ? 9 : 6.5);
+      const baseLen = isMajor ? 16 : isMid ? 11 : 7;
+      const len = Math.round(baseLen + focus * (isMajor ? 9 : 6));
 
-      // Color interpolation: muted cool grey -> warm bone -> Lumen amber at center
       const r = Math.round(lerp(lerp(96, 232, focus), 255, amberMix));
       const g = Math.round(lerp(lerp(100, 230, focus), 181, amberMix));
       const b = Math.round(lerp(lerp(110, 225, focus), 71, amberMix));
       const alpha = edgeFade * lerp(isMajor ? 0.62 : 0.34, 1.0, focus);
 
       ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + alpha.toFixed(3) + ')';
-      ctx.lineWidth = isMajor ? 1.5 : 1;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x, baseBottom);
       ctx.lineTo(x, baseBottom - len);
       ctx.stroke();
 
-      // Major index numbers above tall ticks
       if (isMajor) {
         const num = String(Math.round(tickCardPos) + 1).padStart(2, '0');
         const txtAlpha = edgeFade * lerp(0.32, 0.96, focus);
-        ctx.fillStyle = amberMix > 0.45
+        ctx.fillStyle = amberMix > 0.48
           ? 'rgba(255, 181, 71,' + txtAlpha.toFixed(3) + ')'
           : 'rgba(218, 216, 212,' + txtAlpha.toFixed(3) + ')';
-        ctx.font = '500 9.5px "Inter Var", ui-sans-serif, system-ui, sans-serif';
+        ctx.font = '500 10px "Inter Var", ui-sans-serif, system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(num, x, 11);
       }
     }
 
-    // Center hairline indicator & amber diamond pip (clean clearance below major index labels)
-    ctx.strokeStyle = 'rgba(255, 181, 71, 0.95)';
-    ctx.lineWidth = 1.6;
+    // Center focal indicator (>= 2px crisp line) & amber diamond pointer
+    ctx.strokeStyle = 'rgba(255, 181, 71, 0.96)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(cx, baseBottom + 2);
     ctx.lineTo(cx, baseBottom - 28);
@@ -1108,9 +1298,9 @@ export function mountReel(root, opts = {}) {
     ctx.fillStyle = '#FFB547';
     ctx.beginPath();
     ctx.moveTo(cx, baseBottom - 35);
-    ctx.lineTo(cx + 3.0, baseBottom - 31.8);
-    ctx.lineTo(cx, baseBottom - 28.6);
-    ctx.lineTo(cx - 3.0, baseBottom - 31.8);
+    ctx.lineTo(cx + 3.2, baseBottom - 31.6);
+    ctx.lineTo(cx, baseBottom - 28.2);
+    ctx.lineTo(cx - 3.2, baseBottom - 31.6);
     ctx.closePath();
     ctx.fill();
 
@@ -1118,19 +1308,17 @@ export function mountReel(root, opts = {}) {
   }
 
   // -------------------------------------------------------------------------
-  // Render Frame (Transforms, Multi-Plane Parallax, Ambient Bloom, Ruler)
+  // Render Frame (Transforms, +/-18px Dual-Layer Parallax, Bloom, Readout)
   // -------------------------------------------------------------------------
 
-  function renderFrame() {
-    const lean = reducedMotion ? 0 : clamp(vel * 1.45, -7.5, 7.5);
+  function renderFrame(nowMs, forcedShowDecimal = null, instantMeta = false) {
+    const lean = reducedMotion ? 0 : clamp(vel * 1.4, -7.5, 7.5);
 
-    // 1. Update each card transform & internal parallax
     for (let i = 0; i < N; i++) {
       const d = i - pos;
       const absD = Math.abs(d);
       const ref = cardRefs[i];
 
-      // Non-linear spatial rhythm: generous center clearance, tighter outer stack
       const spreadX = Math.tanh(d * 1.15) * (cardSize * 0.16) + d * (cardSize * (isMobile ? 0.78 : 0.76));
       const scale = 0.56 + 0.44 / (1 + 0.78 * d * d);
       const rotY = reducedMotion ? 0 : clamp(-d * 15 + lean, -28, 28);
@@ -1146,27 +1334,25 @@ export function mountReel(root, opts = {}) {
         'rotateY(' + rotY.toFixed(2) + 'deg) ' +
         'scale(' + scale.toFixed(4) + ')';
 
-      // Multi-plane internal window parallax (art layer vs foreground foil)
-      const artTx = reducedMotion ? 0 : clamp(d * -38, -46, 46);
-      const artScale = 1.03 + (1 - focus) * 0.065;
+      // Dual-layer internal window parallax (+/-18px art, +/-8px foil, 0 at rest)
+      const artTx = reducedMotion ? 0 : clamp(d * -PARALLAX_ART_MAX, -PARALLAX_ART_MAX, PARALLAX_ART_MAX);
+      const artScale = reducedMotion ? 1 : (1.02 + (1 - focus) * 0.045);
       ref.artWrap.style.transform =
         'translate3d(' + artTx.toFixed(2) + 'px, 0px, 0px) scale(' + artScale.toFixed(4) + ')';
 
-      const foilTx = reducedMotion ? 0 : clamp(d * -14, -18, 18);
+      const foilTx = reducedMotion ? 0 : clamp(d * -PARALLAX_FOIL_MAX, -PARALLAX_FOIL_MAX, PARALLAX_FOIL_MAX);
       ref.foil.style.transform = 'translate3d(' + foilTx.toFixed(2) + 'px, 0px, 0px)';
       ref.foil.style.opacity = (0.35 + focus * 0.65).toFixed(3);
 
-      // Specular sheen peaks at active center
       ref.sheen.style.opacity = (0.28 + focus * 0.72).toFixed(3);
       ref.rim.style.opacity = (0.35 + focus * 0.65).toFixed(3);
 
-      // Depth dimming scrim
       const scrimOp = clamp(absD * 0.34, 0, 0.68);
       ref.scrim.style.opacity = scrimOp.toFixed(3);
     }
 
-    // 2. Interpolate Ambient Color Bloom smoothly between adjacent covers
-    if (bloomEl) {
+    // Smooth ambient color bloom interpolation
+    if (activeBloomEl) {
       const clampedPos = clamp(pos, 0, N - 1);
       const i0 = Math.floor(clampedPos);
       const i1 = Math.min(N - 1, i0 + 1);
@@ -1176,24 +1362,43 @@ export function mountReel(root, opts = {}) {
       const r = Math.round(lerp(c0[0], c1[0], frac));
       const g = Math.round(lerp(c0[1], c1[1], frac));
       const b = Math.round(lerp(c0[2], c1[2], frac));
-      document.documentElement.style.setProperty('--bloom-r', String(r));
-      document.documentElement.style.setProperty('--bloom-g', String(g));
-      document.documentElement.style.setProperty('--bloom-b', String(b));
+      const cssTarget = isEmbedded ? root : document.documentElement;
+      cssTarget.style.setProperty('--bloom-r', String(r));
+      cssTarget.style.setProperty('--bloom-g', String(g));
+      cssTarget.style.setProperty('--bloom-b', String(b));
     }
 
-    // 3. Vernier ruler & tabular readout
+    // Vernier ruler & smart integer/decimal readout
     drawVernier(pos);
+
+    if (forcedShowDecimal !== null) {
+      showDecimal = forcedShowDecimal;
+    } else {
+      const moving = dragging || Math.abs(vel) > 0.04 || Math.abs(pos - target) > 0.015;
+      if (moving) {
+        showDecimal = true;
+        settledSinceMs = null;
+      } else {
+        if (settledSinceMs === null) settledSinceMs = nowMs;
+        if (nowMs - settledSinceMs >= READOUT_SETTLE_MS) {
+          showDecimal = false;
+        }
+      }
+    }
+
     if (readoutValEl) {
       const displayVal = clamp(pos + 1, 1, N);
-      readoutValEl.textContent = displayVal.toFixed(2).padStart(5, '0');
+      readoutValEl.textContent = showDecimal
+        ? displayVal.toFixed(2).padStart(5, '0')
+        : String(Math.round(displayVal)).padStart(2, '0');
     }
 
-    // 4. Staggered metadata & audio ticks when crossing active index or minor notch
+    // Staggered metadata & audio ticks
     const nearest = clamp(Math.round(pos), 0, N - 1);
     if (nearest !== activeIdx) {
       const dir = nearest > activeIdx ? 1 : -1;
       activeIdx = nearest;
-      renderMeta(activeIdx, dir, false);
+      renderMeta(activeIdx, dir, instantMeta);
     }
 
     if (nearest !== lastMajorAudioIdx) {
@@ -1221,57 +1426,103 @@ export function mountReel(root, opts = {}) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameT) / 1000));
     lastFrameT = now;
 
-    if (demoActive && !dragging) {
-      demoTimer += dt;
-      const curStep = DEMO_SCRIPT[demoStepIdx];
-      if (demoTimer >= curStep.wait) {
-        demoTimer = 0;
-        target = curStep.target;
-        demoStepIdx = (demoStepIdx + 1) % DEMO_SCRIPT.length;
+    if (recLive && !recManualSeek) {
+      recElapsed = (recElapsed + dt) % REC_DURATION;
+      const st = recTrajectory(recElapsed);
+      pos = st.pos;
+      vel = st.vel;
+      target = Math.round(pos);
+      renderFrame(now, st.showDecimal, false);
+    } else if (demoActive && !dragging) {
+      demoElapsed = (demoElapsed + dt) % REC_DURATION;
+      const st = recTrajectory(demoElapsed);
+      pos = st.pos;
+      vel = st.vel;
+      target = Math.round(pos);
+      renderFrame(now, st.showDecimal, false);
+    } else if (!recManualSeek) {
+      if (!dragging) {
+        const damp = reducedMotion ? REDUCED_DAMPING : SPRING_DAMPING;
+        const force = -SPRING_STIFFNESS * (pos - target) - damp * vel;
+        const acc = force / SPRING_MASS;
+        vel += acc * dt;
+        pos += vel * dt;
+
+        if (Math.abs(pos - target) < 0.0004 && Math.abs(vel) < 0.002) {
+          pos = target;
+          vel = 0;
+        }
       }
+      renderFrame(now, null, false);
     }
 
-    if (!dragging) {
-      // Damped harmonic spring ODE
-      const damp = reducedMotion ? REDUCED_DAMPING : SPRING_DAMPING;
-      const force = -SPRING_STIFFNESS * (pos - target) - damp * vel;
-      const acc = force / SPRING_MASS;
-      vel += acc * dt;
-      pos += vel * dt;
-
-      // Settle cleanly when imperceptibly close
-      if (Math.abs(pos - target) < 0.0004 && Math.abs(vel) < 0.002) {
-        pos = target;
-        vel = 0;
-      }
-    }
-
-    renderFrame();
     rafId = requestAnimationFrame(step);
   }
 
-  renderFrame();
+  renderFrame(performance.now(), false, true);
   rafId = requestAnimationFrame(step);
 
   return {
+    ready: Promise.resolve(),
     goTo(idx) {
       demoActive = false;
+      recLive = false;
+      recManualSeek = false;
       target = clamp(Math.round(idx), 0, N - 1);
     },
-    setPos(p, v = 0) {
+    setPos(p, v = 0, forceDecimal = null) {
       demoActive = false;
+      recLive = false;
+      recManualSeek = false;
       dragging = false;
       pos = clamp(Number(p), 0, N - 1);
       target = pos;
       vel = Number(v) || 0;
-      renderFrame();
+      settledSinceMs = forceDecimal === false ? performance.now() - READOUT_SETTLE_MS - 10 : null;
+      renderFrame(performance.now(), forceDecimal, true);
+    },
+    seekRec(tSec) {
+      recLive = true;
+      recManualSeek = true;
+      demoActive = false;
+      dragging = false;
+      recElapsed = ((Number(tSec) % REC_DURATION) + REC_DURATION) % REC_DURATION;
+      const st = recTrajectory(recElapsed);
+      pos = st.pos;
+      vel = st.vel;
+      target = Math.round(pos);
+      renderFrame(performance.now(), st.showDecimal, true);
+      return { t: recElapsed, ...st, activeIdx };
+    },
+    getRecDuration() {
+      return REC_DURATION;
     },
     getState() {
-      return { pos, vel, target, activeIdx, demoActive };
+      return { pos, vel, target, activeIdx, showDecimal, demoActive, recLive };
     },
     destroy() {
       cancelAnimationFrame(rafId);
+      if (wheelSnapTimer) clearTimeout(wheelSnapTimer);
+      for (const tid of pendingMetaTimers) clearTimeout(tid);
+      pendingMetaTimers.clear();
       window.removeEventListener('resize', measureLayout);
+      window.removeEventListener('keydown', onKeyDown);
+      if (mq && mq.removeEventListener) mq.removeEventListener('change', onMotionChange);
+      if (soundEl) soundEl.removeEventListener('click', onSoundClick);
+      viewport.removeEventListener('pointerdown', onViewportDown);
+      viewport.removeEventListener('pointermove', onPointerMove);
+      viewport.removeEventListener('pointerup', onPointerUp);
+      viewport.removeEventListener('pointercancel', onPointerUp);
+      viewport.removeEventListener('wheel', onWheel);
+      vernierWrap.removeEventListener('pointerdown', onVernierDown);
+      vernierWrap.removeEventListener('pointermove', onPointerMove);
+      vernierWrap.removeEventListener('pointerup', onPointerUp);
+      vernierWrap.removeEventListener('pointercancel', onPointerUp);
+      audio.destroy();
+      if (shell.parentNode) shell.remove();
+      if (localAmbient && localAmbient.parentNode) localAmbient.remove();
+      if (hint && hint.parentNode) hint.remove();
+      if (isEmbedded) root.classList.remove('reel-embed-root');
     }
   };
 }
