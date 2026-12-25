@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Deck</title>
+  <meta name="description" content="Stacked cards that expand in place and pull back mid motion. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Deck — Lumen 025">
+  <meta property="og:description" content="Stacked cards that expand in place and pull back mid motion.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/025-deck/og.png">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Deck — Lumen 025">
+  <meta name="twitter:description" content="Stacked cards that expand in place and pull back mid motion.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/025-deck/og.png">
+
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #0A0B0D;
+      color: #E8E6E1;
+      overflow: hidden;
+      font-family: "Inter Var", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .brand {
+      position: fixed;
+      top: 20px;
+      left: 24px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      line-height: 1;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(232, 230, 225, 0.44);
+      pointer-events: none;
+    }
+    .brand .mark {
+      color: rgba(232, 230, 225, 0.86);
+      font-weight: 600;
+      letter-spacing: 0.14em;
+    }
+    .brand .sep {
+      width: 1px;
+      height: 10px;
+      background: rgba(232, 230, 225, 0.18);
+    }
+
+    .links {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+    }
+    .links a, .links .sound {
+      color: #8A8A8A;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible, .links .sound:hover, .links .sound:focus-visible {
+      color: #E8E6E1;
+    }
+    .links a:focus-visible, .links .sound:focus-visible {
+      outline: 2px solid rgba(232, 230, 225, 0.6);
+      outline-offset: 4px;
+      border-radius: 3px;
+    }
+    .links .sound {
+      font: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .links .sound b {
+      font-weight: 500;
+      color: #E8E6E1;
+    }
+
+    @media (max-width: 760px) {
+      .brand { top: 16px; left: 16px; font-size: 11px; }
+      .links { top: 16px; right: 16px; gap: 12px; font-size: 12px; }
+    }
+
+    body.og .links, body.og .brand, body.og .deck-hud { display: none; }
+
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .deck-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      overflow: hidden;
+      opacity: 0;
+      transition: opacity 0.16s linear;
+    }
+    .deck-stage.is-ready {
+      opacity: 1;
+    }
+    body.og .deck-stage {
+      transition: none;
+    }
+
+    .deck-ambient {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background: radial-gradient(
+        circle at 50% 48%,
+        var(--ambient-core, rgba(255, 181, 71, 0.18)) 0%,
+        var(--ambient-mid, rgba(196, 109, 40, 0.06)) 60%,
+        rgba(10, 11, 13, 0) 100%
+      );
+      opacity: var(--ambient-o, 0.92);
+      transform: scale(var(--ambient-s, 1));
+      will-change: transform, opacity;
+    }
+
+    .deck-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.03;
+      background-repeat: repeat;
+      background-size: 128px 128px;
+      mix-blend-mode: overlay;
+    }
+
+    .deck-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 50%, rgba(10, 11, 13, 0) 28%, rgba(5, 6, 8, 0.72) 100%);
+      opacity: var(--dim-o, 0);
+      will-change: opacity;
+    }
+
+    /* Stack container */
+    .deck-stack {
+      position: relative;
+      width: var(--exp-w, 500px);
+      height: var(--exp-h, 640px);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Individual card wrapper */
+    .deck-card {
+      position: absolute;
+      inset: 0;
+      transform-origin: 50% 50%;
+      will-change: transform, opacity, filter;
+      pointer-events: none;
+      contain: layout style;
+    }
+    .deck-card.is-front {
+      pointer-events: auto;
+    }
+
+    /* Morphing visual shell: crisp border + multi-layer elevation shadow + subtle static dither */
+    .card-shell {
+      position: absolute;
+      top: var(--ins-t, 97px);
+      right: var(--ins-x, 76px);
+      bottom: var(--ins-b, 97px);
+      left: var(--ins-x, 76px);
+      border-radius: var(--card-r, 24px);
+      background: linear-gradient(180deg, #181A1F 0%, #121418 100%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.09) inset,
+        0 -1px 0 0 rgba(255, 255, 255, 0.04) inset,
+        0 24px 64px -16px rgba(0, 0, 0, 0.78),
+        0 8px 24px -6px rgba(0, 0, 0, 0.56);
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .card-shell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background-image: var(--dither-url, none);
+      background-repeat: repeat;
+      background-size: 128px 128px;
+      opacity: 0.025;
+      pointer-events: none;
+    }
+    .deck-card.is-front .card-shell {
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.12) inset,
+        0 -1px 0 0 rgba(255, 255, 255, 0.05) inset,
+        0 34px 86px -18px rgba(0, 0, 0, 0.86),
+        0 12px 30px -8px rgba(0, 0, 0, 0.64),
+        0 0 0 1px rgba(0, 0, 0, 0.5);
+    }
+    .deck-card.is-layer-2 .card-shell {
+      background: linear-gradient(180deg, #1A1C25 0%, #181A22 100%);
+      border-color: rgba(255, 255, 255, 0.09);
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.10) inset,
+        0 -1px 0 0 rgba(255, 255, 255, 0.09) inset,
+        0 20px 54px -16px rgba(0, 0, 0, 0.78),
+        0 6px 18px -6px rgba(0, 0, 0, 0.54);
+    }
+    .deck-card.is-layer-3 .card-shell {
+      background: linear-gradient(180deg, #15171E 0%, #13151B 100%);
+      border-color: rgba(255, 255, 255, 0.06);
+      box-shadow:
+        0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+        0 -1px 0 0 rgba(255, 255, 255, 0.06) inset,
+        0 16px 44px -16px rgba(0, 0, 0, 0.72);
+    }
+
+    /* Content clip layer: zero-distortion shared-element viewport */
+    .card-clip {
+      position: absolute;
+      inset: 0;
+      clip-path: inset(var(--ins-t, 97px) var(--ins-x, 76px) var(--ins-b, 97px) var(--ins-x, 76px) round var(--card-r, 24px));
+      overflow: hidden;
+    }
+
+    /* Pull-to-dismiss grabber pill */
+    .card-grabber {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      width: 38px;
+      height: 4px;
+      margin-left: -19px;
+      border-radius: 99px;
+      background: rgba(232, 230, 225, 0.24);
+      opacity: var(--exp-o, 0);
+      transform: translate3d(0, var(--grab-y, -6px), 0);
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    /* Close button in expanded state */
+    .card-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(14, 16, 20, 0.66);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: rgba(232, 230, 225, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      z-index: 8;
+      opacity: var(--exp-o, 0);
+      transform: scale(var(--close-s, 0.86));
+      pointer-events: none;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .deck-card.is-expanded .card-close {
+      pointer-events: auto;
+    }
+    .card-close:hover, .card-close:focus-visible {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.24);
+      color: #FFFFFF;
+      outline: none;
+    }
+
+    /* Shared-element artwork container */
+    .card-art-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--art-w, 320px);
+      height: var(--art-h, 276px);
+      border-radius: var(--art-r, 16px);
+      overflow: hidden;
+      transform-origin: 0 0;
+      transform: translate3d(var(--art-x, 90px), var(--art-y, 111px), 0) scale(var(--art-sx, 1), var(--art-sy, 1));
+      box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.65);
+      z-index: 2;
+      will-change: transform;
+    }
+    .card-art-wrap::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      pointer-events: none;
+    }
+    .card-art-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating index badge on artwork */
+    .card-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      padding: 4px 8px;
+      border-radius: 99px;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      font-variant-numeric: tabular-nums;
+      color: rgba(242, 240, 235, 0.88);
+      background: rgba(10, 11, 13, 0.52);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      opacity: var(--col-o, 1);
+      pointer-events: none;
+    }
+
+    /* Shared-element title & editorial metadata */
+    .card-meta {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--meta-w, 316px);
+      transform-origin: 0 0;
+      transform: translate3d(var(--meta-x, 92px), var(--meta-y, 404px), 0);
+      z-index: 3;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .card-eyebrow {
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: rgba(232, 230, 225, 0.52);
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-title {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      color: #F4F2ED;
+      margin: 0 0 5px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .card-artist {
+      font-size: 13.5px;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+      color: rgba(232, 230, 225, 0.64);
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Collapsed footer micro-row */
+    .card-col-foot {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--foot-w, 316px);
+      transform: translate3d(var(--foot-x, 92px), var(--foot-y, 500px), 0);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      color: rgba(232, 230, 225, 0.54);
+      opacity: var(--col-o, 1);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .card-col-foot .dur {
+      font-variant-numeric: tabular-nums;
+      color: rgba(232, 230, 225, 0.68);
+    }
+
+    /* Single warm amber (#FFB547) accent: collapsed card bar -> expanded playback scrubber */
+    .card-amber-bridge {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: var(--bar-w, 316px);
+      height: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      transform: translate3d(var(--bar-x, 92px), var(--bar-y, 480px), 0);
+      z-index: 5;
+      pointer-events: none;
+      will-change: transform;
+    }
+    .deck-card.is-expanded .card-amber-bridge {
+      pointer-events: auto;
+    }
+    .amber-track {
+      position: relative;
+      width: 100%;
+      height: var(--bar-h, 2px);
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.11);
+      overflow: visible;
+    }
+    .amber-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 100%;
+      border-radius: 99px;
+      background: #FFB547;
+      transform-origin: 0 50%;
+      transform: scaleX(var(--prog, 0.28));
+      box-shadow: 0 0 12px rgba(255, 181, 71, 0.45);
+    }
+    .amber-thumb {
+      position: absolute;
+      top: 50%;
+      left: calc(var(--prog, 0.28) * 100%);
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      border-radius: 50%;
+      background: #FFD185;
+      box-shadow: 0 0 10px rgba(255, 181, 71, 0.72);
+      opacity: var(--exp-o, 0);
+      transform: scale(var(--thumb-s, 0.6));
+      pointer-events: none;
+    }
+    .amber-times {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 7px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      color: rgba(244, 242, 238, 0.56);
+      opacity: var(--exp-o, 0);
+    }
+
+    /* Expanded detail controls & tracklist */
+    .card-details {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      top: var(--det-y, 266px);
+      bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      opacity: var(--det-o, 0);
+      transform: translate3d(0, var(--det-ty, 18px), 0);
+      z-index: 4;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+    .deck-card.is-expanded .card-details {
+      pointer-events: auto;
+    }
+
+    .player-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 0 14px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .player-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: rgba(244, 242, 238, 0.55);
+    }
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(244, 242, 238, 0.28);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .live-dot.is-playing {
+      background: rgba(244, 242, 238, 0.62);
+      box-shadow: 0 0 8px rgba(244, 242, 238, 0.25);
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .ctrl-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(244, 242, 238, 0.84);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .ctrl-btn:hover, .ctrl-btn:focus-visible {
+      background: rgba(255, 255, 255, 0.11);
+      color: #FFFFFF;
+      border-color: rgba(255, 255, 255, 0.18);
+      outline: none;
+    }
+    .ctrl-btn:active {
+      transform: scale(0.94);
+    }
+    .ctrl-btn.primary {
+      width: 40px;
+      height: 40px;
+      background: #F4F2EE;
+      border-color: #F4F2EE;
+      color: #111216;
+      box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.48);
+    }
+    .ctrl-btn.primary:hover, .ctrl-btn.primary:focus-visible {
+      background: #FFFFFF;
+      border-color: #FFFFFF;
+      color: #0A0B0D;
+    }
+
+    .track-list {
+      list-style: none;
+      margin: 12px 0 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      overflow: hidden;
+    }
+    .track-item {
+      display: grid;
+      grid-template-columns: 24px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: rgba(244, 242, 238, 0.78);
+      font-size: 13px;
+      text-align: left;
+      width: 100%;
+      font-family: inherit;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .track-item:hover, .track-item:focus-visible {
+      background: rgba(255, 255, 255, 0.045);
+      color: #F4F2EE;
+      outline: none;
+    }
+    .track-item.is-active {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.08);
+      color: #F7F5F0;
+    }
+    .track-num {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(244, 242, 238, 0.38);
+      font-weight: 500;
+    }
+    .track-item.is-active .track-num {
+      color: rgba(244, 242, 238, 0.55);
+    }
+    .track-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 450;
+    }
+    .track-dur {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(244, 242, 238, 0.50);
+    }
+
+    .card-notes {
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: rgba(244, 242, 238, 0.58);
+      letter-spacing: 0.02em;
+    }
+    .card-notes .dismiss-cue {
+      color: rgba(244, 242, 238, 0.68);
+    }
+
+    /* Bottom stack indicator & subtle cue */
+    .deck-hud {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translate3d(-50%, var(--hud-y, 0px), 0);
+      opacity: var(--hud-o, 1);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+    .deck-dots {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .deck-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(232, 230, 225, 0.22);
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.28s ease;
+    }
+    .deck-dot.is-active {
+      width: 22px;
+      background: #E8E4DC;
+      box-shadow: 0 0 10px rgba(232, 228, 220, 0.28);
+    }
+    .deck-hint {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(232, 230, 225, 0.38);
+    }
+
+    @media (max-width: 480px) {
+      .card-title { font-size: 20px; }
+      .card-artist { font-size: 13px; }
+      .card-details { left: 16px; right: 16px; bottom: 16px; }
+      .track-item { min-height: 44px; padding: 0 14px; font-size: 12.5px; }
+      .deck-hud { bottom: 20px; }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="brand" aria-hidden="true">
+    <span class="mark">LUMEN</span>
+    <span class="sep"></span>
+    <span>025 · DECK</span>
+  </div>
+
+  <nav class="links" aria-label="Links">
+    <button class="sound" type="button" aria-pressed="true">Sound <b>On</b></button>
+    <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+  </nav>
+
+  <h1 class="sr">Deck</h1>
+  <p class="sr">Stacked cards that expand in place and pull back mid motion.</p>
+  <main id="app"></main>
+
+  <script type="module">
+    import { mountDeck } from './deck.js';
+    const q = new URLSearchParams(location.search);
+    const og = q.has('og'), rec = q.has('rec'), card = q.has('card'), demo = q.has('demo');
+    if (og || rec || card) document.body.classList.add('og');
+    window.__deck = mountDeck(document.getElementById('app'), {
+      og, rec, card, demo,
+      soundEl: document.querySelector('.links .sound'),
+    });
+  </script>
+
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "id": "025-deck",
+  "number": "025",
+  "title": "Deck",
+  "subtitle": "Stacked cards that expand in place and pull back mid motion.",
+  "subtitle_zh": "能原位展开、随时下拉收回的卡片堆叠。",
+  "date": "2026-12-25",
+  "tags": [
+    "cards",
+    "stack",
+    "shared-element",
+    "spring",
+    "app-ui"
+  ]
+}
