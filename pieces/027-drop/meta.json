@@ -1,0 +1,15 @@
+{
+  "id": "027-drop",
+  "number": "027",
+  "title": "Drop",
+  "subtitle": "A refractive water drop that magnifies the scale beneath it.",
+  "subtitle_zh": "能折射刻度与焦散光斑的水滴控件。",
+  "date": "2026-12-25",
+  "tags": [
+    "control",
+    "refraction",
+    "caustics",
+    "shader",
+    "audio"
+  ]
+}
