@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Reel — Lumen 024</title>
+  <meta name="description" content="A parallax cover carousel synced to a vernier scale. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Reel — Lumen 024">
+  <meta property="og:description" content="A parallax cover carousel synced to a vernier scale.">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Reel — Lumen 024">
+  <meta name="twitter:description" content="A parallax cover carousel synced to a vernier scale.">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A0B0D'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFB547'/%3E%3C/svg%3E">
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style id="reel-core-styles">
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #0A0B0D;
+      --ink: #F2F0EC;
+      --ink-muted: #8B8F98;
+      --ink-dim: #525660;
+      --amber: #FFB547;
+      --card-size: clamp(208px, min(40vh, 66vw), 340px);
+      --radius: 22px;
+      --bloom-r: 224;
+      --bloom-g: 114;
+      --bloom-b: 74;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      overflow: hidden;
+      font-family: "Inter Var", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Ambient color bloom behind the active cover */
+    .ambient-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .ambient-bloom {
+      position: absolute;
+      left: 50%;
+      top: 44%;
+      width: min(920px, 130vw);
+      height: min(760px, 95vh);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(
+        ellipse 56% 52% at 50% 48%,
+        rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0.22) 0%,
+        rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0.08) 60%,
+        rgba(var(--bloom-r), var(--bloom-g), var(--bloom-b), 0) 100%
+      );
+      will-change: background;
+    }
+
+    .ambient-vignette {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        ellipse 82% 76% at 50% 48%,
+        rgba(10, 11, 13, 0) 35%,
+        rgba(6, 7, 9, 0.58) 100%
+      );
+    }
+
+    /* Static 3% grain + +/-1 static blue-noise dither to prevent 8-bit H.264 banding */
+    .ambient-grain {
+      position: absolute;
+      inset: 0;
+      opacity: 0.03;
+      background-repeat: repeat;
+      background-size: 192px 192px;
+    }
+
+    /* Header & Links */
+    .brand {
+      position: fixed;
+      top: 22px;
+      left: 26px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .brand .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(244, 242, 238, 0.45);
+      flex-shrink: 0;
+    }
+    .brand strong {
+      color: var(--ink-muted);
+      font-weight: 550;
+    }
+
+    .links {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .links a, .links .sound {
+      color: #8A8A8A;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible, .links .sound:hover, .links .sound:focus-visible {
+      color: #E8E6E1;
+    }
+    .links a:focus-visible, .links .sound:focus-visible {
+      outline: 2px solid rgba(232, 230, 225, 0.6);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+    .links .sound {
+      font: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .links .sound b {
+      font-weight: 500;
+      color: #E8E6E1;
+    }
+
+    body.og .links, body.og .brand, body.og .hint { display: none; }
+
+    /* Main Stage */
+    #app {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 56px 0 36px;
+    }
+
+    body.og #app {
+      padding: 0;
+    }
+
+    .stage-shell {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(18px, 3.2vh, 32px);
+    }
+
+    body.og .stage-shell {
+      gap: clamp(14px, 2.6vh, 24px);
+    }
+
+    /* Carousel viewport */
+    .carousel-viewport {
+      position: relative;
+      width: 100%;
+      height: calc(var(--card-size) + 28px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 1200px;
+      perspective-origin: 50% 50%;
+      touch-action: none;
+      outline: none;
+    }
+
+    .carousel-track {
+      position: relative;
+      width: var(--card-size);
+      height: var(--card-size);
+      transform-style: preserve-3d;
+    }
+
+    .cover-card {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      transform-origin: center center;
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .cover-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #14161A;
+      box-shadow:
+        0 30px 68px rgba(0, 0, 0, 0.68),
+        0 10px 24px rgba(0, 0, 0, 0.44);
+      isolation: isolate;
+    }
+
+    /* Oversized inner artwork layer for dual-layer window parallax (+/-18px) */
+    .cover-art-wrap {
+      position: absolute;
+      inset: -12%;
+      width: 124%;
+      height: 124%;
+      will-change: transform;
+    }
+
+    .cover-art-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Foreground foil overlay moving at a secondary parallax rate */
+    .cover-foil {
+      position: absolute;
+      inset: 0;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .foil-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.72);
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+    }
+
+    .foil-badge {
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(10, 11, 13, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .foil-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.56);
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Specular glass sheen & edge hairline */
+    .cover-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      pointer-events: none;
+      background: linear-gradient(
+        132deg,
+        rgba(255, 255, 255, 0.18) 0%,
+        rgba(255, 255, 255, 0.04) 26%,
+        rgba(255, 255, 255, 0) 56%,
+        rgba(0, 0, 0, 0.18) 100%
+      );
+      will-change: opacity;
+    }
+
+    .cover-rim {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      pointer-events: none;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.24),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      will-change: opacity;
+    }
+
+    /* Depth dimming scrim for side cards */
+    .cover-scrim {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      background: #08090B;
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    /* Linked Precision Vernier Ruler */
+    .vernier-wrap {
+      position: relative;
+      width: min(560px, 88vw);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      touch-action: none;
+    }
+
+    .vernier-canvas {
+      width: 100%;
+      height: 62px;
+      display: block;
+    }
+
+    .vernier-readout {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-dim);
+    }
+    .vernier-readout .val {
+      color: var(--amber);
+      font-weight: 560;
+      transition: opacity 0.14s ease;
+    }
+
+    /* Staggered Track Metadata */
+    .meta-panel {
+      position: relative;
+      width: min(460px, 86vw);
+      min-height: 60px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      pointer-events: none;
+    }
+
+    .meta-slot {
+      position: relative;
+      width: 100%;
+      height: 32px;
+      overflow: hidden;
+    }
+
+    .meta-sub-slot {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      margin-top: 3px;
+      overflow: hidden;
+    }
+
+    .meta-title {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      font-size: clamp(19px, 2.8vw, 24px);
+      font-weight: 560;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      will-change: transform, opacity;
+    }
+
+    .meta-sub {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 420;
+      letter-spacing: 0.01em;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) 0.04s, opacity 0.22s ease 0.04s;
+      will-change: transform, opacity;
+    }
+
+    .meta-sub .sep {
+      color: var(--ink-dim);
+    }
+
+    .meta-enter-next {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+    .meta-enter-prev {
+      transform: translateY(-10px);
+      opacity: 0;
+    }
+    .meta-active {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .meta-exit-next {
+      transform: translateY(-10px);
+      opacity: 0;
+    }
+    .meta-exit-prev {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--ink-dim);
+      transition: opacity 0.6s ease;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* Mobile portrait (390x844) tightened header with >= 24px gap */
+    @media (max-width: 760px) {
+      :root {
+        --card-size: clamp(232px, 66vw, 290px);
+        --radius: 20px;
+      }
+      .brand {
+        top: 17px;
+        left: 14px;
+        gap: 6px;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+      }
+      .links {
+        top: 16px;
+        right: 14px;
+        gap: 10px;
+        font-size: 11.5px;
+      }
+      #app {
+        padding: 52px 0 28px;
+      }
+      .stage-shell {
+        gap: 20px;
+      }
+      .hint {
+        bottom: 14px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .meta-title, .meta-sub {
+        transition: opacity 0.16s ease !important;
+      }
+      .meta-enter-next, .meta-enter-prev, .meta-exit-next, .meta-exit-prev {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-layer" aria-hidden="true">
+    <div class="ambient-bloom" id="ambient-bloom"></div>
+    <div class="ambient-vignette"></div>
+    <div class="ambient-grain" id="ambient-grain"></div>
+  </div>
+
+  <div class="brand" aria-hidden="true">
+    <span class="dot"></span>
+    <strong>Lumen</strong>
+    <span>024 · Reel</span>
+  </div>
+
+  <nav class="links" aria-label="Links">
+    <button class="sound" type="button" aria-pressed="true">Sound <b>On</b></button>
+    <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+  </nav>
+
+  <h1 class="sr">Reel — Parallax Depth Cover Carousel</h1>
+  <p class="sr">A parallax cover carousel synced to a vernier scale.</p>
+
+  <main id="app"></main>
+
+  <script type="module">
+    import { mountReel } from './reel.js';
+    const q = new URLSearchParams(location.search);
+    const og = q.has('og'), rec = q.has('rec'), card = q.has('card'), demo = q.has('demo');
+    if (og || rec || card) document.body.classList.add('og');
+    window.__reel = mountReel(document.getElementById('app'), {
+      og, rec, card, demo,
+      soundEl: document.querySelector('.links .sound'),
+      bloomEl: document.getElementById('ambient-bloom'),
+      grainEl: document.getElementById('ambient-grain')
+    });
+  </script>
+
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

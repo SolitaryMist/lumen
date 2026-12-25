@@ -1,0 +1,15 @@
+{
+  "id": "024-reel",
+  "number": "024",
+  "title": "Reel",
+  "subtitle": "A parallax cover carousel synced to a vernier scale.",
+  "subtitle_zh": "与游标刻度联动的视差封面轮播。",
+  "date": "2026-12-25",
+  "tags": [
+    "carousel",
+    "parallax",
+    "spring",
+    "vernier",
+    "audio"
+  ]
+}
