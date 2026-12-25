@@ -871,7 +871,7 @@ export function mountTray(root, opts = {}) {
       { at: 2.18, fn: () => { sToggle = true; } },
       { at: 2.66, fn: () => { simGoTo(2); } },
       { at: 3.30, fn: () => { simGoTo(3); } },
-      { at: 4.86, fn: () => {
+      { at: 4.42, fn: () => {
         const h = Math.max(180, heightSpring.value);
         const progress = clamp(1 - dragSpring.value / (h + 32), 0, 1);
         openSpring.value = progress;
@@ -882,14 +882,14 @@ export function mountTray(root, opts = {}) {
         dragSpring.target = 0;
         sOpen = false;
       } },
-      { at: 5.66, fn: () => {
+      { at: 5.12, fn: () => {
         sFmt = 0; sRate = 0; sToggle = true;
         simGoTo(0);
         sOpen = true;
         openSpring.target = 1;
         dragSpring.target = 0;
       } },
-      { at: 7.36, fn: () => { simGoTo(1); } }
+      { at: 5.80, fn: () => { simGoTo(1); } }
     ];
 
     const dt = 1 / 120;
@@ -911,10 +911,10 @@ export function mountTray(root, opts = {}) {
         if (crossed) ev.fn();
       }
 
-      if (curMod >= 4.24 && curMod < 4.86) {
+      if (curMod >= 3.86 && curMod < 4.42) {
         dragging = true;
         dragLocked = true;
-        const dp = (curMod - 4.24) / (4.86 - 4.24);
+        const dp = (curMod - 3.86) / (4.42 - 3.86);
         dragTargetOffset = 132 * easeOutQuad(dp);
       } else {
         dragging = false;
@@ -949,8 +949,8 @@ export function mountTray(root, opts = {}) {
 
     const row0 = viewEls[0].querySelector('[data-pick="export"]');
     if (row0) {
-      row0.classList.toggle('demo-hl', tMod >= 6.45 && tMod < 7.36);
-      row0.classList.toggle('demo-press', tMod >= 7.12 && tMod < 7.36);
+      row0.classList.toggle('demo-hl', tMod >= 5.42 && tMod < 5.80);
+      row0.classList.toggle('demo-press', tMod >= 5.62 && tMod < 5.80);
     }
     const btnNext = viewEls[1].querySelector('[data-next]');
     if (btnNext) {
@@ -960,8 +960,8 @@ export function mountTray(root, opts = {}) {
     if (btnConfirm) {
       btnConfirm.classList.toggle('demo-press', tMod >= 3.14 && tMod < 3.30);
     }
-    openBtn.classList.toggle('demo-press', tMod >= 5.50 && tMod < 5.66);
-    trayWrapEl.classList.toggle('dragging', tMod >= 4.24 && tMod < 4.86);
+    openBtn.classList.toggle('demo-press', tMod >= 4.96 && tMod < 5.12);
+    trayWrapEl.classList.toggle('dragging', tMod >= 3.86 && tMod < 4.42);
 
     applyVisuals();
   }
@@ -1179,36 +1179,36 @@ export function mountTray(root, opts = {}) {
   function runDemoSequence() {
     if (!demoRunning || destroyed) return;
     const timeline = [
-      [700,  () => {
-        const row = viewEls[0].querySelector('[data-pick="export"]');
-        if (row) row.classList.add('demo-hl', 'demo-press');
-      }],
-      [940, () => {
-        const row = viewEls[0].querySelector('[data-pick="export"]');
-        if (row) row.classList.remove('demo-hl', 'demo-press');
-        actionKey = 'export'; formatIdx = 0; rateIdx = 0; toggleOn = true;
-        goToStep(1, { silent: true });
-      }],
-      [1850, () => { formatIdx = 1; renderStep1(); }],
-      [2450, () => { toggleOn = false; renderStep1(); }],
-      [2950, () => { toggleOn = true; renderStep1(); }],
-      [3450, () => { goToStep(2, { silent: true }); }],
-      [4300, () => {
+      [520, () => { formatIdx = 1; renderStep1(); }],
+      [1100, () => { rateIdx = 1; renderStep1(); }],
+      [1680, () => { toggleOn = false; renderStep1(); }],
+      [2180, () => { toggleOn = true; renderStep1(); }],
+      [2660, () => { goToStep(2, { silent: true }); }],
+      [3140, () => {
         const btn = viewEls[2].querySelector('[data-confirm]');
         if (btn) btn.classList.add('demo-press');
       }],
-      [4520, () => { goToStep(3, { silent: true }); }],
-      [5600, () => {
+      [3300, () => { goToStep(3, { silent: true }); }],
+      [3860, () => {
         dragSpring.target = 110;
         wake();
       }],
-      [6050, () => {
+      [4420, () => {
         dragSpring.target = 0;
         dismissTray({ velocity: 520, silent: true });
       }],
-      [6950, () => {
+      [5120, () => {
         actionKey = 'export'; formatIdx = 0; rateIdx = 0; toggleOn = true;
         openTray({ step: 0, silent: true });
+      }],
+      [5420, () => {
+        const row = viewEls[0].querySelector('[data-pick="export"]');
+        if (row) row.classList.add('demo-hl', 'demo-press');
+      }],
+      [5800, () => {
+        const row = viewEls[0].querySelector('[data-pick="export"]');
+        if (row) row.classList.remove('demo-hl', 'demo-press');
+        goToStep(1, { silent: true });
       }],
       [7500, () => { runDemoSequence(); }]
     ];
@@ -1229,6 +1229,9 @@ export function mountTray(root, opts = {}) {
   }
 
   if (demoRunning) {
+    actionKey = 'export'; formatIdx = 0; rateIdx = 0; toggleOn = true;
+    goToStep(1, { silent: true });
+    snapSprings();
     runDemoSequence();
   }
 
