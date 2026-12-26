@@ -1,0 +1,15 @@
+{
+  "id": "028-dock",
+  "number": "028",
+  "title": "Dock",
+  "subtitle": "A floating liquid-glass dock that splits, merges and refracts the music beneath it.",
+  "subtitle_zh": "可分裂、融合并折射底部音乐内容的悬浮液态玻璃导航坞。",
+  "date": "2026-12-27",
+  "tags": [
+    "dock",
+    "liquid-glass",
+    "refraction",
+    "spring",
+    "audio"
+  ]
+}
