@@ -1,0 +1,15 @@
+{
+  "id": "028-wave",
+  "number": "028",
+  "title": "Wave",
+  "subtitle": "A waveform scrubber whose bars arch toward the playhead, with press-and-hold fine scrubbing.",
+  "subtitle_zh": "波形柱随播放头磁性拱起，长按进入精细拖动的音频进度条。",
+  "date": "2026-12-27",
+  "tags": [
+    "audio",
+    "waveform",
+    "scrubber",
+    "spring",
+    "gesture"
+  ]
+}
