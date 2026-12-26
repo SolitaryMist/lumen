@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Portal</title>
+  <meta name="description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Portal — Lumen 028">
+  <meta property="og:description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/028-portal/og.png">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Portal — Lumen 028">
+  <meta name="twitter:description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/028-portal/og.png">
+
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg-outer: #0A0A0B;
+      --bg-device: #070708;
+      --text-primary: #F3F1EC;
+      --text-secondary: #9A9893;
+      --text-muted: #62615D;
+      --amber: #FFB547;
+      --hairline: rgba(255, 255, 255, 0.08);
+      --stage-scale: 1;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg-outer);
+      color: var(--text-primary);
+      overflow: hidden;
+      font-family: "Inter Var", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    button { font: inherit; color: inherit; }
+
+    .site-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 0;
+      pointer-events: none;
+    }
+    .piece-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+    }
+    .piece-mark .no { color: #62615D; font-variant-numeric: tabular-nums; font-weight: 500; }
+    .piece-mark .name { color: #C9C7C1; font-weight: 500; }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      pointer-events: auto;
+    }
+    .links a, .links .sound {
+      color: #8A8884;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible, .links .sound:hover, .links .sound:focus-visible { color: var(--text-primary); }
+    .links a:focus-visible, .links .sound:focus-visible {
+      outline: 2px solid rgba(243, 241, 236, 0.55);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+    .links .sound { font: inherit; background: none; border: 0; padding: 0; }
+    .links .sound b { font-weight: 500; color: var(--text-primary); }
+
+    body.og .site-bar, body.og .stage-hint { display: none; }
+
+    #app {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(640px 460px at 50% 50%, rgba(255, 255, 255, 0.028) 0%, transparent 70%),
+        var(--bg-outer);
+    }
+
+    .sr {
+      position: absolute;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0; border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .stage-shell {
+      position: relative;
+      width: 376px;
+      height: min(740px, 84vh);
+      border-radius: 44px;
+      background: var(--bg-device);
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.085),
+        0 40px 100px rgba(0, 0, 0, 0.78),
+        0 12px 32px rgba(0, 0, 0, 0.55);
+      isolation: isolate;
+      transform: scale(var(--stage-scale, 1));
+      transform-origin: center center;
+      touch-action: none;
+    }
+    body.framed .stage-shell { width: 376px; height: 740px; }
+
+    @media (max-width: 600px) {
+      body:not(.og) .site-bar {
+        height: 44px;
+        padding: 0 16px;
+        background: #0A0A0B;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        pointer-events: auto;
+      }
+      body:not(.og) .piece-mark { font-size: 12.5px; gap: 7px; }
+      body:not(.og) .links { font-size: 12px; gap: 12px; }
+      body:not(.og) #app { padding-top: 44px; height: 100dvh; }
+      body:not(.og) .stage-shell {
+        width: 100%;
+        height: 100%;
+        border-radius: 0;
+        box-shadow: none;
+        transform: none;
+      }
+      body:not(.og) .status-bar { display: none; }
+      body:not(.og) .app-screen { padding-top: 18px; }
+    }
+
+    .app-screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 20px 0;
+      background: linear-gradient(180deg, #121214 0%, #0C0C0E 100%);
+      transform-origin: 50% 40%;
+      will-change: transform, filter;
+      overflow: hidden;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 22px;
+      margin-bottom: 16px;
+      padding: 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(243, 241, 236, 0.85);
+      font-variant-numeric: tabular-nums;
+    }
+    .status-icons { display: flex; align-items: center; gap: 6px; opacity: 0.82; }
+
+    .app-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .app-kicker {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .app-title { font-size: 22px; font-weight: 600; letter-spacing: -0.028em; }
+    .count-badge {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hairline);
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hero {
+      border: 1px solid var(--hairline);
+      border-radius: 22px;
+      padding: 16px 16px 12px;
+      margin-bottom: 14px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.018) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .hero-name { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+    .hero-meta { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .hero-time { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .wave { display: block; width: 100%; height: 64px; }
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .list { display: flex; flex-direction: column; }
+    .list-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 2px 8px;
+    }
+    .asset {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 2px;
+      border-top: 1px solid rgba(255, 255, 255, 0.055);
+    }
+    .asset-ico {
+      width: 38px; height: 38px;
+      border-radius: 11px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(160deg, #232326 0%, #161618 100%);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      color: #B9B7B1;
+    }
+    .asset-ico svg { width: 18px; height: 18px; }
+    .asset-main { flex: 1; min-width: 0; }
+    .asset-name { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .asset-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .asset-tag { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: #030304;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      touch-action: none;
+    }
+    .scrim.active { pointer-events: auto; }
+
+    .sheet {
+      position: absolute;
+      left: 0; top: 0;
+      z-index: 8;
+      border-radius: 28px;
+      background: linear-gradient(180deg, #1E1E21 0%, #171719 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 24px 60px rgba(0, 0, 0, 0.6),
+        0 4px 14px rgba(0, 0, 0, 0.4);
+      padding: 10px 16px 16px;
+      opacity: 0;
+      visibility: hidden;
+      touch-action: none;
+      will-change: transform, opacity;
+      outline: none;
+    }
+    .sheet.live { opacity: 1; visibility: visible; }
+    .grabber {
+      width: 36px; height: 5px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.18);
+      margin: 0 auto 12px;
+    }
+    .sheet-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 0 4px;
+      margin-bottom: 14px;
+    }
+    .sheet-kicker {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .sheet-title { font-size: 19px; font-weight: 600; letter-spacing: -0.025em; }
+    .sheet-close {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      border: 0;
+      background: rgba(255, 255, 255, 0.07);
+      color: #B9B7B1;
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+    .sheet-close svg { width: 12px; height: 12px; }
+    .sheet-close:focus-visible { outline: 2px solid rgba(243, 241, 236, 0.55); outline-offset: 2px; }
+
+    .opts { display: flex; flex-direction: column; gap: 6px; }
+    .opt {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      height: 54px;
+      padding: 0 12px;
+      border-radius: 16px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.035);
+      text-align: left;
+      transition: background 0.15s ease;
+    }
+    .opt:hover { background: rgba(255, 255, 255, 0.06); }
+    .opt:focus-visible { outline: 2px solid rgba(243, 241, 236, 0.55); outline-offset: 1px; }
+    .opt-ico {
+      width: 32px; height: 32px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.06);
+      color: #C9C7C1;
+      flex-shrink: 0;
+    }
+    .opt-ico svg { width: 16px; height: 16px; }
+    .opt-main { flex: 1; min-width: 0; }
+    .opt-name { display: block; font-size: 14.5px; font-weight: 500; letter-spacing: -0.01em; }
+    .opt-sub { display: block; font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+    .opt-mark {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .opt-mark svg { width: 11px; height: 11px; opacity: 0; color: #111113; }
+    .opt[aria-checked="true"] .opt-mark { background: #F3F1EC; border-color: #F3F1EC; }
+    .opt[aria-checked="true"] .opt-mark svg { opacity: 1; }
+
+    .confirm {
+      position: relative;
+      width: 100%;
+      height: 50px;
+      margin-top: 14px;
+      border: 0;
+      border-radius: 16px;
+      background: var(--amber);
+      color: #1A1206;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      overflow: hidden;
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.15s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+    .confirm:active, .confirm.pressed { transform: scale(0.975); filter: brightness(0.96); }
+    .confirm:focus-visible { outline: 2px solid #F3F1EC; outline-offset: 2px; }
+    .confirm .lbl { position: relative; z-index: 1; transition: opacity 0.18s ease; }
+    .confirm .done {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .confirm .done svg { width: 16px; height: 16px; }
+    .confirm.ok .lbl { opacity: 0; }
+    .confirm.ok .done { opacity: 1; }
+
+    .mesh {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 9;
+      pointer-events: none;
+      opacity: 0;
+    }
+    .mesh.hit { pointer-events: auto; touch-action: none; }
+
+    .dock {
+      position: absolute;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px;
+      border-radius: 26px;
+      background: linear-gradient(180deg, rgba(38, 38, 41, 0.92) 0%, rgba(24, 24, 26, 0.94) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 16px 40px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .dock-btn {
+      position: relative;
+      width: 52px; height: 52px;
+      border-radius: 19px;
+      border: 0;
+      background: transparent;
+      color: #A6A49E;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      transition: color 0.18s ease, background 0.18s ease;
+    }
+    .dock-btn svg { width: 22px; height: 22px; position: relative; z-index: 1; }
+    .dock-btn:hover { color: #E6E4DE; }
+    .dock-btn:focus-visible { outline: 2px solid rgba(243, 241, 236, 0.55); outline-offset: 1px; }
+    .dock-btn .ico {
+      display: grid;
+      place-items: center;
+      width: 100%; height: 100%;
+      border-radius: inherit;
+      will-change: transform;
+    }
+    .dock-btn.active { color: #F3F1EC; background: rgba(255, 255, 255, 0.07); }
+    .dock-btn .ring {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 60%, rgba(255, 255, 255, 0) 100%);
+    }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+      background-size: 160px 160px;
+      mix-blend-mode: screen;
+    }
+    .grain-outer {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+      background-size: 160px 160px;
+    }
+
+    .stage-hint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: #62615D;
+      letter-spacing: -0.005em;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    @media (max-width: 760px) { .stage-hint { display: none; } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .confirm, .opt, .dock-btn { transition-duration: 0.01s; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-bar">
+    <div class="piece-mark" aria-hidden="true">
+      <span class="no">028</span>
+      <span class="name">Portal</span>
+    </div>
+    <nav class="links" aria-label="Links">
+      <button class="sound" type="button" aria-pressed="true">Sound <b>On</b></button>
+      <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+    </nav>
+  </header>
+
+  <h1 class="sr">Portal</h1>
+  <p class="sr">A confirm sheet that funnels into a dock icon and pulls back mid flight.</p>
+  <main id="app"></main>
+  <div class="grain-outer" aria-hidden="true"></div>
+  <div class="stage-hint" aria-hidden="true">Tap a dock icon to eject · Drag the sheet down to suck it in · Catch it mid flight to pull back</div>
+
+  <script>
+(() => {
+  'use strict';
+
+  // ───────────── Parameters ─────────────
+  const P = {
+    spring: { stiffness: 170, damping: 24, mass: 1 },
+    springReduced: { stiffness: 380, damping: 39, mass: 1 },
+    grid: 24,
+    lead: 0.55,            // lower rows lead the suction by this fraction
+    dragRange: 0.9,        // drag of sheetHeight * dragRange == full suction
+    flingVelocity: 0.9,    // progress per second to commit on release
+    commitPoint: 0.5,
+    catchSlop: 6,
+    handoff: 0.995,
+    fadeIn: [0.015, 0.14],
+    sheetInset: 12,
+    sheetBottomGap: 12,
+    radius: 28,
+    soundPeak: 0.08,       // ≈ -22 dBFS
+    recoil: { stiffness: 380, damping: 16 },
+    demoLoop: 9200
+  };
+
+  const SVG_ATTR = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
+  const ICONS = {
+    library: '<svg ' + SVG_ATTR + '><rect x="3.5" y="4" width="7" height="7" rx="2"/><rect x="13.5" y="4" width="7" height="7" rx="2"/><rect x="3.5" y="13" width="7" height="7" rx="2"/><rect x="13.5" y="13" width="7" height="7" rx="2"/></svg>',
+    stack: '<svg ' + SVG_ATTR + '><path d="M12 3.8 20.2 8 12 12.2 3.8 8z"/><path d="m4 12 8 4.2 8-4.2"/><path d="m4 16 8 4.2 8-4.2"/></svg>',
+    export: '<svg ' + SVG_ATTR + '><path d="M12 14.5V4.2"/><path d="m8.2 7.8 3.8-3.8 3.8 3.8"/><path d="M5 13.5v4.3A2.2 2.2 0 0 0 7.2 20h9.6a2.2 2.2 0 0 0 2.2-2.2v-4.3"/></svg>',
+    share: '<svg ' + SVG_ATTR + '><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="m8.8 10.7 6.4-3.4"/><path d="m8.8 13.3 6.4 3.4"/></svg>'
+  };
+  const CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2.6 6.3 2.3 2.3 4.5-4.9"/></svg>';
+  const SMALL = {
+    wave: '<svg ' + SVG_ATTR + '><path d="M4 10v4M8 7v10M12 4.5v15M16 8v8M20 10.5v3"/></svg>',
+    file: '<svg ' + SVG_ATTR + '><path d="M6.5 3.5h7l4 4v13h-11z"/><path d="M13.5 3.5v4h4"/></svg>',
+    archive: '<svg ' + SVG_ATTR + '><rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5.5 8.5v9.3a1.7 1.7 0 0 0 1.7 1.7h9.6a1.7 1.7 0 0 0 1.7-1.7V8.5"/><path d="M10 12.5h4"/></svg>',
+    link: '<svg ' + SVG_ATTR + '><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    people: '<svg ' + SVG_ATTR + '><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8"/><path d="M17.5 14.4c1.7.7 2.7 2.3 3 4.6"/></svg>',
+    mail: '<svg ' + SVG_ATTR + '><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5.5 7.5-5.5"/></svg>',
+    clock: '<svg ' + SVG_ATTR + '><circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 2"/></svg>',
+    star: '<svg ' + SVG_ATTR + '><path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>',
+    folder: '<svg ' + SVG_ATTR + '><path d="M3.5 7a2 2 0 0 1 2-2h3.6l2 2h7.4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'
+  };
+
+  const SHEETS = {
+    library: { kicker: 'Library', title: 'Add from Library', confirm: 'Add Item', done: 'Added', options: [
+      ['clock', 'Recent Imports', '12 files · Updated 2h ago'],
+      ['star', 'Favorites', '8 files'],
+      ['folder', 'Field Recordings', '31 files'] ] },
+    stack: { kicker: 'Stems', title: 'Bounce Stems', confirm: 'Bounce 4 Stems', done: 'Bounced', options: [
+      ['wave', 'Drums', 'Stereo · 48 kHz'],
+      ['wave', 'Bass', 'Mono · 48 kHz'],
+      ['wave', 'Keys & Pads', 'Stereo · 48 kHz'] ] },
+    export: { kicker: 'Night Drive · Master', title: 'Export', confirm: 'Export', done: 'Exported', options: [
+      ['wave', 'WAV', 'Lossless · 24-bit / 48 kHz'],
+      ['file', 'AAC', '256 kbps · Smaller file'],
+      ['archive', 'Stems Package', '4 stems · ZIP'] ] },
+    share: { kicker: 'Night Drive · Master', title: 'Share', confirm: 'Share Link', done: 'Link Ready', options: [
+      ['link', 'Copy Link', 'Anyone with the link can listen'],
+      ['people', 'Invite Collaborator', 'Can comment on the timeline'],
+      ['mail', 'Send to Client', 'Private review page'] ] }
+  };
+  const DOCK = [['library', 'Library'], ['stack', 'Stems'], ['export', 'Export'], ['share', 'Share']];
+
+  // ───────────── Setup ─────────────
+  const q = new URLSearchParams(location.search);
+  const isOg = q.has('og'), isCard = q.has('card'), isRec = q.has('rec'), isDemo = q.has('demo');
+  if (isOg || isCard || isRec) document.body.classList.add('og', 'framed');
+  const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = reduceMQ.matches;
+  if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', e => { reduced = e.matches; render(); });
+
+  const app = document.getElementById('app');
+  app.innerHTML =
+    '<div class="stage-shell" id="stage">' +
+      '<div class="app-screen" id="screen">' +
+        '<div class="status-bar" aria-hidden="true"><span>9:41</span><span class="status-icons">' +
+          '<svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="0.8"/><rect x="4.5" y="5" width="3" height="6" rx="0.8"/><rect x="9" y="2.5" width="3" height="8.5" rx="0.8"/><rect x="13.5" y="0" width="3" height="11" rx="0.8"/></svg>' +
+          '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1.5 3.8a9.5 9.5 0 0 1 13 0"/><path d="M4 6.3a6 6 0 0 1 8 0"/><path d="M6.5 8.7a2.3 2.3 0 0 1 3 0"/></svg>' +
+          '<svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2.2" y="2.2" width="16" height="7.6" rx="1.8" fill="currentColor"/><path d="M23.2 4v4a2.1 2.1 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>' +
+        '</span></div>' +
+        '<div class="app-header"><div><div class="app-kicker">Studio · Session 04</div><div class="app-title">Night Drive</div></div><div class="count-badge">4 stems</div></div>' +
+        '<div class="hero">' +
+          '<div class="hero-top"><div><div class="hero-name">Master Bus</div><div class="hero-meta">48 kHz · 24-bit · Stereo</div></div><div class="hero-time">01:12 / 03:48</div></div>' +
+          '<canvas class="wave" id="wave" aria-hidden="true"></canvas>' +
+          '<div class="transport"><span>−14.0 LUFS</span><span>−1.0 dBTP</span><span>128 BPM</span></div>' +
+        '</div>' +
+        '<div class="list"><div class="list-head"><span>Assets</span><span>Updated 2h ago</span></div>' +
+          asset('wave', 'Analog Sub Bass', 'Stem · 03:48', 'WAV') +
+          asset('wave', 'Tape Keys', 'Stem · 03:48', 'WAV') +
+          asset('folder', 'Cover Artwork', '3000 × 3000 · PNG', 'Image') +
+          asset('file', 'Liner Notes', 'PDF · 2 pages', 'Doc') +
+        '</div>' +
+      '</div>' +
+      '<div class="scrim" id="scrim"></div>' +
+      '<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1"></div>' +
+      '<canvas class="mesh" id="mesh" aria-hidden="true"></canvas>' +
+      '<nav class="dock" id="dock" aria-label="Workspace dock">' +
+        DOCK.map(d => '<button class="dock-btn" type="button" data-key="' + d[0] + '" aria-label="' + d[1] + '" aria-expanded="false"><span class="ring"></span><span class="ico">' + ICONS[d[0]] + '</span></button>').join('') +
+      '</nav>' +
+      '<div class="grain" aria-hidden="true"></div>' +
+    '</div>';
+
+  function asset(icon, name, sub, tag) {
+    return '<div class="asset"><div class="asset-ico">' + SMALL[icon] + '</div><div class="asset-main"><div class="asset-name">' + name + '</div><div class="asset-sub">' + sub + '</div></div><div class="asset-tag">' + tag + '</div></div>';
+  }
+
+  const stage = document.getElementById('stage');
+  const screen = document.getElementById('screen');
+  const scrim = document.getElementById('scrim');
+  const sheet = document.getElementById('sheet');
+  const mesh = document.getElementById('mesh');
+  const dock = document.getElementById('dock');
+  const dockBtns = Array.from(dock.querySelectorAll('.dock-btn'));
+  const soundBtn = document.querySelector('.links .sound');
+  const mctx = mesh.getContext('2d');
+
+  // ───────────── State ─────────────
+  const S = {
+    p: 0, v: 0, target: 0,
+    mode: 'closed',
+    key: 'export',
+    sourceKey: 'export',
+    pendingKey: null,
+    selected: {},
+    dragging: false,
+    raf: 0, last: 0,
+    W: 376, H: 740, dpr: 1,
+    rect: { x: 12, y: 300, w: 352, h: 380 },
+    icon: { x: 0, y: 0, w: 52, h: 52 },
+    recoil: {},
+    texDirty: true,
+    destroyed: false,
+    manual: false
+  };
+  DOCK.forEach(d => { S.selected[d[0]] = 0; S.recoil[d[0]] = { s: 1, v: 0, glow: 0 }; });
+
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+  // ───────────── Layout ─────────────
+  function updateStageScale() {
+    if (!document.body.classList.contains('framed')) return;
+    const s = Math.min((innerWidth * 0.92) / 376, (innerHeight * 0.9) / 740);
+    document.documentElement.style.setProperty('--stage-scale', String(isOg ? Math.min(s, 0.8) : s));
+  }
+
+  function layout() {
+    updateStageScale();
+    S.W = stage.clientWidth;
+    S.H = stage.clientHeight;
+    S.dpr = Math.min(devicePixelRatio || 1, 3);
+    mesh.width = Math.round(S.W * S.dpr);
+    mesh.height = Math.round(S.H * S.dpr);
+    measureSheet();
+    measureIcon();
+    drawWave();
+    S.texDirty = true;
+    render();
+  }
+
+  function measureSheet() {
+    const w = Math.min(S.W - P.sheetInset * 2, 420);
+    sheet.style.width = w + 'px';
+    const h = sheet.offsetHeight || 380;
+    const x = (S.W - w) / 2;
+    const y = dock.offsetTop - P.sheetBottomGap - h;
+    S.rect = { x, y, w, h };
+    sheet.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+  }
+
+  function measureIcon() {
+    const btn = dockBtns.find(b => b.dataset.key === S.sourceKey) || dockBtns[2];
+    // offsetLeft ignores the dock's translateX(-50%), so measure painted boxes.
+    const sr = stage.getBoundingClientRect();
+    const br = btn.getBoundingClientRect();
+    const sc = sr.width / stage.clientWidth || 1;
+    S.icon = {
+      x: (br.left - sr.left) / sc,
+      y: (br.top - sr.top) / sc,
+      w: br.width / sc,
+      h: br.height / sc
+    };
+  }
+
+  function drawWave() {
+    const c = document.getElementById('wave');
+    const w = c.clientWidth, h = c.clientHeight;
+    if (!w) return;
+    const dpr = S.dpr;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const bars = Math.floor(w / 5);
+    const played = 0.315;
+    for (let i = 0; i < bars; i++) {
+      const t = i / bars;
+      const env = 0.35 + 0.65 * Math.abs(Math.sin(t * 9.1 + 0.6) * Math.cos(t * 3.7));
+      const n = 0.55 + 0.45 * Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
+      const bh = Math.max(3, env * n * (h - 6));
+      g.fillStyle = t < played ? 'rgba(243, 241, 236, 0.82)' : 'rgba(243, 241, 236, 0.2)';
+      g.beginPath();
+      g.roundRect(i * 5 + 1, (h - bh) / 2, 2.5, bh, 1.25);
+      g.fill();
+    }
+    const px = Math.round(played * w) + 0.5;
+    g.strokeStyle = 'rgba(243, 241, 236, 0.9)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke();
+  }
+
+  // ───────────── Sheet DOM ─────────────
+  function renderSheetDOM() {
+    const d = SHEETS[S.key];
+    const sel = S.selected[S.key];
+    sheet.innerHTML =
+      '<div class="grabber" aria-hidden="true"></div>' +
+      '<div class="sheet-head"><div>' +
+        '<div class="sheet-kicker">' + d.kicker + '</div>' +
+        '<div class="sheet-title" id="sheetTitle">' + d.title + '</div>' +
+      '</div>' +
+      '<button class="sheet-close" type="button" aria-label="Close"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m2.5 2.5 7 7M9.5 2.5l-7 7"/></svg></button></div>' +
+      '<div class="opts" role="radiogroup" aria-label="' + d.title + ' options">' +
+        d.options.map((o, i) =>
+          '<button class="opt" type="button" role="radio" aria-checked="' + (i === sel) + '" data-i="' + i + '">' +
+            '<span class="opt-ico">' + SMALL[o[0]] + '</span>' +
+            '<span class="opt-main"><span class="opt-name">' + o[1] + '</span><span class="opt-sub">' + o[2] + '</span></span>' +
+            '<span class="opt-mark">' + CHECK + '</span>' +
+          '</button>').join('') +
+      '</div>' +
+      '<button class="confirm" type="button"><span class="lbl">' + d.confirm + '</span><span class="done">' + CHECK + d.done + '</span></button>';
+    sheet.querySelector('.sheet-close').addEventListener('click', () => close());
+    sheet.querySelectorAll('.opt').forEach(b => b.addEventListener('click', () => select(+b.dataset.i)));
+    sheet.querySelector('.confirm').addEventListener('click', onConfirm);
+    S.texDirty = true;
+  }
+
+  function select(i) {
+    S.selected[S.key] = i;
+    sheet.querySelectorAll('.opt').forEach((b, j) => b.setAttribute('aria-checked', String(i === j)));
+    S.texDirty = true;
+    click(0.5);
+  }
+
+  let confirmTimer = 0;
+  function onConfirm() {
+    const btn = sheet.querySelector('.confirm');
+    btn.classList.add('ok');
+    click(1);
+    clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => {
+      close({ auto: true });
+      setTimeout(() => btn.classList.remove('ok'), 600);
+    }, 620);
+  }
+
+  // ───────────── Sheet texture for the mesh ─────────────
+  const tex = document.createElement('canvas');
+  const tctx = tex.getContext('2d');
+  const PAD = 2;
+
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+  function iconGlyph(g, name, cx, cy, s, color) {
+    g.save();
+    g.translate(cx, cy);
+    g.scale(s / 24, s / 24);
+    g.translate(-12, -12);
+    g.strokeStyle = color;
+    g.lineWidth = 1.8;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    switch (name) {
+      case 'wave':
+        [[4, 10, 4], [8, 7, 10], [12, 4.5, 15], [16, 8, 8], [20, 10.5, 3]].forEach(a => { g.moveTo(a[0], a[1]); g.lineTo(a[0], a[1] + a[2]); });
+        g.stroke(); break;
+      case 'file':
+        g.moveTo(6.5, 3.5); g.lineTo(13.5, 3.5); g.lineTo(17.5, 7.5); g.lineTo(17.5, 20.5); g.lineTo(6.5, 20.5); g.closePath();
+        g.moveTo(13.5, 3.5); g.lineTo(13.5, 7.5); g.lineTo(17.5, 7.5); g.stroke(); break;
+      case 'archive':
+        g.roundRect(3.5, 4.5, 17, 4, 1.2);
+        g.moveTo(5.5, 8.5); g.lineTo(5.5, 17.8); g.quadraticCurveTo(5.5, 19.5, 7.2, 19.5); g.lineTo(16.8, 19.5); g.quadraticCurveTo(18.5, 19.5, 18.5, 17.8); g.lineTo(18.5, 8.5);
+        g.moveTo(10, 12.5); g.lineTo(14, 12.5); g.stroke(); break;
+      case 'link':
+        g.arc(8.6, 15.4, 3.6, Math.PI * 0.25, Math.PI * 1.3); g.stroke();
+        g.beginPath(); g.arc(15.4, 8.6, 3.6, Math.PI * 1.25, Math.PI * 2.3); g.stroke();
+        g.beginPath(); g.moveTo(9.4, 14.6); g.lineTo(14.6, 9.4); g.stroke();
+        break;
+      case 'people':
+        g.arc(9, 8.5, 3.2, 0, Math.PI * 2);
+        g.moveTo(3.5, 19); g.bezierCurveTo(4.1, 15.8, 6.3, 14, 9, 14); g.bezierCurveTo(11.7, 14, 13.9, 15.8, 14.5, 19);
+        g.moveTo(16.2, 6.2); g.bezierCurveTo(18.2, 7.2, 18.2, 9.8, 16.2, 10.8);
+        g.moveTo(17.5, 14.4); g.bezierCurveTo(19.2, 15.1, 20.2, 16.7, 20.5, 19);
+        g.stroke(); break;
+      case 'mail':
+        g.roundRect(3.5, 5.5, 17, 13, 2.5); g.moveTo(4.5, 7.5); g.lineTo(12, 13); g.lineTo(19.5, 7.5); g.stroke(); break;
+      case 'clock':
+        g.arc(12, 12, 8.2, 0, Math.PI * 2); g.moveTo(12, 7.5); g.lineTo(12, 12); g.lineTo(15, 14); g.stroke(); break;
+      case 'star':
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.9 : 8.6;
+          const x = 12 + Math.cos(a) * r, y = 12.4 + Math.sin(a) * r;
+          if (i) g.lineTo(x, y); else g.moveTo(x, y);
+        }
+        g.closePath(); g.stroke(); break;
+      case 'folder':
+        g.moveTo(3.5, 7); g.lineTo(3.5, 17); g.quadraticCurveTo(3.5, 19, 5.5, 19); g.lineTo(18.5, 19); g.quadraticCurveTo(20.5, 19, 20.5, 17); g.lineTo(20.5, 9); g.quadraticCurveTo(20.5, 7, 18.5, 7); g.lineTo(11.1, 7); g.lineTo(9.1, 5); g.lineTo(5.5, 5); g.quadraticCurveTo(3.5, 5, 3.5, 7);
+        g.stroke(); break;
+    }
+    g.restore();
+  }
+
+  function paintTexture() {
+    const w = S.rect.w, h = S.rect.h;
+    const dpr = S.dpr;
+    tex.width = Math.round((w + PAD * 2) * dpr);
+    tex.height = Math.round((h + PAD * 2) * dpr);
+    const g = tctx;
+    g.setTransform(dpr, 0, 0, dpr, PAD * dpr, PAD * dpr);
+    g.clearRect(-PAD, -PAD, w + PAD * 2, h + PAD * 2);
+    const font = '"Inter Var", ui-sans-serif, system-ui, sans-serif';
+
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#1E1E21');
+    grad.addColorStop(1, '#171719');
+    rr(g, 0, 0, w, h, P.radius);
+    g.fillStyle = grad;
+    g.fill();
+    rr(g, 0.5, 0.5, w - 1, h - 1, P.radius - 0.5);
+    g.strokeStyle = 'rgba(255,255,255,0.09)';
+    g.lineWidth = 1;
+    g.stroke();
+    g.save();
+    rr(g, 0, 0, w, h, P.radius);
+    g.clip();
+    g.fillStyle = 'rgba(255,255,255,0.07)';
+    g.fillRect(P.radius * 0.6, 0, w - P.radius * 1.2, 1);
+    g.restore();
+
+    rr(g, w / 2 - 18, 10, 36, 5, 2.5);
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fill();
+
+    const d = SHEETS[S.key];
+    const sel = S.selected[S.key];
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#62615D';
+    g.font = '600 11px ' + font;
+    try { g.letterSpacing = '0.88px'; } catch (e) {}
+    g.fillText(d.kicker.toUpperCase(), 20, 38);
+    try { g.letterSpacing = '0px'; } catch (e) {}
+    g.fillStyle = '#F3F1EC';
+    g.font = '600 19px ' + font;
+    g.fillText(d.title, 20, 60);
+
+    const ccx = w - 30, ccy = 41;
+    g.beginPath(); g.arc(ccx, ccy, 14, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,255,255,0.07)'; g.fill();
+    g.strokeStyle = '#B9B7B1'; g.lineWidth = 1.6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(ccx - 3.5, ccy - 3.5); g.lineTo(ccx + 3.5, ccy + 3.5); g.moveTo(ccx + 3.5, ccy - 3.5); g.lineTo(ccx - 3.5, ccy + 3.5); g.stroke();
+
+    let y = 87;
+    d.options.forEach((o, i) => {
+      rr(g, 16, y, w - 32, 54, 16);
+      g.fillStyle = 'rgba(255,255,255,0.035)';
+      g.fill();
+      rr(g, 28, y + 11, 32, 32, 9);
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      g.fill();
+      iconGlyph(g, o[0], 44, y + 27, 16, '#C9C7C1');
+      g.fillStyle = '#F3F1EC';
+      g.font = '500 14.5px ' + font;
+      g.fillText(o[1], 72, y + 24.5);
+      g.fillStyle = '#62615D';
+      g.font = '400 12px ' + font;
+      g.fillText(o[2], 72, y + 40);
+      const mx = w - 38, my = y + 27;
+      g.beginPath(); g.arc(mx, my, 9.25, 0, Math.PI * 2);
+      if (i === sel) {
+        g.fillStyle = '#F3F1EC'; g.fill();
+        g.strokeStyle = '#111113'; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(mx - 3.6, my + 0.2); g.lineTo(mx - 1.1, my + 2.6); g.lineTo(mx + 3.8, my - 2.8); g.stroke();
+      } else {
+        g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 1.5; g.stroke();
+      }
+      y += 60;
+    });
+
+    const by = h - 66;
+    rr(g, 16, by, w - 32, 50, 16);
+    g.fillStyle = '#FFB547';
+    g.fill();
+    g.save();
+    rr(g, 16, by, w - 32, 50, 16); g.clip();
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(28, by, w - 56, 1);
+    g.restore();
+    g.fillStyle = '#1A1206';
+    g.font = '600 15px ' + font;
+    g.textAlign = 'center';
+    g.fillText(d.confirm, w / 2, by + 30.5);
+    g.textAlign = 'left';
+    S.texDirty = false;
+  }
+
+  // ───────────── Funnel mesh ─────────────
+  // Cubic Bezier from a to b with vertical tangents (smooth funnel side).
+  function bez(a, b, t, c1, c2) {
+    const mt = 1 - t;
+    return mt * mt * mt * a + 3 * mt * mt * t * c1 + 3 * mt * t * t * c2 + t * t * t * b;
+  }
+
+  // Row suction: v = 0 top, 1 bottom. Bottom rows lead.
+  function rowT(v, s) {
+    const lead = P.lead;
+    return clamp(s * (1 + lead) - (1 - v) * lead, 0, 1);
+  }
+
+  const N = P.grid;
+  const VX = new Float32Array((N + 1) * (N + 1));
+  const VY = new Float32Array((N + 1) * (N + 1));
+
+  function buildMesh(p) {
+    const s = 1 - clamp(p, 0, 1);
+    const R = S.rect, I = S.icon;
+    const ix0 = I.x + I.w * 0.12, ix1 = I.x + I.w * 0.88;
+    const iyTop = I.y + I.h * 0.22, iyBot = I.y + I.h * 0.78;
+    let k = 0;
+    for (let j = 0; j <= N; j++) {
+      const v = j / N;
+      const tv = rowT(v, s);
+      const e = smooth(tv);
+      // vertical position of this row: open y -> icon band, eased
+      const openY = R.y + v * R.h;
+      const closedY = lerp(iyTop, iyBot, v);
+      const y = lerp(openY, closedY, e);
+      // side edges: cubic bezier in the eased parameter, handles pulled toward the icon column
+      const l0 = R.x, l1 = ix0;
+      const r0 = R.x + R.w, r1 = ix1;
+      const left = bez(l0, l1, e, lerp(l0, l1, 0.15), lerp(l0, l1, 0.92));
+      const right = bez(r0, r1, e, lerp(r0, r1, 0.15), lerp(r0, r1, 0.92));
+      for (let i = 0; i <= N; i++) {
+        const u = i / N;
+        VX[k] = lerp(left, right, u);
+        VY[k] = y;
+        k++;
+      }
+    }
+  }
+
+  function drawTri(ax, ay, bx, by, cx, cy, sx0, sy0, sx1, sy1, sx2, sy2) {
+    const g = mctx;
+    const gx = (ax + bx + cx) / 3, gy = (ay + by + cy) / 3;
+    const ex = 1.1;
+    const grow = (x, y) => {
+      const dx = x - gx, dy = y - gy;
+      const l = Math.hypot(dx, dy) || 1;
+      return [x + dx / l * ex, y + dy / l * ex];
+    };
+    const A = grow(ax, ay), B = grow(bx, by), C = grow(cx, cy);
+    const den = sx0 * (sy1 - sy2) + sx1 * (sy2 - sy0) + sx2 * (sy0 - sy1);
+    if (Math.abs(den) < 1e-6) return;
+    const a = (ax * (sy1 - sy2) + bx * (sy2 - sy0) + cx * (sy0 - sy1)) / den;
+    const b = (ay * (sy1 - sy2) + by * (sy2 - sy0) + cy * (sy0 - sy1)) / den;
+    const c = (ax * (sx2 - sx1) + bx * (sx0 - sx2) + cx * (sx1 - sx0)) / den;
+    const d = (ay * (sx2 - sx1) + by * (sx0 - sx2) + cy * (sx1 - sx0)) / den;
+    const e = (ax * (sx1 * sy2 - sx2 * sy1) + bx * (sx2 * sy0 - sx0 * sy2) + cx * (sx0 * sy1 - sx1 * sy0)) / den;
+    const f = (ay * (sx1 * sy2 - sx2 * sy1) + by * (sx2 * sy0 - sx0 * sy2) + cy * (sx0 * sy1 - sx1 * sy0)) / den;
+    g.save();
+    g.beginPath();
+    g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineTo(C[0], C[1]);
+    g.closePath();
+    g.clip();
+    g.transform(a, b, c, d, e, f);
+    g.drawImage(tex, 0, 0);
+    g.restore();
+  }
+
+  function drawMesh(p, alpha) {
+    const g = mctx;
+    g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    g.clearRect(0, 0, S.W, S.H);
+    if (alpha <= 0.001) return;
+    if (S.texDirty) paintTexture();
+    buildMesh(p);
+    g.globalAlpha = alpha;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    const tw = tex.width, th = tex.height;
+    const kx = tw / (S.rect.w + PAD * 2), ky = th / (S.rect.h + PAD * 2);
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const k00 = j * (N + 1) + i, k10 = k00 + 1, k01 = k00 + N + 1, k11 = k01 + 1;
+        const u0 = (i / N * S.rect.w + PAD) * kx, u1 = ((i + 1) / N * S.rect.w + PAD) * kx;
+        const v0 = (j / N * S.rect.h + PAD) * ky, v1 = ((j + 1) / N * S.rect.h + PAD) * ky;
+        drawTri(VX[k00], VY[k00], VX[k10], VY[k10], VX[k11], VY[k11], u0, v0, u1, v0, u1, v1);
+        drawTri(VX[k00], VY[k00], VX[k11], VY[k11], VX[k01], VY[k01], u0, v0, u1, v1, u0, v1);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  // ───────────── Sound ─────────────
+  let audio = null, soundOn = true, noiseBuf = null;
+  function unlockAudio() {
+    if (!audio) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audio = new AC();
+        const len = Math.floor(audio.sampleRate * 0.5);
+        noiseBuf = audio.createBuffer(1, len, audio.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      } catch (e) { audio = null; }
+    }
+    if (audio && audio.state === 'suspended') audio.resume().catch(() => {});
+  }
+  function whoosh(opening) {
+    if (!soundOn || !audio || audio.state !== 'running' || reduced) return;
+    const t = audio.currentTime;
+    const dur = 0.26;
+    const src = audio.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = audio.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(opening ? 420 : 1400, t);
+    bp.frequency.exponentialRampToValueAtTime(opening ? 1500 : 360, t + dur);
+    const gn = audio.createGain();
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(P.soundPeak, t + dur * 0.35);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp).connect(gn).connect(audio.destination);
+    src.start(t); src.stop(t + dur + 0.02);
+  }
+  function click(level) {
+    if (!soundOn || !audio || audio.state !== 'running') return;
+    const t = audio.currentTime;
+    const o = audio.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(1800, t);
+    o.frequency.exponentialRampToValueAtTime(900, t + 0.05);
+    const gn = audio.createGain();
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(P.soundPeak * 0.7 * (level || 1), t + 0.004);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    o.connect(gn).connect(audio.destination);
+    o.start(t); o.stop(t + 0.08);
+  }
+  if (soundBtn) soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+    soundBtn.innerHTML = soundOn ? 'Sound <b>On</b>' : 'Sound <b>Off</b>';
+  });
+
+  // ───────────── Icon recoil ─────────────
+  function pulse(key, amount) {
+    const r = S.recoil[key];
+    if (!r) return;
+    r.v -= amount;
+    r.glow = 1;
+    wake();
+  }
+
+  function setDockState() {
+    dockBtns.forEach(b => {
+      const on = S.mode !== 'closed' && b.dataset.key === S.sourceKey;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-expanded', String(on));
+    });
+  }
+
+  // ───────────── Transitions ─────────────
+  function open(key, opts) {
+    opts = opts || {};
+    stopDemoOnUser(opts);
+    S.manual = false;
+    if (S.mode !== 'closed' && key && key !== S.sourceKey) {
+      S.pendingKey = key;
+      S.target = 0;
+      S.mode = 'closing';
+      whoosh(false);
+      setDockState();
+      wake();
+      return;
+    }
+    if (key && S.mode === 'closed') {
+      S.key = key; S.sourceKey = key;
+      renderSheetDOM();
+      measureSheet();
+      measureIcon();
+    }
+    if (S.mode === 'open') return;
+    S.target = 1;
+    S.mode = 'opening';
+    pulse(S.sourceKey, 2.4);
+    if (!opts.silent) whoosh(true);
+    setDockState();
+    wake();
+  }
+
+  function close(opts) {
+    opts = opts || {};
+    stopDemoOnUser(opts);
+    S.manual = false;
+    if (S.mode === 'closed') return;
+    S.pendingKey = null;
+    S.target = 0;
+    S.mode = 'closing';
+    if (!opts.silent) whoosh(false);
+    setDockState();
+    wake();
+  }
+
+  function reverse() {
+    S.manual = false;
+    if (S.target >= 0.5 && S.mode !== 'closing') { S.target = 0; S.mode = 'closing'; whoosh(false); }
+    else { S.target = 1; S.mode = 'opening'; S.pendingKey = null; whoosh(true); }
+    setDockState();
+    wake();
+  }
+
+  function settle() {
+    if (S.target === 1) {
+      S.mode = 'open';
+    } else {
+      pulse(S.sourceKey, 3.2);
+      click(0.6);
+      if (S.pendingKey) {
+        const k = S.pendingKey;
+        S.pendingKey = null;
+        S.mode = 'closed';
+        S.key = k; S.sourceKey = k;
+        renderSheetDOM();
+        measureSheet();
+        measureIcon();
+        S.target = 1;
+        S.mode = 'opening';
+        pulse(k, 2.4);
+        whoosh(true);
+        setDockState();
+        wake();
+        return;
+      }
+      S.mode = 'closed';
+    }
+    setDockState();
+  }
+
+  // ───────────── Pointer ─────────────
+  let ptr = null;
+  const dragMap = () => Math.max(120, S.rect.h * P.dragRange);
+
+  function onDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    unlockAudio();
+    stopDemo(true);
+    if (S.mode === 'closed') return;
+    const inFlight = S.mode === 'opening' || S.mode === 'closing';
+    ptr = {
+      id: e.pointerId, y0: e.clientY, moved: false, inFlight,
+      lastY: e.clientY, lastT: performance.now(), vy: 0,
+      el: e.currentTarget, onControl: !!(e.target.closest && e.target.closest('button'))
+    };
+    if (inFlight) {
+      // catch the sheet mid flight: hold it exactly where it is
+      ptr.p0 = S.p;
+      ptr.heldV = S.v;
+      S.mode = 'held';
+      S.dragging = true;
+      render();
+    } else {
+      ptr.p0 = S.p;
+    }
+    // Capture only once a drag begins, so taps still click the sheet's buttons.
+    ptr.captureEl = e.currentTarget;
+  }
+
+  function onMove(e) {
+    if (!ptr || e.pointerId !== ptr.id) return;
+    const dy = e.clientY - ptr.y0;
+    const now = performance.now();
+    const dt = Math.max(1, now - ptr.lastT);
+    ptr.vy = ptr.vy * 0.6 + ((e.clientY - ptr.lastY) / dt * 1000) * 0.4;
+    ptr.lastY = e.clientY; ptr.lastT = now;
+    if (!ptr.moved && Math.abs(dy) > P.catchSlop) ptr.moved = true;
+    if (ptr.moved && !ptr.onControl) {
+      if (!ptr.captured) { try { ptr.captureEl.setPointerCapture(e.pointerId); ptr.captured = true; } catch (err) {} }
+      S.mode = 'drag';
+      S.dragging = true;
+      const np = ptr.p0 - dy / dragMap();
+      S.p = np > 1 ? 1 + (np - 1) * 0.22 : Math.max(-0.02, np);
+      S.v = -ptr.vy / dragMap();
+      render();
+    }
+  }
+
+  function finishDrag() {
+    const pv = S.v;
+    let openIt;
+    if (pv > P.flingVelocity) openIt = true;
+    else if (pv < -P.flingVelocity) openIt = false;
+    else openIt = S.p >= P.commitPoint;
+    S.dragging = false;
+    S.target = openIt ? 1 : 0;
+    S.mode = openIt ? 'opening' : 'closing';
+    if (!openIt) S.pendingKey = null;
+    whoosh(openIt);
+    setDockState();
+    wake();
+  }
+
+  function onUp(e) {
+    if (!ptr || e.pointerId !== ptr.id) return;
+    const pr = ptr;
+    ptr = null;
+    if (S.mode === 'drag' && pr.moved) { finishDrag(); return; }
+    S.dragging = false;
+    if (pr.inFlight) {
+      // tap caught mid flight: reverse with the velocity it had when caught
+      S.v = pr.heldV || 0;
+      reverse();
+      return;
+    }
+    if (pr.el === scrim && S.mode === 'open') { close(); return; }
+    if (S.mode === 'held') { S.mode = S.target === 1 ? 'opening' : 'closing'; wake(); }
+  }
+
+  function onCancel() {
+    if (!ptr) return;
+    ptr = null;
+    S.dragging = false;
+    if (S.mode === 'drag' || S.mode === 'held') {
+      S.target = S.p >= P.commitPoint ? 1 : 0;
+      S.mode = S.target ? 'opening' : 'closing';
+      wake();
+    }
+  }
+
+  [sheet, scrim, mesh].forEach(el => {
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onCancel);
+  });
+
+  dockBtns.forEach(b => b.addEventListener('click', () => {
+    unlockAudio();
+    const key = b.dataset.key;
+    if (S.mode === 'closed') { open(key); click(0.7); return; }
+    if (key === S.sourceKey) {
+      if (S.mode === 'closing') open(key);
+      else close();
+      return;
+    }
+    open(key);
+  }));
+
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && S.mode !== 'closed') close();
+  });
+
+  // ───────────── Render loop ─────────────
+  function wake() {
+    if (!S.raf && !S.destroyed) {
+      S.last = performance.now();
+      S.raf = requestAnimationFrame(tick);
+    }
+  }
+
+  function stepSpring(dt) {
+    const sp = reduced ? P.springReduced : P.spring;
+    const steps = Math.max(1, Math.ceil(dt / 0.004));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const a = (-sp.stiffness * (S.p - S.target) - sp.damping * S.v) / sp.mass;
+      S.v += a * h;
+      S.p += S.v * h;
+    }
+  }
+
+  function stepRecoil(dt) {
+    for (const k in S.recoil) {
+      const r = S.recoil[k];
+      const h = dt / 2;
+      for (let i = 0; i < 2; i++) {
+        const a = -P.recoil.stiffness * (r.s - 1) - P.recoil.damping * r.v;
+        r.v += a * h;
+        r.s += r.v * h;
+      }
+      r.glow *= Math.exp(-dt * 5.5);
+    }
+  }
+
+  let prevP = 0;
+  function tick(now) {
+    S.raf = 0;
+    if (S.destroyed) return;
+    const dt = Math.min(0.034, Math.max(0.001, (now - S.last) / 1000));
+    S.last = now;
+    let busy = false;
+    if (!S.manual && S.mode !== 'drag' && S.mode !== 'held') {
+      stepSpring(dt);
+      if (Math.abs(S.p - S.target) < 0.0015 && Math.abs(S.v) < 0.02) {
+        S.p = S.target; S.v = 0;
+        if (S.mode === 'opening' || S.mode === 'closing') settle();
+      } else busy = true;
+    }
+    stepRecoil(dt);
+    for (const k in S.recoil) {
+      const r = S.recoil[k];
+      if (Math.abs(r.s - 1) > 0.001 || Math.abs(r.v) > 0.01 || r.glow > 0.01) busy = true;
+    }
+    if (prevP < 0.06 && S.p >= 0.06 && S.target === 1) pulse(S.sourceKey, 1.2);
+    prevP = S.p;
+    render();
+    if (busy || S.dragging) S.raf = requestAnimationFrame(tick);
+  }
+
+  function render() {
+    const p = S.p;
+    const pc = clamp(p, 0, 1);
+    const live = (S.mode === 'open' && p >= P.handoff && !S.dragging) || (reduced && S.mode === 'open');
+
+    scrim.style.opacity = String(0.58 * smooth(pc / 0.9));
+    scrim.classList.toggle('active', S.mode !== 'closed');
+    const depth = reduced ? 0 : smooth(pc);
+    screen.style.transform = 'scale(' + (1 - 0.035 * depth) + ')';
+    screen.style.filter = depth > 0.001 ? 'brightness(' + (1 - 0.22 * depth) + ')' : '';
+
+    if (live) {
+      sheet.classList.add('live');
+      sheet.style.opacity = '1';
+      sheet.removeAttribute('aria-hidden');
+      mesh.style.opacity = '0';
+      mesh.classList.remove('hit');
+    } else {
+      sheet.classList.remove('live');
+      sheet.style.opacity = '0';
+      sheet.setAttribute('aria-hidden', 'true');
+      const fade = smooth((pc - P.fadeIn[0]) / (P.fadeIn[1] - P.fadeIn[0]));
+      const visible = pc > 0.001;
+      mesh.classList.toggle('hit', visible && pc > 0.05);
+      if (visible) {
+        if (reduced) {
+          drawMesh(1, 1);
+          mesh.style.transform = 'translate3d(0,' + ((1 - pc) * 12) + 'px,0)';
+          mesh.style.opacity = String(smooth(pc));
+        } else {
+          mesh.style.transform = '';
+          mesh.style.opacity = '1';
+          drawMesh(p, fade);
+        }
+      } else {
+        mesh.style.opacity = '0';
+        mctx.setTransform(1, 0, 0, 1, 0, 0);
+        mctx.clearRect(0, 0, mesh.width, mesh.height);
+      }
+    }
+
+    dockBtns.forEach(b => {
+      const r = S.recoil[b.dataset.key];
+      const ico = b.querySelector('.ico');
+      ico.style.transform = reduced ? '' : 'scale(' + r.s + ')';
+      b.querySelector('.ring').style.opacity = String(r.glow * 0.9);
+    });
+  }
+
+  // ───────────── Demo mode ─────────────
+  let demoOn = isDemo && !isOg && !isCard && !isRec;
+  let demoTimers = [];
+  function stopDemo(user) {
+    if (!demoOn) return;
+    if (user) demoOn = false;
+    demoTimers.forEach(clearTimeout);
+    demoTimers = [];
+  }
+  function stopDemoOnUser(opts) { if (!opts.auto && !opts.demo) stopDemo(true); }
+
+  function runDemo() {
+    if (!demoOn || S.destroyed) return;
+    const at = (ms, fn) => demoTimers.push(setTimeout(() => { if (demoOn) fn(); }, ms));
+    at(600, () => open('export', { demo: true }));
+    at(2600, () => {
+      S.mode = 'drag'; S.dragging = true;
+      animateDrag(S.p, 0.6, 560, () => {
+        S.dragging = false; S.target = 1; S.mode = 'opening'; wake();
+      });
+    });
+    at(4300, () => close({ demo: true }));
+    at(4560, () => { if (S.mode === 'closing') reverse(); });
+    at(5900, () => close({ demo: true }));
+    at(6800, () => open('share', { demo: true }));
+    at(8200, () => close({ demo: true }));
+    at(P.demoLoop, () => { demoTimers = []; runDemo(); });
+  }
+  function animateDrag(from, to, ms, done) {
+    const t0 = performance.now();
+    const step = now => {
+      if (S.mode !== 'drag' || !demoOn) return;
+      const t = clamp((now - t0) / ms, 0, 1);
+      S.p = lerp(from, to, smooth(t));
+      render();
+      if (t < 1) requestAnimationFrame(step); else if (done) done();
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ───────────── Boot ─────────────
+  renderSheetDOM();
+  layout();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { S.texDirty = true; measureSheet(); render(); });
+  }
+  addEventListener('resize', layout);
+  if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(stage);
+
+  if (isCard || isOg) {
+    S.key = 'export'; S.sourceKey = 'export';
+    renderSheetDOM(); measureSheet(); measureIcon();
+    S.manual = true;
+    S.p = isOg ? 0.58 : 0.5;
+    S.target = S.p;
+    S.mode = 'opening';
+    setDockState();
+    render();
+  } else if (demoOn) {
+    runDemo();
+  }
+
+  window.__portal = {
+    state: S,
+    open: k => open(k || 'export', { auto: true }),
+    close: () => close({ auto: true }),
+    reverse: () => reverse(),
+    setProgress: v => { S.manual = true; S.p = v; S.mode = v >= 1 ? 'open' : v <= 0 ? 'closed' : 'opening'; render(); },
+    get progress() { return S.p; },
+    get mode() { return S.mode; },
+    get velocity() { return S.v; }
+  };
+})();
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
