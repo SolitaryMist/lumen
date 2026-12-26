@@ -1,0 +1,16 @@
+{
+  "id": "028-portal",
+  "number": "028",
+  "title": "Portal",
+  "subtitle": "A confirm sheet that funnels into a dock icon and pulls back mid flight.",
+  "subtitle_zh": "确认面板沿漏斗网格吸入底部图标，飞行途中可随时拉回。",
+  "date": "2026-12-27",
+  "tags": [
+    "sheet",
+    "funnel",
+    "mesh",
+    "spring",
+    "gesture",
+    "app-ui"
+  ]
+}
