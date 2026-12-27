@@ -284,7 +284,7 @@
       left: 0; top: 0;
       z-index: 8;
       border-radius: 28px;
-      background: linear-gradient(180deg, #1E1E21 0%, #171719 100%);
+      background: #18181B;
       border: 1px solid rgba(255, 255, 255, 0.09);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.08),
@@ -639,6 +639,11 @@
   const dockBtns = Array.from(dock.querySelectorAll('.dock-btn'));
   const soundBtn = document.querySelector('.links .sound');
   const mctx = mesh.getContext('2d');
+  // Draw the funnel at a supersampled resolution, then downsample once onto the
+  // displayed canvas at its native device-pixel size. Letting the browser scale a
+  // larger backing store down while compositing produced a soft, doubled edge on text.
+  const hi = document.createElement('canvas');
+  const hctx = hi.getContext('2d');
 
   // ───────────── State ─────────────
   const S = {
@@ -650,7 +655,7 @@
     selected: {},
     dragging: false,
     raf: 0, last: 0,
-    W: 376, H: 740, dpr: 1,
+    W: 376, H: 740, dpr: 1, rs: 3, out: 1,
     rect: { x: 12, y: 300, w: 352, h: 380 },
     icon: { x: 0, y: 0, w: 52, h: 52 },
     recoil: {},
@@ -676,8 +681,17 @@
     S.W = stage.clientWidth;
     S.H = stage.clientHeight;
     S.dpr = Math.min(devicePixelRatio || 1, 3);
-    mesh.width = Math.round(S.W * S.dpr);
-    mesh.height = Math.round(S.H * S.dpr);
+    // Supersample the funnel mesh + its sheet snapshot at >= 3x device pixels so
+    // warped text stays crisp (also covers the CSS upscale of framed card/og stages).
+    const sr = stage.getBoundingClientRect();
+    const stageScale = stage.clientWidth ? (sr.width / stage.clientWidth) || 1 : 1;
+    const outScale = Math.min(6, Math.max(1, S.dpr * stageScale));
+    S.out = outScale;
+    S.rs = Math.min(8, Math.max(3, outScale * 3));
+    mesh.width = Math.round(S.W * outScale);
+    mesh.height = Math.round(S.H * outScale);
+    hi.width = Math.round(S.W * S.rs);
+    hi.height = Math.round(S.H * S.rs);
     measureSheet();
     measureIcon();
     drawWave();
@@ -840,7 +854,7 @@
 
   function paintTexture() {
     const w = S.rect.w, h = S.rect.h;
-    const dpr = S.dpr;
+    const dpr = S.rs;
     tex.width = Math.round((w + PAD * 2) * dpr);
     tex.height = Math.round((h + PAD * 2) * dpr);
     const g = tctx;
@@ -848,11 +862,9 @@
     g.clearRect(-PAD, -PAD, w + PAD * 2, h + PAD * 2);
     const font = '"Inter Var", ui-sans-serif, system-ui, sans-serif';
 
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#1E1E21');
-    grad.addColorStop(1, '#171719');
+    // Fully opaque obsidian panel so nothing behind the sheet can show through.
     rr(g, 0, 0, w, h, P.radius);
-    g.fillStyle = grad;
+    g.fillStyle = '#18181B';
     g.fill();
     rr(g, 0.5, 0.5, w - 1, h - 1, P.radius - 0.5);
     g.strokeStyle = 'rgba(255,255,255,0.09)';
@@ -977,7 +989,7 @@
   }
 
   function drawTri(ax, ay, bx, by, cx, cy, sx0, sy0, sx1, sy1, sx2, sy2) {
-    const g = mctx;
+    const g = hctx;
     const gx = (ax + bx + cx) / 3, gy = (ay + by + cy) / 3;
     const ex = 1.1;
     const grow = (x, y) => {
@@ -1005,8 +1017,8 @@
   }
 
   function drawMesh(p, alpha) {
-    const g = mctx;
-    g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    const g = hctx;
+    g.setTransform(S.rs, 0, 0, S.rs, 0, 0);
     g.clearRect(0, 0, S.W, S.H);
     if (alpha <= 0.001) return;
     if (S.texDirty) paintTexture();
@@ -1026,6 +1038,16 @@
       }
     }
     g.globalAlpha = 1;
+    presentMesh();
+  }
+
+  function presentMesh() {
+    const g = mctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, mesh.width, mesh.height);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(hi, 0, 0, hi.width, hi.height, 0, 0, mesh.width, mesh.height);
   }
 
   // ───────────── Sound ─────────────
@@ -1384,6 +1406,8 @@
         mesh.style.opacity = '0';
         mctx.setTransform(1, 0, 0, 1, 0, 0);
         mctx.clearRect(0, 0, mesh.width, mesh.height);
+        hctx.setTransform(1, 0, 0, 1, 0, 0);
+        hctx.clearRect(0, 0, hi.width, hi.height);
       }
     }
 
