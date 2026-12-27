@@ -200,6 +200,7 @@
     disperse: 0.45,
     frost: 0.7,
     tint: 0.30,
+    tintExpanded: 0.94,   // expanded Now Playing card: near-opaque obsidian, no text bleed-through
     goo: 16,
   };
 
@@ -207,6 +208,8 @@
   const AUDIO = { peak: 0.085, freq: 2100, dur: 0.045 }; // peak ~ -21.4 dBFS
   const DEMO_LOOP = 7.5;
   const TABS = ['Listen', 'Library', 'Radio', 'Search'];
+
+  const LIST_BOTTOM_PAD = 176; // dock (64) + bottom margin (22) + breathing room, so the last rows scroll clear of the dock
 
   const TRACKS = [
     { t: 'Amber Static', a: 'Halden Grey', d: '3:42', art: 0 },
@@ -373,6 +376,7 @@
     'uniform vec4 uP;',
     'uniform float uFrost;',
     'uniform float uTint;',
+    'uniform float uTintX;',
     'uniform float uPress;',
     'uniform float uExpand;',
     'float sdRR(vec2 p, vec2 c, vec2 b, float r) {',
@@ -434,15 +438,16 @@
     '    sp -= n * rim * uP.x;',
     '    sp += nl * lensRim * 6.0 * step(dl, 0.0);',
     '    float disp = uP.w * (rim + lensRim * 0.6);',
-    '    float blur = uFrost * (1.0 + 0.6 * rim);',
+    '    float ex = clamp(uExpand, 0.0, 1.0);',
+    '    float blur = uFrost * (1.0 + 0.6 * rim) + 14.0 * ex;',
     '    vec3 refr;',
     '    refr.r = sceneBlur(sp - n * disp, blur).r;',
     '    refr.g = sceneBlur(sp, blur).g;',
     '    refr.b = sceneBlur(sp + n * disp, blur).b;',
     '    float lum = dot(refr, vec3(0.299, 0.587, 0.114));',
     '    refr = mix(refr, vec3(lum), 0.08);',
-    '    float tint = uTint + 0.42 * uExpand;',
-    '    refr = refr * (1.0 - tint) + vec3(0.07, 0.067, 0.063);',
+    '    float tint = mix(uTint, uTintX, ex);',
+    '    refr = refr * (1.0 - tint) + mix(vec3(0.07, 0.067, 0.063), vec3(0.0627, 0.0627, 0.0745), ex);',
     '    refr += lensIn * 0.05;',
     '    refr += uPress * 0.02;',
     '    float aa = 1.0 / uDpr;',
@@ -484,7 +489,7 @@
     const loc = gl.getAttribLocation(prog, 'aPos');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['uTex', 'uRes', 'uDpr', 'uNav', 'uNavR', 'uNavA', 'uMini', 'uMiniR', 'uLens', 'uLensR', 'uLensA', 'uGoo', 'uP', 'uFrost', 'uTint', 'uPress', 'uExpand'])
+    for (const n of ['uTex', 'uRes', 'uDpr', 'uNav', 'uNavR', 'uNavA', 'uMini', 'uMiniR', 'uLens', 'uLensR', 'uLensA', 'uGoo', 'uP', 'uFrost', 'uTint', 'uTintX', 'uPress', 'uExpand'])
       uni[n] = gl.getUniformLocation(prog, n);
     tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -663,7 +668,7 @@
       }
       sectionTitle(ctx, 'Recently Played', 594);
       for (let i = 0; i < TRACKS.length; i++) trackRow(ctx, TRACKS[i], 612 + i * 68);
-      contentH[0] = 612 + TRACKS.length * 68 + 130;
+      contentH[0] = 612 + TRACKS.length * 68 + LIST_BOTTOM_PAD;
     } else if (t === 1) {
       header(ctx, 'Library', 'YOUR COLLECTION');
       const chips = ['Playlists', 'Artists', 'Albums', 'Songs'];
@@ -677,7 +682,7 @@
         cx += w + 8;
       });
       for (let i = 0; i < TRACKS.length + 4; i++) trackRow(ctx, TRACKS[i % TRACKS.length], 188 + i * 68);
-      contentH[1] = 188 + (TRACKS.length + 4) * 68 + 130;
+      contentH[1] = 188 + (TRACKS.length + 4) * 68 + LIST_BOTTOM_PAD;
     } else if (t === 2) {
       header(ctx, 'Radio', 'LIVE STATIONS');
       const names = ['Late Signals', 'Warm Static', 'Copper FM', 'Low Orbit'];
@@ -698,7 +703,7 @@
       }
       sectionTitle(ctx, 'Stations For You', 134 + 4 * 118 + 22);
       for (let i = 0; i < 6; i++) trackRow(ctx, TRACKS[(i + 3) % TRACKS.length], 134 + 4 * 118 + 40 + i * 68);
-      contentH[2] = 134 + 4 * 118 + 40 + 6 * 68 + 130;
+      contentH[2] = 134 + 4 * 118 + 40 + 6 * 68 + LIST_BOTTOM_PAD;
     } else {
       header(ctx, 'Search', 'FIND ANYTHING');
       rr(ctx, 22, 130, W - 44, 44, 12);
@@ -716,7 +721,7 @@
         ctx.restore();
         text(ctx, c[0], x + 14, y + 30, 16, 650, COL.text);
       });
-      contentH[3] = 230 + 4 * 92 + 130;
+      contentH[3] = 230 + 4 * 92 + LIST_BOTTOM_PAD;
     }
     ctx.restore();
   }
@@ -855,9 +860,16 @@
     ag.addColorStop(0, 'rgba(255,255,255,0.035)'); ag.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = ag; ctx.fillRect(0, 0, W, H);
     for (let t = 0; t < 4; t++) paintTab(ctx, t, tabFade[t]);
-        const bf = ctx.createLinearGradient(0, H - 26, 0, H);
-    bf.addColorStop(0, 'rgba(11,11,12,0)'); bf.addColorStop(1, 'rgba(11,11,12,0.55)');
-    ctx.fillStyle = bf; ctx.fillRect(0, H - 26, W, 26);
+    // Bottom scrim: list rows dissolve into the obsidian ground before they reach the floating dock,
+    // so the resting dock never sits on top of legible titles.
+    const dockTop = H - DOCK.bottom - DOCK.h;
+    const fs0 = dockTop - 36, fs1 = dockTop - 24;
+    const bf = ctx.createLinearGradient(0, fs0, 0, fs1);
+    bf.addColorStop(0, 'rgba(11,11,12,0)');
+    bf.addColorStop(0.55, 'rgba(11,11,12,0.72)');
+    bf.addColorStop(1, 'rgba(11,11,12,1)');
+    ctx.fillStyle = bf; ctx.fillRect(0, fs0, W, fs1 - fs0);
+    ctx.fillStyle = 'rgba(11,11,12,1)'; ctx.fillRect(0, fs1, W, H - fs1);
   }
 
   function render(G) {
@@ -881,6 +893,7 @@
       gl.uniform4f(uni.uP, GLASS.refract, GLASS.rimBand, GLASS.magnify, GLASS.disperse);
       gl.uniform1f(uni.uFrost, GLASS.frost);
       gl.uniform1f(uni.uTint, GLASS.tint);
+      gl.uniform1f(uni.uTintX, GLASS.tintExpanded);
       gl.uniform1f(uni.uPress, clamp(press.x, 0, 1));
       gl.uniform1f(uni.uExpand, G.ec);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
