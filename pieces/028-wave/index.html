@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wave</title>
-  <meta name="description" content="A waveform scrubber whose bars arch toward the playhead, with press-and-hold fine scrubbing. Motion study by @aldininin.">
+  <meta name="description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek. Motion study by @aldininin.">
 
   <meta property="og:title" content="Wave — Lumen 028">
-  <meta property="og:description" content="A waveform scrubber whose bars arch toward the playhead, with press-and-hold fine scrubbing.">
+  <meta property="og:description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.">
   <meta property="og:image" content="https://lumen-motion.vercel.app/028-wave/og.png">
   <meta property="og:type" content="website">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Wave — Lumen 028">
-  <meta name="twitter:description" content="A waveform scrubber whose bars arch toward the playhead, with press-and-hold fine scrubbing.">
+  <meta name="twitter:description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.">
   <meta name="twitter:image" content="https://lumen-motion.vercel.app/028-wave/og.png">
 
   <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
@@ -282,7 +282,7 @@
   </header>
 
   <h1 class="sr">Wave</h1>
-  <p class="sr">A waveform scrubber whose bars arch toward the playhead, with press-and-hold fine scrubbing.</p>
+  <p class="sr">A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.</p>
 
   <main id="app">
     <section class="card" aria-label="Player">
@@ -312,7 +312,7 @@
 
       <div class="wave-wrap">
         <div class="capsule" aria-hidden="true">
-          <span class="fine">Fine scrub</span>
+          <span class="fine">Precision seek</span>
           <div class="row"><span class="ch">01 Prelude</span><span class="ts">00:00.0</span></div>
           <div class="bar"><i></i></div>
         </div>
@@ -342,7 +342,7 @@
     </section>
   </main>
 
-  <div class="stage-hint" aria-hidden="true">Hover or drag to scrub · Press and hold for fine scrub · Space to play</div>
+  <div class="stage-hint" aria-hidden="true">Hover or drag to seek · Press and hold for precision seek · Space to play</div>
   <div class="grain" aria-hidden="true"></div>
 
   <script>
@@ -356,7 +356,7 @@
       chapters: [
         { at: 0.00, name: '01 Prelude' },
         { at: 0.19, name: '02 Drift' },
-        { at: 0.41, name: '03 Swell' },
+        { at: 0.41, name: '03 Crest' },
         { at: 0.63, name: '04 Echo' },
         { at: 0.84, name: '05 Coda' },
       ],
@@ -375,6 +375,8 @@
         played: [222, 215, 202],     // warm ivory
         unplayed: [62, 63, 68],      // muted graphite
         crest: [255, 181, 71],       // #FFB547 — the single amber accent
+        hoverPlayed: [214, 218, 224],   // cool silver-ivory for the hover arch away from the playhead
+        hoverUnplayed: [150, 154, 162], // cool light gray for unplayed bars in the hover arch
         divider: [255, 255, 255, 0.10],
       },
       audio: { tickPeak: 0.07, tonePeak: 0.035 },   // ≤ -20 dBFS (0.1)
@@ -606,8 +608,9 @@
       if (!S.fine && dy > P.downTrigger && dy > Math.abs(dx) * 0.8) enterFine();
 
       if (S.fine) {
-        const span = 1 / S.zoom;
-        const du = ((x - S.fineAnchorX) / trackW()) * span * P.fineSpeed;
+        // Effective precision speed is fineSpeed (0.25×) of the overview drag speed.
+        // The 3.4× visual zoom must not be stacked on top, or it drops to ~0.07×.
+        const du = ((x - S.fineAnchorX) / trackW()) * P.fineSpeed;
         S.t = clamp(S.fineAnchorT + du * P.duration, 0, P.duration);
       } else if (S.moved) {
         S.dragging = true;
@@ -649,7 +652,7 @@
     });
 
     // ───────────── Demo auto-preview ─────────────
-    // Timeline (12 s loop): play → hover sweep → drag scrub → press-and-hold fine scrub across a chapter → release → pause
+    // Timeline (12 s loop): play → hover sweep → drag to seek → press-and-hold precision seek across a chapter → release → pause
     const demoPointer = { on: false, u: 0 };
     function stopDemo() { if (S.demoActive && !demo) return; if (!demo) S.demoActive = false; if (S.demoActive) { S.demoActive = false; demoPointer.on = false; } }
     let demoPrevPhase = '';
@@ -681,7 +684,7 @@
       }
       if (phase === 'fine') {
         const k = (t - 6.2) / 3.2;
-        const u = 0.46 - 0.075 * k;          // crosses the 02 Drift / 03 Swell boundary at 0.41
+        const u = 0.46 - 0.075 * k;          // crosses the 02 Drift / 03 Crest boundary at 0.41
         S.t = u * P.duration; S.hoverU = u;
       }
     }
@@ -819,10 +822,15 @@
         const L = clamp(lift[i], 0, 1.3);
         const played = bu <= u;
         let col = played ? P.colors.played : P.colors.unplayed;
-        // brighten toward the crest; amber only on the crest bars (single focal accent)
+        // brighten toward the crest; amber only on the crest bars around the playhead (single focal accent).
+        // A hover arch away from the playhead lifts in cool silver-ivory instead, never amber.
         const crest = Math.pow(clamp(L, 0, 1), 2.2);
-        col = mix(col, played ? [240, 235, 226] : [120, 118, 114], clamp(L, 0, 1) * 0.55);
-        col = mix(col, P.colors.crest, crest * 0.92);
+        const dPlay = (bu - u) / (1 / S.zoom);
+        const sigP = P.archSigma * (S.fine ? 1.25 : 1);
+        const playW = Math.exp(-(dPlay * dPlay) / (2 * sigP * sigP));
+        col = mix(col, played ? [240, 235, 226] : [120, 118, 114], clamp(L, 0, 1) * 0.55 * playW);
+        col = mix(col, played ? P.colors.hoverPlayed : P.colors.hoverUnplayed, clamp(L, 0, 1) * 0.8 * (1 - playW));
+        col = mix(col, P.colors.crest, crest * 0.92 * playW);
 
         const h = base[i] * maxH * breathMul[i] * (1 + P.archLift * L);
         const rise = P.archRise * L * (H / 150);
