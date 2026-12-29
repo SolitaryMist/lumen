@@ -1,0 +1,16 @@
+{
+  "id": "029-portal",
+  "number": "029",
+  "title": "Portal",
+  "subtitle": "A sheet that funnels out of and back into its own icon.",
+  "subtitle_zh": "从所属图标沿漏斗曲面进出的面板。",
+  "date": "2026-12-29",
+  "tags": [
+    "sheet",
+    "funnel",
+    "mesh",
+    "spring",
+    "gesture",
+    "podcast"
+  ]
+}
