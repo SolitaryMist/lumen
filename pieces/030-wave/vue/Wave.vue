@@ -623,7 +623,18 @@ function mountWave(root, options = {}) {
     }
     function recHoverU(t) {
       // periodic sweep of the pointer, offset from the playhead so the light-gray hover arch reads separately
-      return 0.50 + 0.07 * Math.sin(2 * Math.PI * t / REC_LOOP + 0.6);
+      const sweep = 0.50 + 0.07 * Math.sin(2 * Math.PI * t / REC_LOOP + 0.6);
+      // Ease the hover arch onto the playhead before the drag starts at 1.40 s,
+      // and ease it away again after playback resumes at 6.80 s.
+      if (t >= 1.0 && t < REC.a) {
+        const playU = REC_U0 + t / P.duration;
+        return sweep + (playU - sweep) * ease((t - 1.0) / (REC.a - 1.0));
+      }
+      if (t >= REC.e && t < 7.3) {
+        const playU = REC_U0 + (t - REC_LOOP) / P.duration;
+        return playU + (sweep - playU) * ease((t - REC.e) / (7.3 - REC.e));
+      }
+      return sweep;
     }
     function recFrame(t) {
       const phase = recPhaseAt(t);
