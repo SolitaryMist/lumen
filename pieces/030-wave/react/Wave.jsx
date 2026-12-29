@@ -82,7 +82,24 @@ const CSS = `.wv-root, .wv-root *, .wv-root *::before, .wv-root *::after { box-s
 
     /* Recording loop: chrome hidden, card scaled up to fill the 1920x1080 frame */
     .wv-root.rec .site-bar, .wv-root.rec .stage-hint { display: none; }
-    .wv-root.rec .card { transform: scale(var(--rec-scale, 1.9)); transform-origin: 50% 50%; }
+    /* Laid out at the output size (no transform scaling), so the canvas renders at native pixels */
+    .wv-root.rec .card { width: 1160px; padding: 62px 62px 58px; border-radius: 57px; }
+    .wv-root.rec .cover { width: 114px; height: 114px; border-radius: 28px; }
+    .wv-root.rec .head { gap: 32px; }
+    .wv-root.rec .title { font-size: 38.5px; }
+    .wv-root.rec .artist { font-size: 27px; margin-top: 8px; }
+    .wv-root.rec .chapter-pill { height: 57px; font-size: 24px; padding: 0 22px; gap: 14px; }
+    .wv-root.rec .chapter-pill .dot { width: 10px; height: 10px; }
+    .wv-root.rec .wave { height: 304px; }
+    .wv-root.rec .wave-wrap { margin-top: 130px; }
+    .wv-root.rec .times { font-size: 24px; margin-top: 20px; }
+    .wv-root.rec .capsule { min-width: 268px; padding: 16px 24px 18px; border-radius: 28px; gap: 12px; }
+    .wv-root.rec .capsule .ch, .wv-root.rec .capsule .ts { font-size: 24px; }
+    .wv-root.rec .capsule .bar { height: 4px; }
+    .wv-root.rec .play { width: 114px; height: 114px; }
+    .wv-root.rec .play svg { width: 45px; height: 45px; }
+    .wv-root.rec .skip svg { width: 41px; height: 41px; }
+    .wv-root.rec .controls { margin-top: 36px; gap: 53px; }
 
     #app {
       position: relative;
@@ -135,9 +152,11 @@ const CSS = `.wv-root, .wv-root *, .wv-root *::before, .wv-root *::after { box-s
       letter-spacing: -0.005em;
       white-space: nowrap;
     }
+    .chapter-pill { transition: opacity 0.2s ease; }
+    .card.cap-on .chapter-pill { opacity: 0.4; }
     .chapter-pill .dot { width: 5px; height: 5px; border-radius: 50%; background: #8C8880; }
 
-    .wave-wrap { position: relative; margin-top: 84px; }
+    .wave-wrap { position: relative; margin-top: 64px; }
     .wave {
       position: relative;
       display: block;
@@ -155,9 +174,9 @@ const CSS = `.wv-root, .wv-root *, .wv-root *::before, .wv-root *::after { box-s
       pointer-events: none;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       min-width: 132px;
-      padding: 9px 12px 10px;
+      padding: 8px 12px 9px;
       border-radius: 14px;
       background: rgba(24, 24, 27, 0.92);
       border: 1px solid rgba(255, 255, 255, 0.1);
@@ -237,7 +256,9 @@ const CSS = `.wv-root, .wv-root *, .wv-root *::before, .wv-root *::after { box-s
       .artist { font-size: 13px; }
       .chapter-pill { height: 26px; padding: 0 9px; font-size: 11.5px; }
       .wave { height: 140px; }
-      .wave-wrap { margin-top: 80px; }
+      .wave-wrap { margin-top: 60px; }
+      /* narrow screens: card sits slightly above centre, centre at 48% of the height */
+      .wv-root #app { align-items: start; padding-top: max(0px, calc(48vh - var(--card-half, 220px))); }
     }
 
     /* Card poster 960x1200 and OG 1200x630 framing */
@@ -368,6 +389,7 @@ function mountWave(root, options = {}) {
       viewC: 0.5,
       viewCV: 0,
       capShow: 0,
+      capAge: 0,
       capV: 0,
       anchorX: 0, anchorY: 0, anchorT: 0, downAt: 0, moved: false,
       lastX: 0,
@@ -586,14 +608,19 @@ function mountWave(root, options = {}) {
       S.demoT = (S.demoT + dt) % P.demoLoop;
       demoFrame(S.demoT);
     }
+    // Continuous 12 s loop: play → hover sweep → drag from the current position to 0.46 →
+    // precision seek back to 0.385 → drag back → play, ending where the loop began (u = 0.22).
+    let demoDragFrom = 0.23, demoBackFrom = 0.385;
+    const demoEase = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
     function demoFrame(t) {
-      const phase = t < 2.6 ? 'play' : t < 4.6 ? 'hover' : t < 6.2 ? 'drag' : t < 9.4 ? 'fine' : t < 11.2 ? 'play2' : 'rest';
+      const phase = t < 2.6 ? 'play' : t < 4.6 ? 'hover' : t < 6.2 ? 'drag' : t < 9.4 ? 'fine' : t < 10.4 ? 'back' : t < 11.4 ? 'play2' : 'rest';
       if (phase !== demoPrevPhase) {
-        if (phase === 'play') { S.t = 0.22 * P.duration; setPlaying(true); }
+        if (phase === 'play') { if (demoPrevPhase === '') S.t = 0.22 * P.duration; setPlaying(true); }
         if (phase === 'hover') { setPlaying(false); demoPointer.on = true; }
-        if (phase === 'drag') { S.down = true; }
+        if (phase === 'drag') { S.down = true; demoDragFrom = S.t / P.duration; }
         if (phase === 'fine') { enterFine(); }
-        if (phase === 'play2') { S.down = false; exitFine(); demoPointer.on = false; setPlaying(true); }
+        if (phase === 'back') { exitFine(); demoBackFrom = S.t / P.duration; S.down = true; }
+        if (phase === 'play2') { S.down = false; demoPointer.on = false; S.hover = false; setPlaying(true); }
         if (phase === 'rest') { setPlaying(false); }
         demoPrevPhase = phase;
       }
@@ -604,13 +631,20 @@ function mountWave(root, options = {}) {
       }
       if (phase === 'drag') {
         const k = (t - 4.6) / 1.6;
-        const u = 0.66 - 0.2 * (0.5 - 0.5 * Math.cos(k * Math.PI));
+        const u = demoDragFrom + (0.46 - demoDragFrom) * demoEase(k);
         S.t = u * P.duration; S.hoverU = u; S.hover = true;
       }
       if (phase === 'fine') {
         const k = (t - 6.2) / 3.2;
         const u = 0.46 - 0.075 * k;          // crosses the 02 Drift / 03 Crest boundary at 0.41
         S.t = u * P.duration; S.hoverU = u;
+      }
+      if (phase === 'back') {
+        const k = (t - 9.4) / 1.0;
+        // land so that the closing second of playback returns to u = 0.22
+        const target = 0.22 - 1.0 / P.duration;
+        const u = demoBackFrom + (target - demoBackFrom) * demoEase(k);
+        S.t = u * P.duration; S.hoverU = u; S.hover = true;
       }
     }
 
@@ -654,7 +688,8 @@ function mountWave(root, options = {}) {
       const cT = S.fineTarget ? clamp(u, half, 1 - half) : 0.5;
       if (reduce) { S.viewC = cT; } else { [S.viewC, S.viewCV] = springStep(S.viewC, S.viewCV, cT, dt, 200, 26); }
 
-      [S.capShow, S.capV] = springStep(S.capShow, S.capV, S.fineTarget, dt, 240, 24);
+      [S.capShow, S.capV] = springStep(S.capShow, S.capV, S.fineTarget, dt, 280, 26);
+      S.capAge = S.fineTarget ? S.capAge + dt : 0;
       [S.detent, S.detentV] = springStep(S.detent, S.detentV, 0, dt, 300, 18);
 
       // chapter crossing
@@ -716,7 +751,9 @@ function mountWave(root, options = {}) {
       const maxH = H * 0.78;
       const slot = (trackW() / N) * S.zoom;
       const bw = clamp(slot * 0.42, 1.5, 7);
-      const px = uToX(u) + S.detent * 1.2;
+      let px = uToX(u) + S.detent * 1.2;
+      // Snap the 2px playhead so its edges land on even device pixels.
+      px = (Math.round((px * dpr - 1) / 2) * 2 + 1) / dpr;
 
       // baseline hairline
       ctx.fillStyle = 'rgba(255,255,255,0.05)';
@@ -726,7 +763,7 @@ function mountWave(root, options = {}) {
       for (let k = 1; k < P.chapters.length; k++) {
         const x = uToX(P.chapters[k].at);
         if (x < -10 || x > W + 10) continue;
-        ctx.fillStyle = 'rgba(255,255,255,0.11)';
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
         for (let y = midY - maxH * 0.56; y < midY + maxH * 0.56; y += 6) ctx.fillRect(Math.round(x) - 0.5, y, 1, 2.5);
       }
 
@@ -773,11 +810,40 @@ function mountWave(root, options = {}) {
       }
       ctx.restore();
 
+      // Precision zoom: fade the waveform out over 28px at each edge instead of a hard cut.
+      if (S.zoom > 1.001) {
+        const fadeK = clamp((S.zoom - 1) / 0.4, 0, 1);
+        const fw = 28;
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        const gl = ctx.createLinearGradient(0, 0, fw, 0);
+        gl.addColorStop(0, 'rgba(0,0,0,' + fadeK + ')');
+        gl.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gl;
+        ctx.fillRect(0, 0, fw, H);
+        const gr = ctx.createLinearGradient(W - fw, 0, W, 0);
+        gr.addColorStop(0, 'rgba(0,0,0,0)');
+        gr.addColorStop(1, 'rgba(0,0,0,' + fadeK + ')');
+        ctx.fillStyle = gr;
+        ctx.fillRect(W - fw, 0, fw, H);
+        ctx.restore();
+      }
+
       // playhead
       const top = midY - maxH * 0.62, bot = midY + maxH * 0.62;
       ctx.save();
-      ctx.shadowColor = 'rgba(255,181,71,0.45)';
-      ctx.shadowBlur = 10;
+      // Soft glow behind the line: 12px wide, 0.18 at the centre.
+      const gcy = (top + bot) / 2;
+      const glow = ctx.createRadialGradient(px, gcy, 0, px, gcy, 6);
+      glow.addColorStop(0, 'rgba(255,181,71,0.18)');
+      glow.addColorStop(1, 'rgba(255,181,71,0)');
+      ctx.save();
+      ctx.translate(px, gcy);
+      ctx.scale(1, (bot - top) / 12);
+      ctx.translate(-px, -gcy);
+      ctx.fillStyle = glow;
+      ctx.fillRect(px - 6, gcy - 6, 12, 12);
+      ctx.restore();
       ctx.fillStyle = '#FFB547';
       roundRect(px - 1, top, 2, bot - top, 1);
       ctx.fill();
@@ -788,10 +854,13 @@ function mountWave(root, options = {}) {
 
       // capsule
       const show = clamp(S.capShow, 0, 1.2);
-      capsule.style.opacity = String(clamp(show, 0, 1));
+      // Opacity reaches 1 within the first 120 ms after entering precision seek.
+      const capOp = S.fineTarget ? Math.min(1, S.capAge / 0.12) : clamp(show, 0, 1);
+      capsule.style.opacity = String(capOp);
+      cardEl.classList.toggle('cap-on', capOp > 0.02);
       const cw = capsule.offsetWidth, ch = capsule.offsetHeight;
       const cx = clamp(px, cw / 2 + 2, W - cw / 2 - 2);
-      const cy = -ch - 14 + (1 - show) * 14;
+      const cy = -ch - 6 + (1 - show) * 14;
       capsule.style.transform = 'translate(' + (cx - cw / 2).toFixed(2) + 'px,' + cy.toFixed(2) + 'px)';
 
       // labels
@@ -820,7 +889,6 @@ function mountWave(root, options = {}) {
     const REC_BREATHE = 4 * 2 * Math.PI / REC_LOOP;   // ≈ 3.35 rad/s, 4 cycles per loop
     const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
     const REC_U0 = 0.30;
-    const REC_OFFSET = 3.7;   // frame 0 lands in the precision-seek zoom, the most attractive moment
     const REC = { a: 1.4, b: 2.6, c: 5.0, d: 5.6, e: 6.8 };
     let recPrevPhase = '';
     function recPhaseAt(t) {
@@ -863,7 +931,7 @@ function mountWave(root, options = {}) {
       S.playing = false; S.hover = false; S.hoverU = 0;
       S.down = false; S.dragging = false; S.fine = false; S.fineTarget = 0;
       S.zoom = 1; S.zoomV = 0; S.viewC = 0.5; S.viewCV = 0;
-      S.capShow = 0; S.capV = 0; S.detent = 0; S.detentV = 0;
+      S.capShow = 0; S.capV = 0; S.capAge = 0; S.detent = 0; S.detentV = 0;
       S.lastChapter = -1; S.time = 0; S.demoActive = false;
       cardEl.classList.remove('fine');
       lift.fill(0); liftV.fill(0); fan.fill(0); fanV.fill(0); breathMul.fill(1);
@@ -876,36 +944,40 @@ function mountWave(root, options = {}) {
       recReset();
       const steps = Math.round((2 * REC_LOOP + t) / REC_STEP);
       for (let k = 0; k < steps; k++) {
-        const ct = (k * REC_STEP + REC_OFFSET) % REC_LOOP;
+        const ct = (k * REC_STEP) % REC_LOOP;
         recFrame(ct);
         step(REC_STEP);
       }
-      recFrame((REC_OFFSET + (t >= REC_LOOP ? 0 : t)) % REC_LOOP);
+      recFrame(t >= REC_LOOP ? 0 : t);
       draw();
     }
 
     // Static framing for posters: show the arch at a pleasant moment
-    if (og || card) {
+    if (og) {
       S.t = 0.47 * P.duration;
       S.hover = true; S.hoverU = 0.47;
       S.demoActive = false;
     }
+    if (card) {
+      S.demoActive = false;
+      setRecTime(0);
+    }
     if (demo) { S.demoActive = true; demoPrevPhase = ''; }
-    if (rec) {
-      const fit = () => {
-        const h = cardEl.offsetHeight || 440;
-        root.style.setProperty('--rec-scale', (window.innerHeight * 0.84 / h).toFixed(4));
+    {
+      const fitCard = () => {
+        root.style.setProperty('--card-half', (cardEl.offsetHeight / 2).toFixed(1) + 'px');
       };
-      fit();
-      on(window, 'resize', fit);
+      fitCard();
+      on(window, 'resize', fitCard);
     }
 
     rafId = requestAnimationFrame(frame);
 
     window.__wave = {
       getState: () => ({ t: S.t, u: S.t / P.duration, playing: S.playing, fine: S.fine, zoom: S.zoom, down: S.down, chapter: chapterAt(S.t / P.duration), maxLift: Math.max(...lift), capOpacity: +capsule.style.opacity || 0, demo: S.demoActive }),
-      setDemoTime: (t) => { if (rec) { setRecTime(t); return; } manual = true; S.demoActive = true; demoPrevPhase = ''; S.t = 0.22 * P.duration; for (let k = 0; k <= Math.round(t * 60); k++) { S.demoT = (k / 60) % P.demoLoop; demoFrame(S.demoT); step(1 / 60); } draw(); },
+      setDemoTime: (t) => { if (rec) { setRecTime(t); return; } manual = true; S.demoActive = true; demoPrevPhase = ''; S.demoT = 0; S.t = 0.22 * P.duration; S.down = false; S.dragging = false; S.hover = false; S.playing = false; exitFine(); cardEl.classList.remove('fine'); for (let k = 0; k < Math.round(t * 60); k++) { step(1 / 60); } draw(); },
     };
+    window.__wave.setRecTime = window.__wave.setDemoTime;
     if (rec) setRecTime(0);
   
     const api = window.__wave;
@@ -990,7 +1062,6 @@ export default function Wave({ demo = false, className = '', style }) {
       
           <div className="wave-wrap">
             <div className="capsule" aria-hidden="true">
-              <span className="fine">Precision seek</span>
               <div className="row"><span className="ch">01 Prelude</span><span className="ts">00:00.0</span></div>
               <div className="bar"><i></i></div>
             </div>
@@ -1001,7 +1072,7 @@ export default function Wave({ demo = false, className = '', style }) {
       
           <div className="times">
             <span className="elapsed">0:00</span>
-            <span className="mode">Fine · 0.25×</span>
+            <span className="mode">0.25×</span>
             <span className="remaining">-4:12</span>
           </div>
       

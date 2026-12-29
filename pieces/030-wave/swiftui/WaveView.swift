@@ -54,6 +54,8 @@ final class WaveModel: ObservableObject {
     var zoom = 1.0, zoomV = 0.0
     var viewC = 0.5, viewCV = 0.0
     var capShow = 0.0, capV = 0.0
+    var capAge = 0.0
+    var capOpacity: Double { fineTarget == 1 ? min(1, capAge / 0.12) : clamp(capShow, 0, 1) }
     var detent = 0.0, detentV = 0.0
     var time = 0.0
     var lastChapter = -1
@@ -193,7 +195,8 @@ final class WaveModel: ObservableObject {
         let half = 0.5 / zoom
         let cT = fineTarget == 1 ? clamp(u, half, 1 - half) : 0.5
         if reduceMotion { viewC = cT } else { (viewC, viewCV) = WaveSpring.step(viewC, viewCV, cT, dt, k: 200, d: 26) }
-        (capShow, capV) = WaveSpring.step(capShow, capV, fineTarget, dt, k: 240, d: 24)
+        (capShow, capV) = WaveSpring.step(capShow, capV, fineTarget, dt, k: 280, d: 26)
+        capAge = fineTarget == 1 ? capAge + dt : 0
         (detent, detentV) = WaveSpring.step(detent, detentV, 0, dt, k: 300, d: 18)
         let c = chapterAt(u)
         if lastChapter != -1 && c != lastChapter && fine {
@@ -260,7 +263,7 @@ public struct WaveView: View {
                     }
                     capsule
                 }
-                .padding(.top, 84)
+                .padding(.top, 64)
                 times.padding(.top, 10)
                 controls.padding(.top, 18)
             }
@@ -292,6 +295,7 @@ public struct WaveView: View {
                 .foregroundStyle(Color(red: 0.812, green: 0.796, blue: 0.765))
                 .padding(.horizontal, 11).frame(height: 28)
                 .background(Capsule().fill(Color.white.opacity(0.045)))
+                .opacity(m.capOpacity > 0.02 ? 0.4 : 1)
         }
     }
 
@@ -299,19 +303,28 @@ public struct WaveView: View {
         let u = m.t / m.duration
         let c = m.chapterAt(u)
         return VStack(alignment: .leading, spacing: 7) {
-            Text("PRECISION SEEK").font(.system(size: 10.5, weight: .semibold)).tracking(0.6).foregroundStyle(Color(red: 0.369, green: 0.361, blue: 0.345))
             HStack {
                 Text(m.chapters[c].name).font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Text(fineTime(m.t)).font(.system(size: 12, weight: .medium)).monospacedDigit().foregroundStyle(text2)
             }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.1))
+                    let s0 = m.chapters[c].at
+                    let s1 = c + 1 < m.chapters.count ? m.chapters[c + 1].at : 1
+                    Capsule().fill(Color(red: 0.812, green: 0.796, blue: 0.765))
+                        .frame(width: g.size.width * CGFloat(m.clamp((u - s0) / (s1 - s0), 0, 1)))
+                }
+            }
+            .frame(height: 2)
         }
-        .padding(EdgeInsets(top: 9, leading: 12, bottom: 10, trailing: 12))
+        .padding(EdgeInsets(top: 8, leading: 12, bottom: 9, trailing: 12))
         .frame(minWidth: 132)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.094, green: 0.094, blue: 0.106).opacity(0.92)))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.1), lineWidth: 1))
-        .opacity(m.clamp(m.capShow, 0, 1))
-        .offset(x: m.clamp(m.uToX(u) - 66, 2, Double(m.size.width) - 134), y: -78 + (1 - m.clamp(m.capShow, 0, 1.2)) * 14)
+        .opacity(m.capOpacity)
+        .offset(x: m.clamp(m.uToX(u) - 66, 2, Double(m.size.width) - 134), y: -54 + (1 - m.clamp(m.capShow, 0, 1.2)) * 14)
         .allowsHitTesting(false)
     }
 
@@ -319,7 +332,7 @@ public struct WaveView: View {
         HStack {
             Text(fmt(m.t)).monospacedDigit()
             Spacer()
-            Text("Fine · 0.25×").opacity(m.fine ? 1 : 0).foregroundStyle(Color(red: 0.369, green: 0.361, blue: 0.345))
+            Text("0.25×").opacity(m.fine ? 1 : 0).foregroundStyle(Color(red: 0.369, green: 0.361, blue: 0.345))
             Spacer()
             Text("-" + fmt(m.duration - m.t)).monospacedDigit()
         }
@@ -377,7 +390,24 @@ public struct WaveView: View {
         let maxH = H * 0.78
         let slot = (m.trackW() / Double(m.bars)) * m.zoom
         let bw = m.clamp(slot * 0.42, 1.5, 7)
-        let px = m.uToX(u) + m.detent * 1.2
+        var px = m.uToX(u) + m.detent * 1.2
+        // Snap the 2pt playhead so its edges land on even device pixels.
+        px = ((px - 1) / 2).rounded() * 2 + 1
+
+        // Precision zoom: fade the waveform out over 28pt at each edge instead of a hard cut.
+        if m.zoom > 1.001 {
+            let fadeK = m.clamp((m.zoom - 1) / 0.4, 0, 1)
+            var fade = ctx
+            fade.blendMode = .destinationOut
+            fade.fill(Path(CGRect(x: 0, y: 0, width: W, height: H)), with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: .black.opacity(fadeK), location: 0),
+                    .init(color: .black.opacity(0), location: 28 / W),
+                    .init(color: .black.opacity(0), location: 1 - 28 / W),
+                    .init(color: .black.opacity(fadeK), location: 1),
+                ]),
+                startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: W, y: 0)))
+        }
 
         ctx.fill(Path(CGRect(x: m.pad, y: (midY + maxH * 0.5 + 10.5).rounded(), width: m.trackW(), height: 1)), with: .color(.white.opacity(0.05)))
 
@@ -386,7 +416,7 @@ public struct WaveView: View {
             if x < -10 || x > W + 10 { continue }
             var y = midY - maxH * 0.56
             while y < midY + maxH * 0.56 {
-                ctx.fill(Path(CGRect(x: x.rounded() - 0.5, y: y, width: 1, height: 2.5)), with: .color(.white.opacity(0.11)))
+                ctx.fill(Path(CGRect(x: x.rounded() - 0.5, y: y, width: 1, height: 2.5)), with: .color(.white.opacity(0.16)))
                 y += 6
             }
         }
@@ -425,7 +455,11 @@ public struct WaveView: View {
         let top = midY - maxH * 0.62, bot = midY + maxH * 0.62
         let amber = Color(red: 1, green: 0.710, blue: 0.278)
         var head = ctx
-        head.addFilter(.shadow(color: amber.opacity(0.45), radius: 5))
+        // Soft glow behind the line: 12pt wide, 0.18 at the centre.
+        let gcy = (top + bot) / 2
+        head.fill(Path(CGRect(x: px - 6, y: top, width: 12, height: bot - top)), with: .radialGradient(
+            Gradient(colors: [amber.opacity(0.18), amber.opacity(0)]),
+            center: CGPoint(x: px, y: gcy), startRadius: 0, endRadius: 6))
         head.fill(Path(roundedRect: CGRect(x: px - 1, y: top, width: 2, height: bot - top), cornerRadius: 1), with: .color(amber))
         head.fill(Path(ellipseIn: CGRect(x: px - 3, y: top - 6, width: 6, height: 6)), with: .color(amber))
     }

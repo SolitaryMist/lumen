@@ -105,6 +105,8 @@ private class WaveState {
     var zoom = 1f; var zoomV = 0f
     var viewC = 0.5f; var viewCV = 0f
     var capShow = 0f; var capV = 0f
+    var capAge = 0f
+    val capOpacity: Float get() = if (fineTarget == 1f) min(1f, capAge / 0.12f) else clamp(capShow, 0f, 1f)
     var detent = 0f; var detentV = 0f
     var time = 0f
     var lastChapter = -1
@@ -227,7 +229,8 @@ private class WaveState {
         val half = 0.5f / zoom
         val cT = if (fineTarget == 1f) clamp(u, half, 1f - half) else 0.5f
         if (reduced) viewC = cT else { val r = springStep(viewC, viewCV, cT, dt, 200f, 26f); viewC = r.first; viewCV = r.second }
-        run { val r = springStep(capShow, capV, fineTarget, dt, 240f, 24f); capShow = r.first; capV = r.second }
+        run { val r = springStep(capShow, capV, fineTarget, dt, 280f, 26f); capShow = r.first; capV = r.second }
+        capAge = if (fineTarget == 1f) capAge + dt else 0f
         run { val r = springStep(detent, detentV, 0f, dt, 300f, 18f); detent = r.first; detentV = r.second }
         val c = chapterAt(u)
         if (lastChapter != -1 && c != lastChapter && fine) detentV += (if (c > lastChapter) -1f else 1f) * 9f
@@ -324,11 +327,11 @@ fun WaveScreen() {
                 Text(
                     Chapters[s.chapterAt(s.t / s.duration)].name,
                     color = Color(0xFFCFCBC3), fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.045f)).padding(horizontal = 11.dp, vertical = 6.dp)
+                    modifier = Modifier.alpha(if (s.capOpacity > 0.02f) 0.4f else 1f).clip(CircleShape).background(Color.White.copy(alpha = 0.045f)).padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
 
-            Spacer(Modifier.height(72.dp))
+            Spacer(Modifier.height(60.dp))
             Box(Modifier.fillMaxWidth()) {
                 Canvas(
                     Modifier
@@ -370,7 +373,7 @@ fun WaveScreen() {
                         if (x < -10f || x > W + 10f) continue
                         var y = midY - maxH * 0.56f
                         while (y < midY + maxH * 0.56f) {
-                            drawRect(Color.White.copy(alpha = 0.11f), Offset(dp(x - 0.5f), dp(y)), Size(dp(1f), dp(2.5f)))
+                            drawRect(Color.White.copy(alpha = 0.16f), Offset(dp(x - 0.5f), dp(y)), Size(dp(1f), dp(2.5f)))
                             y += 6f
                         }
                     }
@@ -407,26 +410,40 @@ fun WaveScreen() {
                     val top = midY - maxH * 0.62f
                     val bot = midY + maxH * 0.62f
                     val amber = Color(0xFFFFB547)
-                    drawRoundRect(amber.copy(alpha = 0.18f), Offset(dp(px - 6f), dp(top)), Size(dp(12f), dp(bot - top)), CornerRadius(dp(6f)))
-                    drawRoundRect(amber, Offset(dp(px - 1f), dp(top)), Size(dp(2f), dp(bot - top)), CornerRadius(dp(1f)))
-                    drawCircle(amber, dp(3f), Offset(dp(px), dp(top - 3f)))
+                    // Precision zoom: fade the waveform out over 28dp at each edge instead of a hard cut.
+                    if (s.zoom > 1.001f) {
+                        val fadeK = clamp((s.zoom - 1f) / 0.4f, 0f, 1f)
+                        drawRect(
+                            Brush.horizontalGradient(0f to Color.Black.copy(alpha = fadeK), (28f / W) to Color.Transparent, (1f - 28f / W) to Color.Transparent, 1f to Color.Black.copy(alpha = fadeK)),
+                            Offset.Zero, size, blendMode = androidx.compose.ui.graphics.BlendMode.DstOut
+                        )
+                    }
+                    // Soft glow behind the line: 12dp wide, 0.18 at the centre.
+                    drawRect(
+                        Brush.radialGradient(listOf(amber.copy(alpha = 0.18f), amber.copy(alpha = 0f)), center = Offset(dp(px), dp((top + bot) / 2)), radius = dp(6f)),
+                        Offset(dp(px - 6f), dp(top)), Size(dp(12f), dp(bot - top))
+                    )
+                    // Snap the 2dp playhead so its edges land on even device pixels.
+                    val pxSnap = (Math.round((px * density - 1f) / 2f) * 2f + 1f) / density
+                    drawRoundRect(amber, Offset(dp(pxSnap - 1f), dp(top)), Size(dp(2f), dp(bot - top)), CornerRadius(dp(1f)))
+                    drawCircle(amber, dp(3f), Offset(dp(pxSnap), dp(top - 3f)))
                 }
 
                 val show = clamp(s.capShow, 0f, 1f)
+                val capOp = s.capOpacity
                 if (show > 0.01f) {
                     val c = s.chapterAt(s.t / s.duration)
                     Column(
                         Modifier
                             .align(Alignment.TopStart)
-                            .offset { IntOffset(((s.uToX(s.t / s.duration) - 66f).coerceIn(2f, s.width - 134f) * density).roundToInt(), ((-72f + (1f - show) * 14f) * density).roundToInt()) }
+                            .offset { IntOffset(((s.uToX(s.t / s.duration) - 66f).coerceIn(2f, s.width - 134f) * density).roundToInt(), ((-54f + (1f - show) * 14f) * density).roundToInt()) }
                             .width(132.dp)
-                            .alpha(show)
+                            .alpha(capOp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xEB18181B))
                             .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                     ) {
-                        Text("PRECISION SEEK", color = Color(0xFF5E5C58), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(Chapters[c].name, color = Color(0xFFECE8E1), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Text(fmtFine(s.t), color = Color(0xFF9A968E), fontSize = 12.sp)
@@ -438,7 +455,7 @@ fun WaveScreen() {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(fmt(s.t), color = Color(0xFF9A968E), fontSize = 12.sp)
-                Text("Fine · 0.25×", color = Color(0xFF5E5C58), fontSize = 12.sp, modifier = Modifier.alpha(if (s.fine) 1f else 0f))
+                Text("0.25×", color = Color(0xFF5E5C58), fontSize = 12.sp, modifier = Modifier.alpha(if (s.fine) 1f else 0f))
                 Text("-" + fmt(s.duration - s.t), color = Color(0xFF9A968E), fontSize = 12.sp)
             }
 
