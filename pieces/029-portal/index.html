@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Portal</title>
-  <meta name="description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight. Motion study by @aldininin.">
+  <meta name="description" content="A sheet that funnels out of and back into its own icon. Motion study by @aldininin.">
 
-  <meta property="og:title" content="Portal — Lumen 028">
-  <meta property="og:description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight.">
-  <meta property="og:image" content="https://lumen-motion.vercel.app/028-portal/og.png">
+  <meta property="og:title" content="Portal — Lumen 029">
+  <meta property="og:description" content="A sheet that funnels out of and back into its own icon.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/029-portal/og.png">
   <meta property="og:type" content="website">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Portal — Lumen 028">
-  <meta name="twitter:description" content="A confirm sheet that funnels into a dock icon and pulls back mid flight.">
-  <meta name="twitter:image" content="https://lumen-motion.vercel.app/028-portal/og.png">
+  <meta name="twitter:title" content="Portal — Lumen 029">
+  <meta name="twitter:description" content="A sheet that funnels out of and back into its own icon.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/029-portal/og.png">
 
   <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
 
@@ -137,6 +137,14 @@
       touch-action: none;
     }
     body.framed .stage-shell { width: 376px; height: 740px; }
+    body.og-crop #app { display: block; }
+    body.og-crop .stage-shell {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%) scale(var(--stage-scale, 1.44));
+      transform-origin: center bottom;
+    }
 
     @media (max-width: 600px) {
       body:not(.og) .site-bar {
@@ -339,7 +347,7 @@
       align-items: center;
       gap: 12px;
       width: 100%;
-      height: 54px;
+      height: 56px;
       padding: 0 12px;
       border-radius: 16px;
       border: 1px solid transparent;
@@ -371,8 +379,8 @@
       flex-shrink: 0;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .opt-mark svg { width: 11px; height: 11px; opacity: 0; color: #111113; }
-    .opt[aria-checked="true"] .opt-mark { background: #F3F1EC; border-color: #F3F1EC; }
+    .opt-mark svg { width: 11px; height: 11px; opacity: 0; color: #1A1206; }
+    .opt[aria-checked="true"] .opt-mark { background: var(--amber); border-color: var(--amber); }
     .opt[aria-checked="true"] .opt-mark svg { opacity: 1; }
 
     .confirm {
@@ -382,8 +390,8 @@
       margin-top: 14px;
       border: 0;
       border-radius: 16px;
-      background: var(--amber);
-      color: #1A1206;
+      background: #F3F1EC;
+      color: #111113;
       font-size: 15px;
       font-weight: 600;
       letter-spacing: -0.01em;
@@ -507,7 +515,7 @@
 <body>
   <header class="site-bar">
     <div class="piece-mark" aria-hidden="true">
-      <span class="no">028</span>
+      <span class="no">029</span>
       <span class="name">Portal</span>
     </div>
     <nav class="links" aria-label="Links">
@@ -518,10 +526,10 @@
   </header>
 
   <h1 class="sr">Portal</h1>
-  <p class="sr">A confirm sheet that funnels into a dock icon and pulls back mid flight.</p>
+  <p class="sr">A sheet that funnels out of and back into its own icon.</p>
   <main id="app"></main>
   <div class="grain-outer" aria-hidden="true"></div>
-  <div class="stage-hint" aria-hidden="true">Tap a dock icon to eject · Drag the sheet down to suck it in · Catch it mid flight to pull back</div>
+  <div class="stage-hint" aria-hidden="true">Tap a dock icon to open · Drag the sheet down to dismiss · Catch it mid flight to pull back</div>
 
   <script>
 (() => {
@@ -529,7 +537,7 @@
 
   // ───────────── Parameters ─────────────
   const P = {
-    spring: { stiffness: 170, damping: 24, mass: 1 },
+    spring: { stiffness: 140, damping: 22, mass: 1 },
     springReduced: { stiffness: 380, damping: 39, mass: 1 },
     grid: 24,
     lead: 0.55,            // lower rows lead the suction by this fraction
@@ -543,15 +551,15 @@
     sheetBottomGap: 12,
     radius: 28,
     soundPeak: 0.08,       // ≈ -22 dBFS
-    recoil: { stiffness: 380, damping: 16 },
+    recoil: { stiffness: 380, damping: 26 },
     demoLoop: 9200
   };
 
   const SVG_ATTR = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"';
   const ICONS = {
-    library: '<svg ' + SVG_ATTR + '><rect x="3.5" y="4" width="7" height="7" rx="2"/><rect x="13.5" y="4" width="7" height="7" rx="2"/><rect x="3.5" y="13" width="7" height="7" rx="2"/><rect x="13.5" y="13" width="7" height="7" rx="2"/></svg>',
-    stack: '<svg ' + SVG_ATTR + '><path d="M12 3.8 20.2 8 12 12.2 3.8 8z"/><path d="m4 12 8 4.2 8-4.2"/><path d="m4 16 8 4.2 8-4.2"/></svg>',
-    export: '<svg ' + SVG_ATTR + '><path d="M12 14.5V4.2"/><path d="m8.2 7.8 3.8-3.8 3.8 3.8"/><path d="M5 13.5v4.3A2.2 2.2 0 0 0 7.2 20h9.6a2.2 2.2 0 0 0 2.2-2.2v-4.3"/></svg>',
+    queue: '<svg ' + SVG_ATTR + '><path d="M4 6.5h13M4 11.5h13M4 16.5h8"/><path d="M18 14v5M15.5 16.5h5"/></svg>',
+    save: '<svg ' + SVG_ATTR + '><path d="M6.5 4.2h11a1.3 1.3 0 0 1 1.3 1.3V20l-6.8-4.2L5.2 20V5.5a1.3 1.3 0 0 1 1.3-1.3z"/></svg>',
+    download: '<svg ' + SVG_ATTR + '><path d="M12 4.2v10.3"/><path d="m8.2 10.9 3.8 3.8 3.8-3.8"/><path d="M5 15.5v2.3A2.2 2.2 0 0 0 7.2 20h9.6a2.2 2.2 0 0 0 2.2-2.2v-2.3"/></svg>',
     share: '<svg ' + SVG_ATTR + '><circle cx="17.5" cy="6" r="2.6"/><circle cx="6.5" cy="12" r="2.6"/><circle cx="17.5" cy="18" r="2.6"/><path d="m8.8 10.7 6.4-3.4"/><path d="m8.8 13.3 6.4 3.4"/></svg>'
   };
   const CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2.6 6.3 2.3 2.3 4.5-4.9"/></svg>';
@@ -564,33 +572,36 @@
     mail: '<svg ' + SVG_ATTR + '><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7.5 7.5 5.5 7.5-5.5"/></svg>',
     clock: '<svg ' + SVG_ATTR + '><circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 2"/></svg>',
     star: '<svg ' + SVG_ATTR + '><path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>',
-    folder: '<svg ' + SVG_ATTR + '><path d="M3.5 7a2 2 0 0 1 2-2h3.6l2 2h7.4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>'
+    folder: '<svg ' + SVG_ATTR + '><path d="M3.5 7a2 2 0 0 1 2-2h3.6l2 2h7.4a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+    queue: '<svg ' + SVG_ATTR + '><path d="M4 6.5h13M4 11.5h13M4 16.5h8"/><path d="M18 14v5M15.5 16.5h5"/></svg>',
+    list: '<svg ' + SVG_ATTR + '><path d="M4 7h16M4 12h16M4 17h10"/></svg>'
   };
 
   const SHEETS = {
-    library: { kicker: 'Library', title: 'Add from Library', confirm: 'Add Item', done: 'Added', options: [
-      ['clock', 'Recent Imports', '12 files · Updated 2h ago'],
-      ['star', 'Favorites', '8 files'],
-      ['folder', 'Field Recordings', '31 files'] ] },
-    stack: { kicker: 'Stems', title: 'Bounce Stems', confirm: 'Bounce 4 Stems', done: 'Bounced', options: [
-      ['wave', 'Drums', 'Stereo · 48 kHz'],
-      ['wave', 'Bass', 'Mono · 48 kHz'],
-      ['wave', 'Keys & Pads', 'Stereo · 48 kHz'] ] },
-    export: { kicker: 'Night Drive · Master', title: 'Export', confirm: 'Export', done: 'Exported', options: [
-      ['wave', 'WAV', 'Lossless · 24-bit / 48 kHz'],
-      ['file', 'AAC', '256 kbps · Smaller file'],
-      ['archive', 'Stems Package', '4 stems · ZIP'] ] },
-    share: { kicker: 'Night Drive · Master', title: 'Share', confirm: 'Share Link', done: 'Link Ready', options: [
+    queue: { kicker: 'Slow Hours · Ep. 12', title: 'Add to Queue', confirm: 'Add', done: 'Added', options: [
+      ['queue', 'Play Next', 'Starts after this episode'],
+      ['clock', 'Play Last', 'Added to end of Up Next'],
+      ['list', 'Replace Queue', 'Clear 4 queued episodes'] ] },
+    save: { kicker: 'Slow Hours · Ep. 12', title: 'Save Episode', confirm: 'Save', done: 'Saved', options: [
+      ['star', 'Favorites', '14 episodes'],
+      ['clock', 'Commute', '6 episodes'],
+      ['folder', 'Weekend', '9 episodes'] ] },
+    download: { kicker: 'Slow Hours · Ep. 12', title: 'Download', confirm: 'Download', done: 'Downloading', options: [
+      ['wave', 'Standard · 32 MB', '128 kbps · AAC'],
+      ['wave', 'High · 64 MB', '256 kbps · AAC'],
+      ['file', 'Audio Only', 'Compact · 18 MB'] ] },
+    share: { kicker: 'Slow Hours · Ep. 12', title: 'Share', confirm: 'Share', done: 'Link Ready', options: [
       ['link', 'Copy Link', 'Anyone with the link can listen'],
-      ['people', 'Invite Collaborator', 'Can comment on the timeline'],
-      ['mail', 'Send to Client', 'Private review page'] ] }
+      ['clock', 'Start at 18:24', 'Jump straight to this moment'],
+      ['mail', 'Send to a Friend', 'Private episode link'] ] }
   };
-  const DOCK = [['library', 'Library'], ['stack', 'Stems'], ['export', 'Export'], ['share', 'Share']];
+  const DOCK = [['queue', 'Queue'], ['save', 'Save'], ['download', 'Download'], ['share', 'Share']];
 
   // ───────────── Setup ─────────────
   const q = new URLSearchParams(location.search);
   const isOg = q.has('og'), isCard = q.has('card'), isRec = q.has('rec'), isDemo = q.has('demo');
   if (isOg || isCard || isRec) document.body.classList.add('og', 'framed');
+  if (isOg) document.body.classList.add('og-crop');
   const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
   let reduced = reduceMQ.matches;
   if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', e => { reduced = e.matches; render(); });
@@ -604,17 +615,17 @@
           '<svg width="16" height="11" viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1.5 3.8a9.5 9.5 0 0 1 13 0"/><path d="M4 6.3a6 6 0 0 1 8 0"/><path d="M6.5 8.7a2.3 2.3 0 0 1 3 0"/></svg>' +
           '<svg width="25" height="12" viewBox="0 0 25 12" fill="none"><rect x="0.6" y="0.6" width="21" height="10.8" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2.2" y="2.2" width="16" height="7.6" rx="1.8" fill="currentColor"/><path d="M23.2 4v4a2.1 2.1 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>' +
         '</span></div>' +
-        '<div class="app-header"><div><div class="app-kicker">Studio · Session 04</div><div class="app-title">Night Drive</div></div><div class="count-badge">4 stems</div></div>' +
+        '<div class="app-header"><div><div class="app-kicker">Podcast · Episode 12</div><div class="app-title">Slow Hours</div></div><div class="count-badge">48 min</div></div>' +
         '<div class="hero">' +
-          '<div class="hero-top"><div><div class="hero-name">Master Bus</div><div class="hero-meta">48 kHz · 24-bit · Stereo</div></div><div class="hero-time">01:12 / 03:48</div></div>' +
+          '<div class="hero-top"><div><div class="hero-name">Slow Hours</div><div class="hero-meta">Hosted by Mara Lin</div></div><div class="hero-time">18:24 / 48:00</div></div>' +
           '<canvas class="wave" id="wave" aria-hidden="true"></canvas>' +
-          '<div class="transport"><span>−14.0 LUFS</span><span>−1.0 dBTP</span><span>128 BPM</span></div>' +
+          '<div class="transport"><span>1.0×</span><span>Sleep 30m</span><span>Chapters 6</span></div>' +
         '</div>' +
-        '<div class="list"><div class="list-head"><span>Assets</span><span>Updated 2h ago</span></div>' +
-          asset('wave', 'Analog Sub Bass', 'Stem · 03:48', 'WAV') +
-          asset('wave', 'Tape Keys', 'Stem · 03:48', 'WAV') +
-          asset('folder', 'Cover Artwork', '3000 × 3000 · PNG', 'Image') +
-          asset('file', 'Liner Notes', 'PDF · 2 pages', 'Doc') +
+        '<div class="list"><div class="list-head"><span>Up Next</span><span>4 episodes</span></div>' +
+          asset('wave', 'The Quiet Room', 'Episode 13 · 41 min', 'Next') +
+          asset('wave', 'Paper Cities', 'Episode 14 · 52 min', '52m') +
+          asset('wave', 'Night Shift', 'Episode 15 · 37 min', '37m') +
+          asset('wave', 'Open Water', 'Episode 16 · 45 min', '45m') +
         '</div>' +
       '</div>' +
       '<div class="scrim" id="scrim"></div>' +
@@ -649,8 +660,8 @@
   const S = {
     p: 0, v: 0, target: 0,
     mode: 'closed',
-    key: 'export',
-    sourceKey: 'export',
+    key: 'save',
+    sourceKey: 'save',
     pendingKey: null,
     selected: {},
     dragging: false,
@@ -667,13 +678,17 @@
 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const lerp = (a, b, t) => a + (b - a) * t;
-  const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
   // ───────────── Layout ─────────────
   function updateStageScale() {
     if (!document.body.classList.contains('framed')) return;
+    if (isOg) {
+      document.documentElement.style.setProperty('--stage-scale', '1.44');
+      return;
+    }
     const s = Math.min((innerWidth * 0.92) / 376, (innerHeight * 0.9) / 740);
-    document.documentElement.style.setProperty('--stage-scale', String(isOg ? Math.min(s, 0.8) : s));
+    document.documentElement.style.setProperty('--stage-scale', String(s));
   }
 
   function layout() {
@@ -710,7 +725,7 @@
   }
 
   function measureIcon() {
-    const btn = dockBtns.find(b => b.dataset.key === S.sourceKey) || dockBtns[2];
+    const btn = dockBtns.find(b => b.dataset.key === S.sourceKey) || dockBtns[1];
     // offsetLeft ignores the dock's translateX(-50%), so measure painted boxes.
     const sr = stage.getBoundingClientRect();
     const br = btn.getBoundingClientRect();
@@ -792,7 +807,7 @@
     confirmTimer = setTimeout(() => {
       close({ auto: true });
       setTimeout(() => btn.classList.remove('ok'), 600);
-    }, 620);
+    }, 500);
   }
 
   // ───────────── Sheet texture for the mesh ─────────────
@@ -848,6 +863,13 @@
       case 'folder':
         g.moveTo(3.5, 7); g.lineTo(3.5, 17); g.quadraticCurveTo(3.5, 19, 5.5, 19); g.lineTo(18.5, 19); g.quadraticCurveTo(20.5, 19, 20.5, 17); g.lineTo(20.5, 9); g.quadraticCurveTo(20.5, 7, 18.5, 7); g.lineTo(11.1, 7); g.lineTo(9.1, 5); g.lineTo(5.5, 5); g.quadraticCurveTo(3.5, 5, 3.5, 7);
         g.stroke(); break;
+      case 'queue':
+        g.moveTo(4, 6.5); g.lineTo(17, 6.5); g.moveTo(4, 11.5); g.lineTo(17, 11.5); g.moveTo(4, 16.5); g.lineTo(12, 16.5);
+        g.moveTo(18, 14); g.lineTo(18, 19); g.moveTo(15.5, 16.5); g.lineTo(20.5, 16.5);
+        g.stroke(); break;
+      case 'list':
+        g.moveTo(4, 7); g.lineTo(20, 7); g.moveTo(4, 12); g.lineTo(20, 12); g.moveTo(4, 17); g.lineTo(14, 17);
+        g.stroke(); break;
     }
     g.restore();
   }
@@ -901,41 +923,41 @@
 
     let y = 87;
     d.options.forEach((o, i) => {
-      rr(g, 16, y, w - 32, 54, 16);
+      rr(g, 16, y, w - 32, 56, 16);
       g.fillStyle = 'rgba(255,255,255,0.035)';
       g.fill();
-      rr(g, 28, y + 11, 32, 32, 9);
+      rr(g, 28, y + 12, 32, 32, 9);
       g.fillStyle = 'rgba(255,255,255,0.06)';
       g.fill();
-      iconGlyph(g, o[0], 44, y + 27, 16, '#C9C7C1');
+      iconGlyph(g, o[0], 44, y + 28, 16, '#C9C7C1');
       g.fillStyle = '#F3F1EC';
       g.font = '500 14.5px ' + font;
-      g.fillText(o[1], 72, y + 24.5);
+      g.fillText(o[1], 72, y + 25.5);
       g.fillStyle = '#62615D';
       g.font = '400 12px ' + font;
-      g.fillText(o[2], 72, y + 40);
-      const mx = w - 38, my = y + 27;
+      g.fillText(o[2], 72, y + 41);
+      const mx = w - 38, my = y + 28;
       g.beginPath(); g.arc(mx, my, 9.25, 0, Math.PI * 2);
       if (i === sel) {
-        g.fillStyle = '#F3F1EC'; g.fill();
-        g.strokeStyle = '#111113'; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.fillStyle = '#FFB547'; g.fill();
+        g.strokeStyle = '#1A1206'; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
         g.beginPath(); g.moveTo(mx - 3.6, my + 0.2); g.lineTo(mx - 1.1, my + 2.6); g.lineTo(mx + 3.8, my - 2.8); g.stroke();
       } else {
         g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 1.5; g.stroke();
       }
-      y += 60;
+      y += 62;
     });
 
     const by = h - 66;
     rr(g, 16, by, w - 32, 50, 16);
-    g.fillStyle = '#FFB547';
+    g.fillStyle = '#F3F1EC';
     g.fill();
     g.save();
     rr(g, 16, by, w - 32, 50, 16); g.clip();
-    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillStyle = 'rgba(255,255,255,0.55)';
     g.fillRect(28, by, w - 56, 1);
     g.restore();
-    g.fillStyle = '#1A1206';
+    g.fillStyle = '#111113';
     g.font = '600 15px ' + font;
     g.textAlign = 'center';
     g.fillText(d.confirm, w / 2, by + 30.5);
@@ -944,7 +966,7 @@
   }
 
   // ───────────── Funnel mesh ─────────────
-  // Cubic Bezier from a to b with vertical tangents (smooth funnel side).
+  // Cubic Bezier from a to b with vertical tangents (curved funnel side).
   function bez(a, b, t, c1, c2) {
     const mt = 1 - t;
     return mt * mt * mt * a + 3 * mt * mt * t * c1 + 3 * mt * t * t * c2 + t * t * t * b;
@@ -969,7 +991,7 @@
     for (let j = 0; j <= N; j++) {
       const v = j / N;
       const tv = rowT(v, s);
-      const e = smooth(tv);
+      const e = ease(tv);
       // vertical position of this row: open y -> icon band, eased
       const openY = R.y + v * R.h;
       const closedY = lerp(iyTop, iyBot, v);
@@ -1037,6 +1059,52 @@
         drawTri(VX[k00], VY[k00], VX[k11], VY[k11], VX[k01], VY[k01], u0, v0, u1, v1, u0, v1);
       }
     }
+    // 1px rounded-perimeter contour mapped through the funnel so corners match the 28px sheet radius.
+    const sFun = 1 - clamp(p, 0, 1);
+    const R = S.rect, I = S.icon, rad = P.radius;
+    const ix0 = I.x + I.w * 0.12, ix1 = I.x + I.w * 0.88;
+    const iyTop = I.y + I.h * 0.22, iyBot = I.y + I.h * 0.78;
+    const mapUV = (u, v) => {
+      const e = ease(rowT(v, sFun));
+      const y = lerp(R.y + v * R.h, lerp(iyTop, iyBot, v), e);
+      const left = bez(R.x, ix0, e, lerp(R.x, ix0, 0.15), lerp(R.x, ix0, 0.92));
+      const right = bez(R.x + R.w, ix1, e, lerp(R.x + R.w, ix1, 0.15), lerp(R.x + R.w, ix1, 0.92));
+      return [lerp(left, right, u), y];
+    };
+    const pts = [];
+    const arc = (cx, cy, a0, a1, steps) => {
+      for (let i = 0; i <= steps; i++) {
+        const a = lerp(a0, a1, i / steps);
+        pts.push([(cx + Math.cos(a) * rad) / R.w, (cy + Math.sin(a) * rad) / R.h]);
+      }
+    };
+    const seg = (x0, y0, x1, y1, steps) => {
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        pts.push([lerp(x0, x1, t) / R.w, lerp(y0, y1, t) / R.h]);
+      }
+    };
+    arc(rad, rad, Math.PI, Math.PI * 1.5, 8);
+    seg(rad, 0, R.w - rad, 0, 10);
+    arc(R.w - rad, rad, -Math.PI * 0.5, 0, 8);
+    seg(R.w, rad, R.w, R.h - rad, 18);
+    arc(R.w - rad, R.h - rad, 0, Math.PI * 0.5, 8);
+    seg(R.w - rad, R.h, rad, R.h, 10);
+    arc(rad, R.h - rad, Math.PI * 0.5, Math.PI, 8);
+    seg(0, R.h - rad, 0, rad, 18);
+    g.save();
+    g.globalAlpha = alpha;
+    g.strokeStyle = 'rgba(255, 255, 255, 0.10)';
+    g.lineWidth = 1;
+    g.lineJoin = 'round';
+    g.beginPath();
+    pts.forEach((uv, idx) => {
+      const xy = mapUV(uv[0], uv[1]);
+      if (idx === 0) g.moveTo(xy[0], xy[1]); else g.lineTo(xy[0], xy[1]);
+    });
+    g.closePath();
+    g.stroke();
+    g.restore();
     g.globalAlpha = 1;
     presentMesh();
   }
@@ -1052,7 +1120,7 @@
 
   // ───────────── Sound ─────────────
   let audio = null, soundOn = true, noiseBuf = null;
-  function unlockAudio() {
+  function unlockAudio() { if (isRec) return;
     if (!audio) {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -1373,9 +1441,9 @@
     const pc = clamp(p, 0, 1);
     const live = (S.mode === 'open' && p >= P.handoff && !S.dragging) || (reduced && S.mode === 'open');
 
-    scrim.style.opacity = String(0.58 * smooth(pc / 0.9));
+    scrim.style.opacity = String(0.58 * ease(pc / 0.9));
     scrim.classList.toggle('active', S.mode !== 'closed');
-    const depth = reduced ? 0 : smooth(pc);
+    const depth = reduced ? 0 : ease(pc);
     screen.style.transform = 'scale(' + (1 - 0.035 * depth) + ')';
     screen.style.filter = depth > 0.001 ? 'brightness(' + (1 - 0.22 * depth) + ')' : '';
 
@@ -1389,14 +1457,14 @@
       sheet.classList.remove('live');
       sheet.style.opacity = '0';
       sheet.setAttribute('aria-hidden', 'true');
-      const fade = smooth((pc - P.fadeIn[0]) / (P.fadeIn[1] - P.fadeIn[0]));
+      const fade = ease((pc - P.fadeIn[0]) / (P.fadeIn[1] - P.fadeIn[0]));
       const visible = pc > 0.001;
       mesh.classList.toggle('hit', visible && pc > 0.05);
       if (visible) {
         if (reduced) {
           drawMesh(1, 1);
           mesh.style.transform = 'translate3d(0,' + ((1 - pc) * 12) + 'px,0)';
-          mesh.style.opacity = String(smooth(pc));
+          mesh.style.opacity = String(ease(pc));
         } else {
           mesh.style.transform = '';
           mesh.style.opacity = '1';
@@ -1433,7 +1501,7 @@
   function runDemo() {
     if (!demoOn || S.destroyed) return;
     const at = (ms, fn) => demoTimers.push(setTimeout(() => { if (demoOn) fn(); }, ms));
-    at(600, () => open('export', { demo: true }));
+    at(600, () => open('save', { demo: true }));
     at(2600, () => {
       S.mode = 'drag'; S.dragging = true;
       animateDrag(S.p, 0.6, 560, () => {
@@ -1452,7 +1520,7 @@
     const step = now => {
       if (S.mode !== 'drag' || !demoOn) return;
       const t = clamp((now - t0) / ms, 0, 1);
-      S.p = lerp(from, to, smooth(t));
+      S.p = lerp(from, to, ease(t));
       render();
       if (t < 1) requestAnimationFrame(step); else if (done) done();
     };
@@ -1468,24 +1536,133 @@
   addEventListener('resize', layout);
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(stage);
 
-  if (isCard || isOg) {
-    S.key = 'export'; S.sourceKey = 'export';
+  // ───────────── Deterministic 7.5s ?rec timeline ─────────────
+  const REC_LOOP = 7.5;
+
+  function setRecTime(t) {
+    stopDemo(true);
+    if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
+    const timeSec = Math.max(0, Number(t) || 0);
+    // Pre-roll one full 7.5s cycle so t=0 and t=7.5 are bit-identical steady-state frames.
+    const totalSim = REC_LOOP + timeSec;
+    const dt = 1 / 240;
+    const steps = Math.round(totalSim / dt);
+
+    S.p = 0; S.v = 0; S.target = 0;
+    S.mode = 'closed';
+    S.dragging = false;
+    S.pendingKey = null;
+    S.key = 'save';
+    S.sourceKey = 'save';
+    S.manual = true;
+    DOCK.forEach(d => {
+      S.selected[d[0]] = 0;
+      S.recoil[d[0]].s = 1; S.recoil[d[0]].v = 0; S.recoil[d[0]].glow = 0;
+    });
+
+    let prevCycle = -1;
+    let prevU = -1;
+    let pPrev = 0;
+    const crossed = (uPrev, uCur, mark) => (uPrev < mark && uCur >= mark);
+
+    for (let i = 1; i <= steps; i++) {
+      const simT = i * dt;
+      const cycle = Math.floor(simT / REC_LOOP);
+      const u = simT - cycle * REC_LOOP;
+      const uPrev = cycle === prevCycle ? prevU : -1e-6;
+      prevCycle = cycle;
+      prevU = u;
+
+      // 1.30s: select 2nd option (Commute) on Save sheet
+      if (crossed(uPrev, u, 1.30)) {
+        S.selected.save = 1;
+      }
+
+      // 2.00s..2.55s: drag down to p = 0.55 then release to spring back open
+      if (u >= 2.00 && u < 2.55) {
+        S.mode = 'drag';
+        S.dragging = true;
+        S.p = lerp(1, 0.55, ease((u - 2.00) / 0.55));
+        S.v = 0;
+      } else {
+        if (crossed(uPrev, u, 2.55)) {
+          S.dragging = false;
+          S.target = 1; S.mode = 'opening';
+        }
+        // 3.40s: close Save; at 3.51s (p ≈ 0.60) catch mid-flight and pull back open
+        if (crossed(uPrev, u, 3.40)) {
+          S.target = 0; S.mode = 'closing';
+        }
+        if (crossed(uPrev, u, 3.51)) {
+          S.target = 1; S.mode = 'opening';
+        }
+        // 4.90s: close Save completely into icon
+        if (crossed(uPrev, u, 4.90)) {
+          S.target = 0; S.mode = 'closing';
+        }
+        // 5.60s: open Share from Share icon
+        if (crossed(uPrev, u, 5.60)) {
+          S.key = 'share'; S.sourceKey = 'share';
+          S.selected.share = 0;
+          S.target = 1; S.mode = 'opening';
+          pulse('share', 2.4);
+        }
+        // 6.40s: close Share completely into icon
+        if (crossed(uPrev, u, 6.40)) {
+          S.target = 0; S.mode = 'closing';
+        }
+        // 7.38s: start opening Save so t=7.50s (== Frame 0) lands right at p ≈ 0.45 mid-funnel
+        if (crossed(uPrev, u, 7.38)) {
+          S.key = 'save'; S.sourceKey = 'save';
+          S.selected.save = 0;
+          S.target = 1; S.mode = 'opening';
+          pulse('save', 2.4);
+        }
+        stepSpring(dt);
+        if (Math.abs(S.p - S.target) < 0.0015 && Math.abs(S.v) < 0.02) {
+          S.p = S.target; S.v = 0;
+          if (S.mode === 'opening') S.mode = 'open';
+          else if (S.mode === 'closing') {
+            S.mode = 'closed';
+            pulse(S.sourceKey, 3.2);
+          }
+        }
+      }
+      stepRecoil(dt);
+      if (pPrev < 0.06 && S.p >= 0.06 && S.target === 1) pulse(S.sourceKey, 1.2);
+      pPrev = S.p;
+    }
+
+    prevP = S.p;
+    renderSheetDOM();
+    measureSheet();
+    measureIcon();
+    setDockState();
+    render();
+  }
+
+  if (isOg) {
+    S.key = 'save'; S.sourceKey = 'save';
     renderSheetDOM(); measureSheet(); measureIcon();
     S.manual = true;
-    S.p = isOg ? 0.58 : 0.5;
+    S.p = 0.62;
     S.target = S.p;
     S.mode = 'opening';
     setDockState();
     render();
+  } else if (isCard || isRec) {
+    setRecTime(0);
   } else if (demoOn) {
     runDemo();
   }
 
   window.__portal = {
     state: S,
-    open: k => open(k || 'export', { auto: true }),
+    open: k => open(k || 'save', { auto: true }),
     close: () => close({ auto: true }),
     reverse: () => reverse(),
+    setRecTime,
+    setDemoTime: setRecTime,
     setProgress: v => { S.manual = true; S.p = v; S.mode = v >= 1 ? 'open' : v <= 0 ? 'closed' : 'opening'; render(); },
     get progress() { return S.p; },
     get mode() { return S.mode; },
