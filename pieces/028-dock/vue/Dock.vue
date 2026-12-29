@@ -49,7 +49,8 @@ function mountDock(host, opts = {}) {
     frost: 9.0,        // collapsed glass interior blur; the 13px rim band stays at 0.7
     tint: 0.42,
     tintExpanded: 0.94,   // expanded Now Playing card: near-opaque obsidian, no text bleed-through
-    goo: 22,
+    goo: 6,            // separate capsules at rest
+    gooActive: 22,     // blended capsules only while expanding or collapsing
   };
 
   const STRETCH = { max: 0.20, velRef: 1400 };
@@ -319,7 +320,7 @@ function mountDock(host, opts = {}) {
     '  return c;',
     '}',
     'float glassSDF(vec2 p) {',
-    '  float nav = sdRR(p, uNav.xy, uNav.zw, uNavR) + (1.0 - uNavA) * 60.0;',
+    '  float nav = sdRR(p, uNav.xy, uNav.zw, uNavR);',
     '  float mini = sdRR(p, uMini.xy, uMini.zw, uMiniR);',
     '  return smin(nav, mini, uGoo);',
     '}',
@@ -727,18 +728,21 @@ function mountDock(host, opts = {}) {
       const rest = clamp((ec - 0.55) / 0.35, 0, 1);
       ctx.save();
       ctx.globalAlpha = clamp((ec - 0.35) / 0.5, 0, 1);
-      rr(ctx, W / 2 - 18, T0 + 10, 36, 4.5, 2.25); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
+      rr(ctx, G.mini.cx - 18, G.mini.cy - G.mini.hh + 10, 36, 4.5, 2.25); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
       ctx.restore();
       if (rest > 0.001) {
         ctx.save();
         ctx.globalAlpha = rest;
-        const bx = L.cardR - 42;
+        const glassL = G.mini.cx - G.mini.hw, glassR = G.mini.cx + G.mini.hw;
+        const glassT = G.mini.cy - G.mini.hh, glassB = G.mini.cy + G.mini.hh;
+        const glassC = G.mini.cx;
+        const bx = glassR - 42;
         ctx.fillStyle = 'rgba(242,239,234,0.75)';
         for (let i = 0; i < 4; i++) {
           const hgt = playing && !reduced ? 5 + 9 * Math.abs(Math.sin(time * 5 + i * 1.3)) : 6;
-          rr(ctx, bx + i * 5, T0 + 62 - hgt / 2, 3, hgt, 1.5); ctx.fill();
+          rr(ctx, bx + i * 5, glassT + 62 - hgt / 2, 3, hgt, 1.5); ctx.fill();
         }
-        const px0 = L0 + 20, px1 = L.cardR - 20, py = T0 + 116;
+        const px0 = glassL + 20, px1 = glassR - 20, py = glassB - (DOCK.cardH - 116);
         rr(ctx, px0, py - 2, px1 - px0, 4, 2); ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fill();
         rr(ctx, px0, py - 2, Math.max(4, (px1 - px0) * progress), 4, 2); ctx.fillStyle = COL.amber; ctx.fill();
         const kx = px0 + (px1 - px0) * progress;
@@ -748,11 +752,11 @@ function mountDock(host, opts = {}) {
         const fmt = v => Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
         text(ctx, fmt(cur), px0, py + 18, 11, 500, COL.faint);
         text(ctx, '-' + fmt(total - cur), px1, py + 18, 11, 500, COL.faint, 'right');
-        const cy = T0 + 156;
-        icon(ctx, 'prev', W / 2 - 64, cy, 22, COL.text);
-        ctx.beginPath(); ctx.arc(W / 2, cy, 22, 0, Math.PI * 2); ctx.fillStyle = '#F2EFEA'; ctx.fill();
-        icon(ctx, playing ? 'pause' : 'play', W / 2 + (playing ? 0 : 1.5), cy, 22, '#111113');
-        icon(ctx, 'next', W / 2 + 64, cy, 22, COL.text);
+        const cy = glassB - (DOCK.cardH - 156);
+        icon(ctx, 'prev', glassC - 64, cy, 22, COL.text);
+        ctx.beginPath(); ctx.arc(glassC, cy, 22, 0, Math.PI * 2); ctx.fillStyle = '#F2EFEA'; ctx.fill();
+        icon(ctx, playing ? 'pause' : 'play', glassC + (playing ? 0 : 1.5), cy, 22, '#111113');
+        icon(ctx, 'next', glassC + 64, cy, 22, COL.text);
         ctx.restore();
       }
     }
@@ -761,7 +765,10 @@ function mountDock(host, opts = {}) {
   function geometry() {
     const e = clamp(expand.x, -0.08, 1.08);
     const ec = clamp(e, 0, 1);
-    const navA = 1 - clamp((ec - 0.38) / 0.55, 0, 1);
+    const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+    // Nav contents are fully gone before ec = 0.3, in both directions.
+    const navA = 1 - smooth(0, 0.28, ec);
+    const goo = lerp(GLASS.goo, GLASS.gooActive, smooth(0, 0.2, ec) * (1 - smooth(0.75, 1, ec)));
     const navDrop = DOCK.recedeDrop * Math.pow(ec, 2.6);
     const navScale = 1 - 0.12 * ec;
     const navHW = (L.navW / 2) * navScale, navHH = (DOCK.h / 2) * navScale;
@@ -782,7 +789,7 @@ function mountDock(host, opts = {}) {
     const lhh = (DOCK.h / 2 - DOCK.lensInset) * (1 - stretch * 0.35) * (1 + 0.05 * clamp(press.x, 0, 1)) * navScale;
     const lcx = G_lensFollow(navScale, sp);
     return {
-      e, ec, navA,
+      e, ec, navA, goo,
       nav: { cx: L.navC, cy: navY, hw: navHW, hh: navHH, r: navHH },
       navY,
       mini: { cx, cy, hw, hh, r: Math.min(mRad, hw, hh) },
@@ -864,11 +871,25 @@ function mountDock(host, opts = {}) {
     ctx.restore();
   }
 
+  function clipGlass(ctx, g) {
+    const inset = 1;
+    rr(ctx, g.cx - g.hw + inset, g.cy - g.hh + inset,
+       Math.max(0, g.hw * 2 - inset * 2), Math.max(0, g.hh * 2 - inset * 2),
+       Math.max(0, Math.min(g.r, g.hw, g.hh) - inset));
+    ctx.clip();
+  }
+
   function paintOverlay(G) {
     octx.setTransform(DPR, 0, 0, DPR, 0, 0);
     octx.clearRect(0, 0, W, H);
+    octx.save();
+    clipGlass(octx, G.nav);
     paintNav(octx, G);
+    octx.restore();
+    octx.save();
+    clipGlass(octx, G.mini);
     paintDockContents(octx, G, 'player');
+    octx.restore();
   }
 
   function paintScene(G) {
@@ -926,7 +947,7 @@ function mountDock(host, opts = {}) {
       gl.uniform4f(uni.uLens, G.lens.cx, G.lens.cy, G.lens.hw, G.lens.hh);
       gl.uniform1f(uni.uLensR, G.lens.r);
       gl.uniform1f(uni.uLensA, G.lensA);
-      gl.uniform1f(uni.uGoo, GLASS.goo);
+      gl.uniform1f(uni.uGoo, G.goo);
       gl.uniform4f(uni.uP, GLASS.refract, GLASS.rimBand, GLASS.magnify, GLASS.disperse);
       gl.uniform1f(uni.uFrost, GLASS.frost);
       gl.uniform1f(uni.uTint, GLASS.tint);

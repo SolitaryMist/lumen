@@ -167,27 +167,67 @@ public struct DockView: View {
     // MARK: Dock
 
     private func dock(w: CGFloat, h: CGFloat) -> some View {
+        AnimatedDock(progress: expandAmount) { e in
+            dockContent(w: w, e: min(max(e, 0), 1))
+        }
+    }
+
+    private func dockContent(w: CGFloat, e: CGFloat) -> some View {
         let m: CGFloat = 14, gap: CGFloat = 10, miniW: CGFloat = 150, dockH: CGFloat = 64
         let navW = w - m * 2 - miniW - gap
         let tabW = navW / 4
-        let e = expandAmount
-        let navA = 1 - min(max((e - 0.38) / 0.55, 0), 1)
+        let navA = 1 - dockSmooth(0, 0.28, e)
+        let goo = dockGoo(e)
         return ZStack(alignment: .bottom) {
-            // Nav capsule recedes and fades as the player expands.
+            glassBridge(w: w - m * 2, navW: navW, miniW: miniW, e: e, goo: goo)
+            // Nav capsule recedes as the player expands; its contents fade out first.
             ZStack {
                 glass(radius: dockH / 2)
                 navItems(tabW: tabW, navW: navW)
                     .overlay(lens(tabW: tabW, navW: navW))
+                    .frame(width: navW, height: dockH)
+                    .clipShape(Capsule())
+                    .opacity(Double(navA))
+                    .allowsHitTesting(navA > 0.5)
             }
             .frame(width: navW, height: dockH)
             .scaleEffect(1 - 0.12 * e)
             .offset(x: -(miniW + gap) / 2, y: 96 * pow(e, 2.6))
-            .opacity(navA)
 
             player(miniW: miniW, fullW: w - m * 2, dockH: dockH, e: e)
         }
         .padding(.horizontal, m)
         .padding(.bottom, 22)
+    }
+
+    private func glassBridge(w: CGFloat, navW: CGFloat, miniW: CGFloat, e: CGFloat, goo: CGFloat) -> some View {
+        Canvas { context, size in
+            let blend = (goo - 6) / 16
+            guard blend > 0.001 else { return }
+            let scale = 1 - 0.12 * e
+            let navRight = navW / 2 + navW * scale / 2
+            let navY = size.height - 32 + 96 * pow(e, 2.6)
+            let playerW = miniW + (w - miniW) * e
+            let playerX = (w - miniW) * (1 - e)
+            let playerY = size.height - (64 + 128 * e) / 2
+            let x1 = navRight - 8
+            let x2 = max(x1, playerX + 12)
+            let endX = max(x2, min(navRight + 16, playerX + playerW / 2))
+            let y2 = playerY + (navY - playerY) * 0.7 * dockSmooth(0.1, 0.6, e)
+            let half: CGFloat = 22 * blend + 4
+            let mid = (x1 + endX) / 2
+            let midY = (navY + y2) / 2
+            var path = Path()
+            path.move(to: CGPoint(x: x1, y: navY - half))
+            path.addQuadCurve(to: CGPoint(x: endX, y: y2 - half), control: CGPoint(x: mid, y: midY - 12 * blend))
+            path.addLine(to: CGPoint(x: endX, y: y2 + half))
+            path.addQuadCurve(to: CGPoint(x: x1, y: navY + half), control: CGPoint(x: mid, y: midY + 12 * blend))
+            path.closeSubpath()
+            context.opacity = Double(blend)
+            context.fill(path, with: .color(Color(red: 0.10, green: 0.097, blue: 0.093).opacity(0.85)))
+        }
+        .frame(width: w, height: 192)
+        .allowsHitTesting(false)
     }
 
     private func glass(radius: CGFloat) -> some View {
@@ -237,6 +277,7 @@ public struct DockView: View {
         let artS = 40 + 24 * e
         return ZStack(alignment: .topLeading) {
             glass(radius: dockH / 2 + (30 - dockH / 2) * e)
+            ZStack(alignment: .topLeading) {
             // Shared cover and title travel from the mini slot to the card slot.
             artwork(t.art)
                 .frame(width: artS, height: artS)
@@ -249,10 +290,21 @@ public struct DockView: View {
             .offset(x: 60 + 38 * e, y: 16 + 24 * e)
             .padding(.trailing, 12)
 
+            if e > 0.001 {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 36, height: 4.5)
+                    .frame(width: width, alignment: .center)
+                    .offset(y: 10)
+                    .opacity(Double(min(max((e - 0.35) / 0.5, 0), 1)))
+            }
             if e > 0.55 {
-                expandedControls(width: width)
+                expandedControls(width: width, height: height)
                     .opacity(Double(min(max((e - 0.55) / 0.35, 0), 1)))
             }
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: dockH / 2 + (30 - dockH / 2) * e, style: .continuous))
         }
         .frame(width: width, height: height)
         .offset(x: (fullW - miniW) / 2 * (1 - e))
@@ -265,7 +317,7 @@ public struct DockView: View {
         })
     }
 
-    private func expandedControls(width: CGFloat) -> some View {
+    private func expandedControls(width: CGFloat, height: CGFloat) -> some View {
         VStack(spacing: 14) {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
@@ -291,7 +343,7 @@ public struct DockView: View {
         }
         .padding(.horizontal, 20)
         .frame(width: width)
-        .offset(y: 110)
+        .offset(y: height - (192 - 110))
     }
 
     // MARK: Actions
@@ -315,4 +367,27 @@ public struct DockView: View {
         trackIdx = (trackIdx + dir + tracks.count) % tracks.count
         progress = 0
     }
+}
+
+private func dockSmooth(_ a: CGFloat, _ b: CGFloat, _ v: CGFloat) -> CGFloat {
+    let u = min(max((v - a) / (b - a), 0), 1)
+    return u * u * (3 - 2 * u)
+}
+
+// 6 at rest; rises smoothly to 22 only while expanding or collapsing.
+private func dockGoo(_ e: CGFloat) -> CGFloat {
+    6 + 16 * dockSmooth(0, 0.2, e) * (1 - dockSmooth(0.75, 1, e))
+}
+
+// Recompute nonlinear fades and blending at each interpolated animation frame.
+private struct AnimatedDock<Content: View>: View, Animatable {
+    var progress: CGFloat
+    @ViewBuilder var content: (CGFloat) -> Content
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View { content(progress) }
 }

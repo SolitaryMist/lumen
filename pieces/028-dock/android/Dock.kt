@@ -225,17 +225,45 @@ private fun DockBar(
     modifier: Modifier = Modifier,
 ) {
     val e = expand.coerceIn(0f, 1f)
-    val navA = 1f - ((e - 0.38f) / 0.55f).coerceIn(0f, 1f)
+    val navA = 1f - dockSmooth(0f, 0.28f, e)
+    val goo = 6f + 16f * dockSmooth(0f, 0.2f, e) * (1f - dockSmooth(0.75f, 1f, e))
     Box(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 22.dp).height(192.dp)) {
+        // The connecting bridge appears only during expansion and collapse.
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val blend = (goo - 6f) / 16f
+            if (blend > 0.001f) {
+                val scale = 1f - 0.12f * e
+                val navW = size.width * 0.58f
+                val navRight = navW / 2f + navW * scale / 2f
+                val navY = size.height - 32.dp.toPx() + 96.dp.toPx() * e.pow(2.6f)
+                val playerX = size.width * (1f - (0.40f + 0.60f * e))
+                val playerY = size.height - (64f + 128f * e).dp.toPx() / 2f
+                val x1 = navRight - 8.dp.toPx()
+                val x2 = maxOf(x1, playerX + 12.dp.toPx(), navRight + 16.dp.toPx())
+                val y2 = playerY + (navY - playerY) * 0.7f * dockSmooth(0.1f, 0.6f, e)
+                val half = (22f * blend + 4f).dp.toPx()
+                val mid = (x1 + x2) / 2f
+                val midY = (navY + y2) / 2f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(x1, navY - half)
+                    quadraticTo(mid, midY - 12f * blend * density, x2, y2 - half)
+                    lineTo(x2, y2 + half)
+                    quadraticTo(mid, midY + 12f * blend * density, x1, navY + half)
+                    close()
+                }
+                drawPath(path, Color(0xFF191917).copy(alpha = 0.85f * blend))
+            }
+        }
+
         // Nav capsule
         Box(
             Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).height(64.dp)
                 .offset(y = (96f * e.pow(2.6f)).dp)
                 .scale(1f - 0.12f * e)
-                .alpha(navA)
+                .clip(RoundedCornerShape(32.dp))
         ) {
             Glass(32f, 0f, Modifier.fillMaxSize())
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().alpha(navA)) {
                 Tabs.forEachIndexed { i, name ->
                     Column(
                         Modifier.weight(1f).fillMaxSize().clickable { onSelect(i) },
@@ -252,6 +280,7 @@ private fun DockBar(
             // Selection lens
             Box(
                 Modifier.align(Alignment.CenterStart)
+                    .alpha(navA)
                     .offset(x = (lens * 52f + 3f).dp)
                     .size(width = 48.dp, height = 54.dp)
                     .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(27.dp))
@@ -265,6 +294,7 @@ private fun DockBar(
             Modifier.align(Alignment.BottomEnd)
                 .fillMaxWidth(0.40f + 0.60f * e)
                 .height((64f + (192f - 64f) * e).dp)
+                .clip(RoundedCornerShape((32f - 2f * e).dp))
                 .pointerInput(Unit) {
                     detectVerticalDragGestures { _, dy -> if (dy < -6) onExpand(true) else if (dy > 6) onExpand(false) }
                 }
@@ -276,6 +306,15 @@ private fun DockBar(
             Column(Modifier.offset(x = (60f + 38f * e).dp, y = (14f + 26f * e).dp)) {
                 Text(track.title, color = Ink, fontSize = (12f + 5f * e).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(track.artist, color = Sub, fontSize = (10.5f + 3f * e).sp, maxLines = 1)
+            }
+            if (e > 0.001f) {
+                Box(
+                    Modifier.align(Alignment.TopCenter)
+                        .offset(y = 10.dp)
+                        .size(width = 36.dp, height = 4.5.dp)
+                        .alpha(((e - 0.35f) / 0.5f).coerceIn(0f, 1f))
+                        .background(Color.White.copy(alpha = 0.28f), CircleShape)
+                )
             }
             if (e > 0.55f) {
                 val rest = ((e - 0.55f) / 0.35f).coerceIn(0f, 1f)
@@ -295,4 +334,9 @@ private fun DockBar(
             }
         }
     }
+}
+
+private fun dockSmooth(a: Float, b: Float, v: Float): Float {
+    val u = ((v - a) / (b - a)).coerceIn(0f, 1f)
+    return u * u * (3f - 2f * u)
 }
