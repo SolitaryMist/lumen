@@ -1,0 +1,15 @@
+{
+  "id": "030-wave",
+  "number": "030",
+  "title": "Wave",
+  "subtitle": "A waveform seek bar whose bars lift around the pointer.",
+  "subtitle_zh": "随指针起伏的波形进度条。",
+  "date": "2026-12-29",
+  "tags": [
+    "audio",
+    "waveform",
+    "seeker",
+    "spring",
+    "gesture"
+  ]
+}
