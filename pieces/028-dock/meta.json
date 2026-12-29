@@ -1,0 +1,15 @@
+{
+  "id": "028-dock",
+  "number": "028",
+  "title": "Dock",
+  "subtitle": "A liquid glass dock that refracts the music library beneath it.",
+  "subtitle_zh": "折射下方音乐列表的液态玻璃导航坞。",
+  "date": "2026-12-29",
+  "tags": [
+    "dock",
+    "liquid-glass",
+    "refraction",
+    "spring",
+    "audio"
+  ]
+}
