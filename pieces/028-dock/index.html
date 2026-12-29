@@ -554,12 +554,13 @@
       ctx.strokeStyle = p[0]; ctx.lineWidth = s * 0.02;
       ctx.beginPath(); ctx.arc(x + s * 0.5, y + s * 0.5, s * 0.4, 0, Math.PI * 2); ctx.stroke();
     } else {
+      const baseA = ctx.globalAlpha;
+      ctx.globalAlpha = baseA * 0.85;
       for (let i = 0; i < 9; i++) {
         ctx.fillStyle = i % 2 ? p[1] : p[2];
-        ctx.globalAlpha = 0.85;
         ctx.fillRect(x + s * (i / 9), y + s * (0.15 + 0.07 * ((i * 3) % 5)), s / 9 - s * 0.012, s * 0.7);
       }
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = baseA;
     }
     const vg = ctx.createLinearGradient(x, y, x, y + s);
     vg.addColorStop(0, 'rgba(255,255,255,0.06)'); vg.addColorStop(1, 'rgba(0,0,0,0.22)');
