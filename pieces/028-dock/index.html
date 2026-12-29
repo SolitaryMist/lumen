@@ -1194,22 +1194,24 @@
 
   // ---------- ?rec: deterministic, seamless 7.5s recording loop ----------
   // Recording timeline (seconds). Frame 0 catches the lens mid-glide from Listen to Library.
-  //   0.00 lens gliding Listen -> Library      1.20 -> Radio
+  //   0.00 page switches to Library           1.20 -> Radio
   //   2.30 pull the mini player up            3.60 next track
   //   4.80 collapse                           5.90 -> Listen, first track restored
-  //   7.40 -> Library (glide carries across the loop point into frame 0)
+  //   7.40 lens starts gliding to Library (carries across the loop point into frame 0)
   const REC_STEP = 1 / 120;
+  let demoLens = 0;
   const recEvents = [
-    { at: 1.20, fn: () => { demoTab = 2; } },
+    { at: 0.00, fn: () => { demoTab = 1; } },
+    { at: 1.20, fn: () => { demoTab = 2; demoLens = 2; } },
     { at: 2.30, fn: () => { expand.t = 1; } },
     { at: 3.60, fn: () => { const prev = trackIdx; trackIdx = 1; noteTrack(prev, 1); progress = 0.10; } },
     { at: 4.80, fn: () => { expand.t = 0; } },
-    { at: 5.90, fn: () => { demoTab = 0; const prev = trackIdx; trackIdx = 0; noteTrack(prev, 1); progress = 0.36; } },
-    { at: 7.40, fn: () => { demoTab = 1; } },
+    { at: 5.90, fn: () => { demoTab = 0; demoLens = 0; const prev = trackIdx; trackIdx = 0; noteTrack(prev, 1); progress = 0.36; } },
+    { at: 7.40, fn: () => { demoLens = 1; } },
   ];
   let recClock = 0;
   function recReset() {
-    tab = 0; demoTab = 0; trackIdx = 0; trackPrev = 0; trackSwapAt = -10; progress = 0.36; playing = true;
+    tab = 0; demoTab = 0; demoLens = 0; trackIdx = 0; trackPrev = 0; trackSwapAt = -10; progress = 0.36; playing = true;
     shownTab = 0; prevTab = 0; switchAt = -10; switchFrom = [1, 0, 0, 0];
     time = 0; recClock = 0; expand.snap(0); press.snap(0); miniPress.snap(0); lensW.snap(1);
     for (const sc of scrollS) sc.snap(0);
@@ -1223,11 +1225,14 @@
     if (recClock >= DEMO_LOOP - 1e-9) {
       for (const ev of recEvents) if (ev.at > prev + 1e-9 && ev.at <= DEMO_LOOP + 1e-9) ev.fn();
       recClock -= DEMO_LOOP;
-      for (const ev of recEvents) if (ev.at <= recClock + 1e-9) ev.fn();
+      // Keep the loop boundary on the full Listen Now page; the 0.00 switch starts on the next step.
     } else {
-      for (const ev of recEvents) if (ev.at > prev + 1e-9 && ev.at <= recClock + 1e-9) ev.fn();
+      for (const ev of recEvents) {
+        const startsLoop = ev.at === 0 && prev < 1e-9;
+        if (startsLoop || (ev.at > prev + 1e-9 && ev.at <= recClock + 1e-9)) ev.fn();
+      }
     }
-    if (expand.t < 0.5) { tab = demoTab; lensX.t = tabCX(demoTab); }
+    if (expand.t < 0.5) { tab = demoTab; lensX.t = tabCX(demoLens); }
     scrollS[tab].t = 18 + 18 * Math.cos(recClock / DEMO_LOOP * Math.PI * 2); // 36px peak-to-peak, keeps titles clear of the fixed status bar
     time += dt;
     if (playing) progress = mod(progress + dt / 222, 1);
