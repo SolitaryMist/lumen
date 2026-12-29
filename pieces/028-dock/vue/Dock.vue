@@ -38,7 +38,6 @@ function mountDock(host, opts = {}) {
     lensInset: 5,
     cardH: 192,
     cardBottom: 22,
-    recedeDrop: 96,
   };
 
   const GLASS = {
@@ -725,7 +724,7 @@ function mountDock(host, opts = {}) {
 
     if (e > 0.001) {
       const L0 = L.cardL, T0 = L.cardT;
-      const rest = clamp((ec - 0.55) / 0.35, 0, 1);
+      const rest = clamp((ec - 0.85) / 0.15, 0, 1);
       ctx.save();
       ctx.globalAlpha = clamp((ec - 0.35) / 0.5, 0, 1);
       rr(ctx, G.mini.cx - 18, G.mini.cy - G.mini.hh + 10, 36, 4.5, 2.25); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
@@ -734,7 +733,7 @@ function mountDock(host, opts = {}) {
         ctx.save();
         ctx.globalAlpha = rest;
         const glassL = G.mini.cx - G.mini.hw, glassR = G.mini.cx + G.mini.hw;
-        const glassT = G.mini.cy - G.mini.hh, glassB = G.mini.cy + G.mini.hh;
+        const glassT = G.mini.cy - G.mini.hh;
         const glassC = G.mini.cx;
         const bx = glassR - 42;
         ctx.fillStyle = 'rgba(242,239,234,0.75)';
@@ -742,7 +741,7 @@ function mountDock(host, opts = {}) {
           const hgt = playing && !reduced ? 5 + 9 * Math.abs(Math.sin(time * 5 + i * 1.3)) : 6;
           rr(ctx, bx + i * 5, glassT + 62 - hgt / 2, 3, hgt, 1.5); ctx.fill();
         }
-        const px0 = glassL + 20, px1 = glassR - 20, py = glassB - (DOCK.cardH - 116);
+        const px0 = glassL + 20, px1 = glassR - 20, py = ay + as + 24;
         rr(ctx, px0, py - 2, px1 - px0, 4, 2); ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fill();
         rr(ctx, px0, py - 2, Math.max(4, (px1 - px0) * progress), 4, 2); ctx.fillStyle = COL.amber; ctx.fill();
         const kx = px0 + (px1 - px0) * progress;
@@ -752,7 +751,7 @@ function mountDock(host, opts = {}) {
         const fmt = v => Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
         text(ctx, fmt(cur), px0, py + 18, 11, 500, COL.faint);
         text(ctx, '-' + fmt(total - cur), px1, py + 18, 11, 500, COL.faint, 'right');
-        const cy = glassB - (DOCK.cardH - 156);
+        const cy = py + 40;
         icon(ctx, 'prev', glassC - 64, cy, 22, COL.text);
         ctx.beginPath(); ctx.arc(glassC, cy, 22, 0, Math.PI * 2); ctx.fillStyle = '#F2EFEA'; ctx.fill();
         icon(ctx, playing ? 'pause' : 'play', glassC + (playing ? 0 : 1.5), cy, 22, '#111113');
@@ -766,13 +765,9 @@ function mountDock(host, opts = {}) {
     const e = clamp(expand.x, -0.08, 1.08);
     const ec = clamp(e, 0, 1);
     const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-    // Nav contents are fully gone before ec = 0.3, in both directions.
-    const navA = 1 - smooth(0, 0.28, ec);
+    // Nav contents are fully gone before ec = 0.2, in both directions.
+    const navA = 1 - smooth(0, 0.18, ec);
     const goo = lerp(GLASS.goo, GLASS.gooActive, smooth(0, 0.2, ec) * (1 - smooth(0.75, 1, ec)));
-    const navDrop = DOCK.recedeDrop * Math.pow(ec, 2.6);
-    const navScale = 1 - 0.12 * ec;
-    const navHW = (L.navW / 2) * navScale, navHH = (DOCK.h / 2) * navScale;
-    const navY = L.dockY + navDrop;
     const miniL0 = L.miniR - L.miniW / 2, miniR0 = L.miniR + L.miniW / 2;
     const mL = lerp(miniL0, L.cardL, e), mR = lerp(miniR0, L.cardR, e);
     const mT = lerp(L.dockY - DOCK.h / 2, L.cardT, e), mB = lerp(L.dockY + DOCK.h / 2, L.cardB, e);
@@ -780,6 +775,13 @@ function mountDock(host, opts = {}) {
     const ps = 1 - 0.04 * clamp(miniPress.x, 0, 1) * (1 - ec);
     const cx = (mL + mR) / 2, cy = (mT + mB) / 2;
     const hw = (mR - mL) / 2 * ps, hh = (mB - mT) / 2 * ps;
+    // The nav capsule merges into the player between ec 0.15 and 0.6.
+    const merge = smooth(0.15, 0.6, ec);
+    const navX = lerp(L.navC, cx, merge);
+    const navY = lerp(L.dockY, cy, merge);
+    const navHW = lerp(L.navW / 2, hw * 0.9, merge);
+    const navHH = lerp(DOCK.h / 2, hh * 0.9, merge);
+    const navScale = navHH / (DOCK.h / 2);
 
     const vel = lensX.v;
     const sp = reduced ? 0 : clamp(vel / STRETCH.velRef, -1, 1);
@@ -787,19 +789,16 @@ function mountDock(host, opts = {}) {
     const baseHW = L.tabW / 2 - DOCK.lensInset + 2;
     const lhw = baseHW * (1 + stretch) * lensW.x * navScale;
     const lhh = (DOCK.h / 2 - DOCK.lensInset) * (1 - stretch * 0.35) * (1 + 0.05 * clamp(press.x, 0, 1)) * navScale;
-    const lcx = G_lensFollow(navScale, sp);
+    const lcx = navX + (lensX.x - L.navC) * (navHW / (L.navW / 2)) + sp * 4;
     return {
       e, ec, navA, goo,
-      nav: { cx: L.navC, cy: navY, hw: navHW, hh: navHH, r: navHH },
+      nav: { cx: navX, cy: navY, hw: navHW, hh: navHH, r: Math.min(navHH, lerp(DOCK.h / 2, mRad, merge)) },
       navY,
       mini: { cx, cy, hw, hh, r: Math.min(mRad, hw, hh) },
       miniY: cy,
       lens: { cx: lcx, cy: navY, hw: lhw, hh: lhh, r: lhh },
       lensA: navA * clamp(lensW.x, 0, 1),
     };
-  }
-  function G_lensFollow(navScale, sp) {
-    return L.navC + (lensX.x - L.navC) * navScale + sp * 4;
   }
 
   // Draw each nav item as a whole: magnify the item under the lens around its own center,

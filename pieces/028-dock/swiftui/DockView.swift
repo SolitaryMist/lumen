@@ -176,8 +176,15 @@ public struct DockView: View {
         let m: CGFloat = 14, gap: CGFloat = 10, miniW: CGFloat = 150, dockH: CGFloat = 64
         let navW = w - m * 2 - miniW - gap
         let tabW = navW / 4
-        let navA = 1 - dockSmooth(0, 0.28, e)
+        let navA = 1 - dockSmooth(0, 0.18, e)
         let goo = dockGoo(e)
+        let merge = dockSmooth(0.15, 0.6, e)
+        let playerW = miniW + (w - m * 2 - miniW) * e
+        let playerH = dockH + (192 - dockH) * e
+        let mergedW = navW + (playerW * 0.9 - navW) * merge
+        let mergedH = dockH + (playerH * 0.9 - dockH) * merge
+        let navOffsetX = -(miniW + gap) / 2
+        let playerOffsetX = (w - m * 2 - miniW) / 2 * (1 - e)
         return ZStack(alignment: .bottom) {
             glassBridge(w: w - m * 2, navW: navW, miniW: miniW, e: e, goo: goo)
             // Nav capsule recedes as the player expands; its contents fade out first.
@@ -191,8 +198,9 @@ public struct DockView: View {
                     .allowsHitTesting(navA > 0.5)
             }
             .frame(width: navW, height: dockH)
-            .scaleEffect(1 - 0.12 * e)
-            .offset(x: -(miniW + gap) / 2, y: 96 * pow(e, 2.6))
+            .scaleEffect(x: mergedW / navW, y: mergedH / dockH)
+            .offset(x: navOffsetX + (playerOffsetX - navOffsetX) * merge,
+                    y: -(playerH - dockH) / 2 * merge)
 
             player(miniW: miniW, fullW: w - m * 2, dockH: dockH, e: e)
         }
@@ -204,12 +212,14 @@ public struct DockView: View {
         Canvas { context, size in
             let blend = (goo - 6) / 16
             guard blend > 0.001 else { return }
-            let scale = 1 - 0.12 * e
-            let navRight = navW / 2 + navW * scale / 2
-            let navY = size.height - 32 + 96 * pow(e, 2.6)
+            let merge = dockSmooth(0.15, 0.6, e)
             let playerW = miniW + (w - miniW) * e
             let playerX = (w - miniW) * (1 - e)
             let playerY = size.height - (64 + 128 * e) / 2
+            let navCenterX = navW / 2 + (playerX + playerW / 2 - navW / 2) * merge
+            let mergedW = navW + (playerW * 0.9 - navW) * merge
+            let navRight = navCenterX + mergedW / 2
+            let navY = size.height - 32 + (playerY - (size.height - 32)) * merge
             let x1 = navRight - 8
             let x2 = max(x1, playerX + 12)
             let endX = max(x2, min(navRight + 16, playerX + playerW / 2))
@@ -223,7 +233,7 @@ public struct DockView: View {
             path.addLine(to: CGPoint(x: endX, y: y2 + half))
             path.addQuadCurve(to: CGPoint(x: x1, y: navY + half), control: CGPoint(x: mid, y: midY + 12 * blend))
             path.closeSubpath()
-            context.opacity = Double(blend)
+            context.opacity = Double(blend * (1 - merge))
             context.fill(path, with: .color(Color(red: 0.10, green: 0.097, blue: 0.093).opacity(0.85)))
         }
         .frame(width: w, height: 192)
@@ -298,9 +308,9 @@ public struct DockView: View {
                     .offset(y: 10)
                     .opacity(Double(min(max((e - 0.35) / 0.5, 0), 1)))
             }
-            if e > 0.55 {
-                expandedControls(width: width, height: height)
-                    .opacity(Double(min(max((e - 0.55) / 0.35, 0), 1)))
+            if e > 0.85 {
+                expandedControls(width: width, coverBottom: (dockH - 40) / 2 + (28 - (dockH - 40) / 2) * e + artS)
+                    .opacity(Double(min(max((e - 0.85) / 0.15, 0), 1)))
             }
             }
             .frame(width: width, height: height, alignment: .topLeading)
@@ -317,8 +327,8 @@ public struct DockView: View {
         })
     }
 
-    private func expandedControls(width: CGFloat, height: CGFloat) -> some View {
-        VStack(spacing: 14) {
+    private func expandedControls(width: CGFloat, coverBottom: CGFloat) -> some View {
+        VStack(spacing: 12.5) {
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.14)).frame(height: 4)
@@ -343,7 +353,7 @@ public struct DockView: View {
         }
         .padding(.horizontal, 20)
         .frame(width: width)
-        .offset(y: height - (192 - 110))
+        .offset(y: coverBottom + 24 - 5.5)
     }
 
     // MARK: Actions

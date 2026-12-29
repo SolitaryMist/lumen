@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -225,19 +226,22 @@ private fun DockBar(
     modifier: Modifier = Modifier,
 ) {
     val e = expand.coerceIn(0f, 1f)
-    val navA = 1f - dockSmooth(0f, 0.28f, e)
+    val navA = 1f - dockSmooth(0f, 0.18f, e)
+    val merge = dockSmooth(0.15f, 0.6f, e)
     val goo = 6f + 16f * dockSmooth(0f, 0.2f, e) * (1f - dockSmooth(0.75f, 1f, e))
     Box(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 22.dp).height(192.dp)) {
         // The connecting bridge appears only during expansion and collapse.
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val blend = (goo - 6f) / 16f
             if (blend > 0.001f) {
-                val scale = 1f - 0.12f * e
-                val navW = size.width * 0.58f
-                val navRight = navW / 2f + navW * scale / 2f
-                val navY = size.height - 32.dp.toPx() + 96.dp.toPx() * e.pow(2.6f)
-                val playerX = size.width * (1f - (0.40f + 0.60f * e))
+                val initialW = size.width * 0.58f
+                val playerW = size.width * (0.40f + 0.60f * e)
+                val playerX = size.width - playerW
                 val playerY = size.height - (64f + 128f * e).dp.toPx() / 2f
+                val navW = initialW + (playerW * 0.9f - initialW) * merge
+                val navCenterX = initialW / 2f + (playerX + playerW / 2f - initialW / 2f) * merge
+                val navRight = navCenterX + navW / 2f
+                val navY = size.height - 32.dp.toPx() + (playerY - (size.height - 32.dp.toPx())) * merge
                 val x1 = navRight - 8.dp.toPx()
                 val x2 = maxOf(x1, playerX + 12.dp.toPx(), navRight + 16.dp.toPx())
                 val y2 = playerY + (navY - playerY) * 0.7f * dockSmooth(0.1f, 0.6f, e)
@@ -251,15 +255,22 @@ private fun DockBar(
                     quadraticTo(mid, midY + 12f * blend * density, x1, navY + half)
                     close()
                 }
-                drawPath(path, Color(0xFF191917).copy(alpha = 0.85f * blend))
+                drawPath(path, Color(0xFF191917).copy(alpha = 0.85f * blend * (1f - merge)))
             }
         }
 
         // Nav capsule
         Box(
             Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).height(64.dp)
-                .offset(y = (96f * e.pow(2.6f)).dp)
-                .scale(1f - 0.12f * e)
+                .graphicsLayer {
+                    val parentW = size.width / 0.58f
+                    val playerW = parentW * (0.40f + 0.60f * e)
+                    val playerH = (64f + 128f * e).dp.toPx()
+                    scaleX = (size.width + (playerW * 0.9f - size.width) * merge) / size.width
+                    scaleY = (size.height + (playerH * 0.9f - size.height) * merge) / size.height
+                    translationX = (parentW - playerW / 2f - size.width / 2f) * merge
+                    translationY = -(playerH - size.height) / 2f * merge
+                }
                 .clip(RoundedCornerShape(32.dp))
         ) {
             Glass(32f, 0f, Modifier.fillMaxSize())
@@ -316,14 +327,27 @@ private fun DockBar(
                         .background(Color.White.copy(alpha = 0.28f), CircleShape)
                 )
             }
-            if (e > 0.55f) {
-                val rest = ((e - 0.55f) / 0.35f).coerceIn(0f, 1f)
-                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 14.dp).alpha(rest)) {
-                    Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.14f), CircleShape)) {
+            if (e > 0.85f) {
+                val rest = ((e - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                val progressY = 12f + 16f * e + artS + 24f
+                Box(Modifier.fillMaxSize().alpha(rest)) {
+                    Box(
+                        Modifier.align(Alignment.TopCenter)
+                            .padding(horizontal = 20.dp)
+                            .offset(y = (progressY - 2f).dp)
+                            .fillMaxWidth().height(4.dp)
+                            .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                    ) {
                         Box(Modifier.fillMaxWidth(0.36f).height(4.dp).background(Amber, CircleShape))
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .offset(y = (progressY + 40f - 22f).dp)
+                            .height(44.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text("◀◀", color = Ink, modifier = Modifier.clickable { onTrack(-1) }.padding(12.dp))
                         Box(Modifier.size(44.dp).background(Ink, CircleShape).clickable { onToggle() }, contentAlignment = Alignment.Center) {
                             Text(if (playing) "❚❚" else "▶", color = Color(0xFF111113), fontSize = 16.sp)
