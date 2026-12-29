@@ -200,7 +200,7 @@
     rimBand: 13,
     magnify: 1.05,
     disperse: 0.45,
-    frost: 3.2,        // collapsed glass interior blur; the 13px rim band stays at 0.7
+    frost: 9.0,        // collapsed glass interior blur; the 13px rim band stays at 0.7
     tint: 0.42,
     tintExpanded: 0.94,   // expanded Now Playing card: near-opaque obsidian, no text bleed-through
     goo: 22,
@@ -397,7 +397,30 @@
   
   // ---------- WebGL ----------
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
-  let prog = null, tex = null, uni = {}, glOK = false;
+  let prog = null, tex = null, frostTex = null, uni = {}, glOK = false;
+  const frostCanvas = document.createElement('canvas');
+  const fctx = frostCanvas.getContext('2d');
+  const smallCanvas = document.createElement('canvas');
+  const smallCtx = smallCanvas.getContext('2d');
+  function prepareFrost(ec) {
+    const fw = Math.max(1, Math.round(W / 2)), fh = Math.max(1, Math.round(H / 2));
+    if (frostCanvas.width !== fw) frostCanvas.width = fw;
+    if (frostCanvas.height !== fh) frostCanvas.height = fh;
+    const sigma = lerp(GLASS.frost, 14, ec) * 0.55;
+    fctx.filter = 'none';
+    fctx.fillStyle = COL.bg; fctx.fillRect(0, 0, fw, fh);
+    fctx.imageSmoothingEnabled = true;
+    if (typeof fctx.filter === 'string') {
+      fctx.filter = 'blur(' + (sigma / 2).toFixed(2) + 'px)';
+      fctx.drawImage(scene, 0, 0, fw, fh);
+      fctx.filter = 'none';
+    } else {
+      const sw = Math.max(1, Math.round(W / sigma)), sh = Math.max(1, Math.round(H / sigma));
+      smallCanvas.width = sw; smallCanvas.height = sh;
+      smallCtx.drawImage(scene, 0, 0, sw, sh);
+      fctx.drawImage(smallCanvas, 0, 0, fw, fh);
+    }
+  }
 
   const VS = [
     'attribute vec2 aPos;',
@@ -407,6 +430,7 @@
   const FS = [
     'precision highp float;',
     'uniform sampler2D uTex;',
+    'uniform sampler2D uFrostTex;',
     'uniform vec2 uRes;',
     'uniform float uDpr;',
     'uniform vec4 uNav;',
@@ -435,6 +459,10 @@
     'vec3 scene(vec2 p) {',
     '  vec2 uv = vec2(p.x / (uRes.x / uDpr), 1.0 - p.y / (uRes.y / uDpr));',
     '  return texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb;',
+    '}',
+    'vec3 sceneFrost(vec2 p) {',
+    '  vec2 uv = vec2(p.x / (uRes.x / uDpr), 1.0 - p.y / (uRes.y / uDpr));',
+    '  return texture2D(uFrostTex, clamp(uv, 0.0, 1.0)).rgb;',
     '}',
     'vec3 sceneBlur(vec2 p, float r) {',
     '  vec3 c = scene(p) * 0.28;',
@@ -484,11 +512,19 @@
     '    sp += nl * lensRim * 6.0 * step(dl, 0.0);',
     '    float disp = uP.w * (rim + lensRim * 0.6);',
     '    float ex = clamp(uExpand, 0.0, 1.0);',
-    '    float blur = mix(uFrost, 0.7, rim) * (1.0 - ex) + 14.0 * ex;',
+    '    float rimMask = 1.0 - smoothstep(uP.y - 5.0, uP.y, inside);',
     '    vec3 refr;',
-    '    refr.r = sceneBlur(sp - n * disp, blur).r;',
-    '    refr.g = sceneBlur(sp, blur).g;',
-    '    refr.b = sceneBlur(sp + n * disp, blur).b;',
+    '    refr.r = sceneFrost(sp - n * disp).r;',
+    '    refr.g = sceneFrost(sp).g;',
+    '    refr.b = sceneFrost(sp + n * disp).b;',
+    '    if (rimMask > 0.001) {',
+    '      float rimBlur = mix(0.7, 14.0, ex);',
+    '      vec3 cr;',
+    '      cr.r = sceneBlur(sp - n * disp, rimBlur).r;',
+    '      cr.g = sceneBlur(sp, rimBlur).g;',
+    '      cr.b = sceneBlur(sp + n * disp, rimBlur).b;',
+    '      refr = mix(refr, cr, rimMask);',
+    '    }',
     '    float lum = dot(refr, vec3(0.299, 0.587, 0.114));',
     '    refr = mix(refr, vec3(lum), 0.08);',
     '    float tint = mix(uTint, uTintX, smoothstep(0.0, 0.45, ex));',
@@ -534,7 +570,7 @@
     const loc = gl.getAttribLocation(prog, 'aPos');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['uTex', 'uRes', 'uDpr', 'uNav', 'uNavR', 'uNavA', 'uMini', 'uMiniR', 'uLens', 'uLensR', 'uLensA', 'uGoo', 'uP', 'uFrost', 'uTint', 'uTintX', 'uPress', 'uExpand'])
+    for (const n of ['uTex', 'uFrostTex', 'uRes', 'uDpr', 'uNav', 'uNavR', 'uNavA', 'uMini', 'uMiniR', 'uLens', 'uLensR', 'uLensA', 'uGoo', 'uP', 'uFrost', 'uTint', 'uTintX', 'uPress', 'uExpand'])
       uni[n] = gl.getUniformLocation(prog, n);
     tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -542,6 +578,13 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    frostTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, frostTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     glOK = true;
   }
@@ -628,6 +671,16 @@
     let s = str;
     while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
     return s.trimEnd() + '…';
+  }
+
+  function cardLabel(ctx, str, x, y, size, minSize, weight, color, maxW) {
+    let fs = size;
+    ctx.font = weight + ' ' + fs + 'px ' + FONT;
+    while (fs > minSize && ctx.measureText(str).width > maxW) {
+      fs = Math.max(minSize, fs - 0.5);
+      ctx.font = weight + ' ' + fs + 'px ' + FONT;
+    }
+    text(ctx, fit(ctx, str, fs, weight, Math.max(0, maxW)), x, y, fs, weight, color);
   }
 
   function text(ctx, str, x, y, size, weight, color, align = 'left') {
@@ -747,9 +800,10 @@
         rg.addColorStop(0, shade(ART[art][1], 0.35)); rg.addColorStop(1, shade(ART[art][0], 0.35));
         ctx.fillStyle = rg; ctx.fill();
         paintArt(ctx, 22 + w - 14 - 72, y + 16, 72, art, 12);
-        text(ctx, who[i] + ' STATION', 40, y + 30, 11, 600, 'rgba(242,239,234,0.7)');
-        text(ctx, names[i], 40, y + 60, 22, 700, COL.text);
-        text(ctx, withs[i], 40, y + 84, 13, 450, 'rgba(242,239,234,0.7)');
+        const avail = (22 + w - 14 - 72) - 10 - 40;
+        cardLabel(ctx, who[i] + ' STATION', 40, y + 30, 11, 8, 600, 'rgba(242,239,234,0.7)', avail);
+        cardLabel(ctx, names[i], 40, y + 60, 22, 12, 700, COL.text, avail);
+        cardLabel(ctx, withs[i], 40, y + 84, 13, 9, 450, 'rgba(242,239,234,0.7)', avail);
       }
       sectionTitle(ctx, 'Stations For You', 134 + 4 * 118 + 22);
       for (let i = 0; i < 6; i++) trackRow(ctx, TRACKS[(i + 3) % TRACKS.length], 134 + 4 * 118 + 40 + i * 68);
@@ -763,14 +817,25 @@
       sectionTitle(ctx, 'Browse', 214);
       const cats = [['Late Night', 0], ['Focus', 4], ['Warm Up', 3], ['Commute', 1], ['Acoustic', 2], ['Instrumental', 5], ['Live', 3], ['Chill', 0]];
       const cw = (W - 44 - 12) / 2;
+      ctx.font = '650 11px ' + FONT;
+      const stacked = cats.some(c => ctx.measureText(c[0]).width > cw - 12 - 48 - 8 - 14);
       cats.forEach((c, i) => {
         const x = 22 + (i % 2) * (cw + 12), y = 230 + Math.floor(i / 2) * 92;
         rr(ctx, x, y, cw, 80, 14);
         const cg = ctx.createLinearGradient(x, y, x + cw, y + 80);
         cg.addColorStop(0, shade(ART[c[1]][1], 0.35)); cg.addColorStop(1, shade(ART[c[1]][0], 0.35));
         ctx.fillStyle = cg; ctx.fill();
-        paintArt(ctx, x + cw - 12 - 56, y + 12, 56, c[1], 10);
-        text(ctx, c[0], x + 14, y + 30, 16, 650, COL.text);
+        if (stacked) {
+          cardLabel(ctx, c[0], x + 12, y + 27, 16, 10, 650, COL.text, cw - 24);
+          paintArt(ctx, x + cw - 10 - 40, y + 80 - 8 - 40, 40, c[1], 9);
+        } else {
+          ctx.font = '650 16px ' + FONT;
+          const need = ctx.measureText(c[0]).width;
+          const cover = clamp(Math.floor(cw - 12 - 8 - 14 - need), 48, 56);
+          paintArt(ctx, x + cw - 12 - cover, y + (80 - cover) / 2, cover, c[1], 10);
+          const avail = cw - 12 - cover - 8 - 14;
+          cardLabel(ctx, c[0], x + 14, y + 45, 16, 11, 650, COL.text, avail);
+        }
       });
       contentH[3] = 230 + 4 * 92 + LIST_BOTTOM_PAD;
     }
@@ -778,18 +843,6 @@
   }
   
   function paintDockContents(ctx, G, part) {
-    if (part !== 'player' && G.navA > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = G.navA;
-      const sc = G.nav.hh / (DOCK.h / 2);
-      for (let i = 0; i < 4; i++) {
-        const cx = G.nav.cx + (tabCX(i) - L.navC) * sc;
-        const sel = i === tab;
-        const col = sel ? COL.text : 'rgba(242,239,234,0.62)';
-        icon(ctx, TABS[i], cx, G.navY - 7 * sc, 23 * sc, col);
-      }
-      ctx.restore();
-    }
     if (part === 'nav') return;
     const e = G.e;
     const ec = clamp(e, 0, 1);
@@ -901,50 +954,79 @@
     return L.navC + (lensX.x - L.navC) * navScale + sp * 4;
   }
 
-  function paintLabels(ctx, G) {
+  // Draw each nav item as a whole: magnify the item under the lens around its own center,
+  // and keep every icon and label inside the rounded capsule, without overlapping neighbors.
+  function paintNav(ctx, G) {
     if (G.navA <= 0.01) return;
-    ctx.save();
-    ctx.globalAlpha = G.navA;
     const sc = G.nav.hh / (DOCK.h / 2);
-    for (let i = 0; i < 4; i++) {
-      const cx = G.nav.cx + (tabCX(i) - L.navC) * sc;
-      const sel = i === tab;
-      ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 5;
-      text(ctx, TABS[i], cx, G.navY + 22 * sc, 10.5 * sc, sel ? 600 : 500, sel ? COL.text : 'rgba(242,239,234,0.66)', 'center');
-      ctx.restore();
+    const tabW = L.tabW * sc;
+    const pad = 5 * sc;
+    const radius = Math.max(1, G.nav.hh - pad);
+    const capL = G.nav.cx - G.nav.hw + G.nav.hh;
+    const capR = G.nav.cx + G.nav.hw - G.nav.hh;
+    const labelY = G.navY + 18 * sc;
+    const dy = Math.abs(labelY - G.navY) + 3 * sc;
+    const ext = Math.sqrt(Math.max(0, radius * radius - dy * dy));
+    const safeL = capL - ext, safeR = capR + ext;
+    const gap = 4 * sc;
+
+    const items = TABS.map((name, i) => {
+      const baseX = G.nav.cx + (tabCX(i) - L.navC) * sc;
+      const dist = Math.abs(baseX - G.lens.cx) / Math.max(1, tabW);
+      const u = clamp((dist - 0.2) / 0.6, 0, 1);
+      const mag = 1 + 0.08 * (1 - u * u * (3 - 2 * u)) * clamp(G.lensA, 0, 1);
+      return { name, baseX, mag, sel: i === tab, weight: i === tab ? 600 : 500 };
+    });
+
+    let fitScale = 1;
+    for (let n = 0; n < 12; n++) {
+      items.forEach(it => {
+        it.size = 10.5 * sc * it.mag * fitScale;
+        ctx.font = it.weight + ' ' + it.size + 'px ' + FONT;
+        ctx.textAlign = 'center';
+        const m = ctx.measureText(it.name);
+        it.left = m.actualBoundingBoxLeft;
+        it.right = m.actualBoundingBoxRight;
+        it.cx = safeL + it.left <= safeR - it.right
+          ? clamp(it.baseX, safeL + it.left, safeR - it.right)
+          : (safeL + safeR + it.left - it.right) / 2;
+      });
+      const total = items.reduce((sum, it) => sum + it.left + it.right, 0) + gap * (items.length - 1);
+      if (total <= safeR - safeL) break;
+      fitScale *= 0.92;
     }
+    // Keep a gap between neighboring labels while staying inside the capsule.
+    for (let i = 1; i < items.length; i++) {
+      const a = items[i - 1], b = items[i];
+      b.cx = Math.max(b.cx, a.cx + a.right + gap + b.left);
+    }
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      const limit = i === items.length - 1
+        ? safeR - it.right
+        : items[i + 1].cx - items[i + 1].left - gap - it.right;
+      it.cx = Math.min(it.cx, limit);
+    }
+
+    ctx.save();
+    rr(ctx, G.nav.cx - G.nav.hw, G.navY - G.nav.hh, G.nav.hw * 2, G.nav.hh * 2, G.nav.hh);
+    ctx.clip();
+    items.forEach(it => {
+      ctx.save();
+      ctx.globalAlpha = G.navA;
+      const iconSize = Math.min(23 * sc, Math.max(12 * sc, tabW - 8 * sc)) * it.mag;
+      icon(ctx, it.name, it.cx, G.navY - 9 * sc, iconSize, it.sel ? COL.text : 'rgba(242,239,234,0.72)');
+      ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 5;
+      text(ctx, it.name, it.cx, labelY, it.size, it.weight, it.sel ? COL.text : 'rgba(242,239,234,0.82)', 'center');
+      ctx.restore();
+    });
     ctx.restore();
   }
 
-  function lensPath(G) {
-    octx.beginPath();
-    rr(octx, G.lens.cx - G.lens.hw, G.lens.cy - G.lens.hh, G.lens.hw * 2, G.lens.hh * 2, G.lens.r);
-  }
   function paintOverlay(G) {
     octx.setTransform(DPR, 0, 0, DPR, 0, 0);
     octx.clearRect(0, 0, W, H);
-    paintDockContents(octx, G, 'nav');
-    paintLabels(octx, G);
-    // Selection lens: icons and labels seen through the lens are drawn at 1.08, outside it at 1.0.
-    if (G.lensA > 0.01 && G.navA > 0.01) {
-      octx.save();
-      lensPath(G);
-      octx.clip();
-      octx.globalCompositeOperation = 'destination-out';
-      octx.fillStyle = '#000';
-      octx.fillRect(0, 0, W, H);
-      octx.restore();
-      octx.save();
-      lensPath(G);
-      octx.clip();
-      octx.translate(G.lens.cx, G.lens.cy);
-      octx.scale(1.08, 1.08);
-      octx.translate(-G.lens.cx, -G.lens.cy);
-      paintDockContents(octx, G, 'nav');
-      paintLabels(octx, G);
-      octx.restore();
-    }
+    paintNav(octx, G);
     paintDockContents(octx, G, 'player');
   }
 
@@ -970,7 +1052,7 @@
     // Fixed status bar with a 56px ground-to-transparent pad beneath it.
     if (!isNarrow()) {
       const sg = ctx.createLinearGradient(0, 0, 0, 56);
-      sg.addColorStop(0, 'rgba(11,11,12,1)'); sg.addColorStop(0.7, 'rgba(11,11,12,0.97)'); sg.addColorStop(1, 'rgba(11,11,12,0)');
+      sg.addColorStop(0, 'rgba(11,11,12,1)'); sg.addColorStop(42 / 56, 'rgba(11,11,12,1)'); sg.addColorStop(48 / 56, 'rgba(11,11,12,0.7)'); sg.addColorStop(1, 'rgba(11,11,12,0)');
       ctx.fillStyle = sg; ctx.fillRect(0, 0, W, 56);
       text(ctx, '9:41', 30, 34, 14, 600, 'rgba(242,239,234,0.88)');
       ctx.fillStyle = 'rgba(242,239,234,0.88)';
@@ -984,6 +1066,12 @@
     paintScene(G);
     if (glOK) {
       gl.useProgram(prog);
+      prepareFrost(G.ec);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, frostTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frostCanvas);
+      gl.uniform1i(uni.uFrostTex, 1);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
       gl.uniform1i(uni.uTex, 0);
