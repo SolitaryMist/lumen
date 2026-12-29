@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wave</title>
-  <meta name="description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek. Motion study by @aldininin.">
+  <meta name="description" content="A waveform seek bar whose bars lift around the pointer. Motion study by @aldininin.">
 
-  <meta property="og:title" content="Wave — Lumen 028">
-  <meta property="og:description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.">
-  <meta property="og:image" content="https://lumen-motion.vercel.app/028-wave/og.png">
+  <meta property="og:title" content="Wave — Lumen 030">
+  <meta property="og:description" content="A waveform seek bar whose bars lift around the pointer.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/030-wave/og.png">
   <meta property="og:type" content="website">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Wave — Lumen 028">
-  <meta name="twitter:description" content="A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.">
-  <meta name="twitter:image" content="https://lumen-motion.vercel.app/028-wave/og.png">
+  <meta name="twitter:title" content="Wave — Lumen 030">
+  <meta name="twitter:description" content="A waveform seek bar whose bars lift around the pointer.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/030-wave/og.png">
 
   <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
 
@@ -88,6 +88,10 @@
     .links .sound b { font-weight: 500; color: var(--text); }
 
     body.og .site-bar, body.og .stage-hint { display: none; }
+
+    /* Recording loop: chrome hidden, card scaled up to fill the 1920x1080 frame */
+    body.rec .site-bar, body.rec .stage-hint { display: none; }
+    body.rec .card { transform: scale(var(--rec-scale, 1.9)); transform-origin: 50% 50%; }
 
     #app {
       position: relative;
@@ -271,7 +275,7 @@
 <body>
   <header class="site-bar">
     <div class="piece-mark" aria-hidden="true">
-      <span class="no">028</span>
+      <span class="no">030</span>
       <span class="name">Wave</span>
     </div>
     <nav class="links" aria-label="Links">
@@ -282,7 +286,7 @@
   </header>
 
   <h1 class="sr">Wave</h1>
-  <p class="sr">A waveform seeker whose bars arch toward the playhead, with press-and-hold precision seek.</p>
+  <p class="sr">A waveform seek bar whose bars lift around the pointer.</p>
 
   <main id="app">
     <section class="card" aria-label="Player">
@@ -384,9 +388,10 @@
     };
 
     const q = new URLSearchParams(location.search);
-    const og = q.has('og'), card = q.has('card'), demo = q.has('demo') || q.has('rec');
+    const og = q.has('og'), card = q.has('card'), rec = q.has('rec'), demo = q.has('demo');
     if (og) document.body.classList.add('og', 'ogframe');
     if (card) document.body.classList.add('og', 'poster');
+    if (rec) document.body.classList.add('og', 'rec');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const cardEl = document.querySelector('.card');
@@ -713,7 +718,7 @@
       runDemo(dt);
 
       // hold detection
-      if (S.down && !S.fine && !S.moved && performance.now() - S.downAt >= P.holdMs) enterFine();
+      if (!rec && S.down && !S.fine && !S.moved && performance.now() - S.downAt >= P.holdMs) enterFine();
 
       if (S.playing && !S.down) {
         S.t += dt;
@@ -751,7 +756,8 @@
         const bu = (i + 0.5) / N;
         const d = (bu - focusU) / span;          // distance in window units
         const g = Math.exp(-(d * d) / (2 * sigma * sigma));
-        const breathe = S.playing && !reduce ? 1 + P.breathe * Math.sin(S.time * 3.1 + i * 0.55)  : 1;
+        // In ?rec the breathing rate is tuned so a whole number of cycles fits the 7.5 s loop.
+        const breathe = S.playing && !reduce ? 1 + P.breathe * Math.sin(S.time * (rec ? REC_BREATHE : 3.1) + i * 0.55)  : 1;
         const target = g * focusAmt;
         const fanT = clamp(d / sigma, -2, 2) * 0.5 * g * focusAmt;
         if (reduce) { lift[i] = target; fan[i] = 0; }
@@ -883,6 +889,80 @@
       waveEl.setAttribute('aria-valuetext', fmt(S.t) + ', ' + cName);
     }
 
+
+    // ───────────── Recording loop (?rec) ─────────────
+    // Independent 7.5 s timeline: play with the hover arch moving → drag to seek →
+    // precision seek back across the 03 Crest / 02 Drift boundary → drag back → play.
+    // Every position is continuous, and the end state equals the start state.
+    const REC_LOOP = 7.5;
+    const REC_STEP = 1 / 240;
+    const REC_BREATHE = 4 * 2 * Math.PI / REC_LOOP;   // ≈ 3.35 rad/s, 4 cycles per loop
+    const ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    const REC_U0 = 0.30;
+    const REC_OFFSET = 3.7;   // frame 0 lands in the precision-seek zoom, the most attractive moment
+    const REC = { a: 1.4, b: 2.6, c: 5.0, d: 5.6, e: 6.8 };
+    let recPrevPhase = '';
+    function recPhaseAt(t) {
+      return t < REC.a ? 'play' : t < REC.b ? 'drag' : t < REC.c ? 'fine' : t < REC.d ? 'hold' : t < REC.e ? 'back' : 'play2';
+    }
+    function recHoverU(t) {
+      // periodic sweep of the pointer, offset from the playhead so the light-gray hover arch reads separately
+      return 0.50 + 0.07 * Math.sin(2 * Math.PI * t / REC_LOOP + 0.6);
+    }
+    function recFrame(t) {
+      const phase = recPhaseAt(t);
+      const uA = REC_U0 + REC.a / P.duration;                 // playhead after the opening play
+      const uB = 0.46;                                        // end of the drag seek
+      const uC = 0.38;                                        // end of precision seek (crossed 0.41)
+      const uE = REC_U0 - (REC_LOOP - REC.e) / P.duration;     // so the closing play lands on REC_U0
+      if (phase !== recPrevPhase) {
+        if (phase === 'play') { setPlaying(true); S.hover = true; }
+        if (phase === 'drag') { setPlaying(false); S.down = true; S.hover = true; }
+        if (phase === 'fine') { enterFine(); }
+        if (phase === 'hold') { S.down = false; exitFine(); S.hover = false; }
+        if (phase === 'back') { S.down = true; S.hover = true; }
+        if (phase === 'play2') { S.down = false; S.hover = true; setPlaying(true); }
+        recPrevPhase = phase;
+      }
+      if (phase === 'play' || phase === 'play2') {
+        S.hover = true; S.hoverU = recHoverU(t);
+      } else if (phase === 'drag') {
+        const u = uA + (uB - uA) * ease((t - REC.a) / (REC.b - REC.a));
+        S.t = u * P.duration; S.hoverU = u;
+      } else if (phase === 'fine') {
+        const u = uB + (uC - uB) * ease((t - REC.b) / (REC.c - REC.b));
+        S.t = u * P.duration; S.hoverU = u;
+      } else if (phase === 'back') {
+        const u = uC + (uE - uC) * ease((t - REC.d) / (REC.e - REC.d));
+        S.t = u * P.duration; S.hoverU = u;
+      }
+    }
+    function recReset() {
+      S.t = REC_U0 * P.duration;
+      S.playing = false; S.hover = false; S.hoverU = 0;
+      S.down = false; S.dragging = false; S.fine = false; S.fineTarget = 0;
+      S.zoom = 1; S.zoomV = 0; S.viewC = 0.5; S.viewCV = 0;
+      S.capShow = 0; S.capV = 0; S.detent = 0; S.detentV = 0;
+      S.lastChapter = -1; S.time = 0; S.demoActive = false;
+      cardEl.classList.remove('fine');
+      lift.fill(0); liftV.fill(0); fan.fill(0); fanV.fill(0); breathMul.fill(1);
+      recPrevPhase = '';
+    }
+    // Simulate from a clean state through two full loops (springs settled) plus t.
+    function setRecTime(t) {
+      manual = true;
+      t = clamp(+t || 0, 0, REC_LOOP);
+      recReset();
+      const steps = Math.round((2 * REC_LOOP + t) / REC_STEP);
+      for (let k = 0; k < steps; k++) {
+        const ct = (k * REC_STEP + REC_OFFSET) % REC_LOOP;
+        recFrame(ct);
+        step(REC_STEP);
+      }
+      recFrame((REC_OFFSET + (t >= REC_LOOP ? 0 : t)) % REC_LOOP);
+      draw();
+    }
+
     // Static framing for posters: show the arch at a pleasant moment
     if (og || card) {
       S.t = 0.47 * P.duration;
@@ -890,13 +970,22 @@
       S.demoActive = false;
     }
     if (demo) { S.demoActive = true; demoPrevPhase = ''; }
+    if (rec) {
+      const fit = () => {
+        const h = cardEl.offsetHeight || 440;
+        document.body.style.setProperty('--rec-scale', (window.innerHeight * 0.84 / h).toFixed(4));
+      };
+      fit();
+      window.addEventListener('resize', fit);
+    }
 
     requestAnimationFrame(frame);
 
     window.__wave = {
       getState: () => ({ t: S.t, u: S.t / P.duration, playing: S.playing, fine: S.fine, zoom: S.zoom, down: S.down, chapter: chapterAt(S.t / P.duration), maxLift: Math.max(...lift), capOpacity: +capsule.style.opacity || 0, demo: S.demoActive }),
-      setDemoTime: (t) => { manual = true; S.demoActive = true; demoPrevPhase = ''; S.t = 0.22 * P.duration; for (let k = 0; k <= Math.round(t * 60); k++) { S.demoT = (k / 60) % P.demoLoop; demoFrame(S.demoT); step(1 / 60); } draw(); },
+      setDemoTime: (t) => { if (rec) { setRecTime(t); return; } manual = true; S.demoActive = true; demoPrevPhase = ''; S.t = 0.22 * P.duration; for (let k = 0; k <= Math.round(t * 60); k++) { S.demoT = (k / 60) % P.demoLoop; demoFrame(S.demoT); step(1 / 60); } draw(); },
     };
+    if (rec) setRecTime(0);
   })();
   </script>
 
