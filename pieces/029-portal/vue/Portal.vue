@@ -3,11 +3,138 @@
 // Podcast episode sheet funneling out of and back into its own dock icon along a
 // 24x24 cubic-Bezier mesh with 1px contour, opaque #18181B panel, warm-white CTA,
 // single amber check (#FFB547), drag-to-dismiss, mid-flight reverse, and 140/22 springs.
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+
+// Deterministic 7.5-second recording timeline, including one pre-roll cycle.
+function sampleRecording(t) {
+  const REC_LOOP = 7.5;
+  const S = {
+    p: 0, v: 0, target: 0, mode: 'closed', dragging: false, pendingKey: null,
+    key: 'save', sourceKey: 'save', manual: true,
+    selected: { queue: 0, save: 0, download: 0, share: 0 },
+    recoil: {
+      queue: { s: 1, v: 0, glow: 0 }, save: { s: 1, v: 0, glow: 0 },
+      download: { s: 1, v: 0, glow: 0 }, share: { s: 1, v: 0, glow: 0 },
+    },
+  };
+  const pulse = (key, amount) => { const r = S.recoil[key]; r.v -= amount; r.glow = Math.min(1, r.glow + 0.85); };
+  const stepSpring = (dt) => {
+    const steps = Math.max(1, Math.ceil(dt / 0.004)), h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      S.v += ((-P.spring.stiffness * (S.p - S.target) - P.spring.damping * S.v) / P.spring.mass) * h;
+      S.p += S.v * h;
+    }
+  };
+  const stepRecoil = (dt) => {
+    for (const k in S.recoil) {
+      const r = S.recoil[k], h = dt / 2;
+      for (let i = 0; i < 2; i++) {
+        r.v += (-P.recoil.stiffness * (r.s - 1) - P.recoil.damping * r.v) * h;
+        r.s += r.v * h;
+      }
+      r.glow *= Math.exp(-dt * 5.5);
+    }
+  };
+    const timeSec = Math.max(0, Number(t) || 0);
+    // Pre-roll one full 7.5s cycle so t=0 and t=7.5 are bit-identical steady-state frames.
+    const totalSim = REC_LOOP + timeSec;
+    const dt = 1 / 240;
+    const steps = Math.round(totalSim / dt);
+
+    S.p = 0; S.v = 0; S.target = 0;
+    S.mode = 'closed';
+    S.dragging = false;
+    S.pendingKey = null;
+    S.key = 'save';
+    S.sourceKey = 'save';
+    S.manual = true;
+
+
+    let prevCycle = -1;
+    let prevU = -1;
+    let pPrev = 0;
+    let recCatchPending = false;
+    const crossed = (uPrev, uCur, mark) => (uPrev < mark && uCur >= mark);
+
+    for (let i = 1; i <= steps; i++) {
+      const simT = i * dt;
+      const cycle = Math.floor(simT / REC_LOOP);
+      const u = simT - cycle * REC_LOOP;
+      const uPrev = cycle === prevCycle ? prevU : -1e-6;
+      prevCycle = cycle;
+      prevU = u;
+
+      // 0.80s: select 2nd option (Commute) on Save sheet
+      if (crossed(uPrev, u, 0.80)) {
+        S.selected.save = 1;
+      }
+
+      // 1.30s..1.85s: drag down to p = 0.55 then release to spring back open
+      if (u >= 1.30 && u < 1.85) {
+        S.mode = 'drag';
+        S.dragging = true;
+        S.p = lerp(1, 0.55, ease((u - 1.30) / 0.55));
+        S.v = 0;
+      } else {
+        if (crossed(uPrev, u, 1.85)) {
+          S.dragging = false;
+          S.target = 1; S.mode = 'opening';
+        }
+        // 3.40s: close Save; catch mid-flight at p ≈ 0.40 and pull back open
+        if (crossed(uPrev, u, 3.40)) {
+          S.target = 0; S.mode = 'closing';
+          recCatchPending = true;
+        }
+        if (recCatchPending && S.p <= 0.40) {
+          recCatchPending = false;
+          S.target = 1; S.mode = 'opening';
+        }
+        // 4.90s: close Save completely into icon
+        if (crossed(uPrev, u, 4.90)) {
+          S.target = 0; S.mode = 'closing';
+        }
+        // 5.60s: open Share from Share icon
+        if (crossed(uPrev, u, 5.60)) {
+          S.key = 'share'; S.sourceKey = 'share';
+          S.selected.share = 0;
+          S.target = 1; S.mode = 'opening';
+          pulse('share', 2.4);
+        }
+        // 6.40s: close Share completely into icon
+        if (crossed(uPrev, u, 6.40)) {
+          S.target = 0; S.mode = 'closing';
+        }
+        // 7.38s: start opening Save so t=7.50s (== Frame 0) lands right at p ≈ 0.45 mid-funnel
+        if (crossed(uPrev, u, 7.38)) {
+          S.key = 'save'; S.sourceKey = 'save';
+          S.selected.save = 0;
+          S.target = 1; S.mode = 'opening';
+          pulse('save', 2.4);
+        }
+        stepSpring(dt);
+        if (Math.abs(S.p - S.target) < 0.0015 && Math.abs(S.v) < 0.02) {
+          S.p = S.target; S.v = 0;
+          if (S.mode === 'opening') S.mode = 'open';
+          else if (S.mode === 'closing') {
+            S.mode = 'closed';
+            pulse(S.sourceKey, 3.2);
+          }
+        }
+      }
+      stepRecoil(dt);
+      if (pPrev < 0.06 && S.p >= 0.06 && S.target === 1) pulse(S.sourceKey, 1.2);
+      pPrev = S.p;
+    }
+
+
+  return S;
+}
 
 const props = defineProps({
   initialKey: { type: String, default: 'save' },
   initialProgress: { type: Number, default: 0 },
+  recTime: { type: Number, default: null },
+  poster: { type: Boolean, default: false },
 });
 
 const P = {
@@ -271,13 +398,80 @@ onMounted(() => {
   ro?.observe(stage); window.addEventListener('resize', layout);
   sheet.addEventListener('pointerdown', onDown); sheet.addEventListener('pointermove', onMove); sheet.addEventListener('pointerup', onUp); sheet.addEventListener('pointercancel', onUp);
   mesh.addEventListener('pointerdown', onMeshDown); mesh.addEventListener('pointermove', onMove); mesh.addEventListener('pointerup', onUp); mesh.addEventListener('pointercancel', onUp);
+
+    const frameCache = { last: '' };
+    function applyRecording(t) {
+      const frame = sampleRecording(t);
+      if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
+      const signature = frame.key + ':' + JSON.stringify(frame.selected);
+      const changed = frameCache.last !== signature;
+      frameCache.last = signature;
+      for (const k of ['p','v','target','mode','dragging','pendingKey','key','sourceKey','manual']) S[k] = frame[k];
+      Object.assign(S.recoil, frame.recoil);
+
+      if (changed) {
+        activeKey.value = frame.key; Object.assign(selectedMap, frame.selected); confirmed.value = false;
+        S.texDirty = true;
+        measureIcon();
+      }
+      render();
+    }
+
+
+    function applyFraming() {
+      if (!props.poster) return;
+      const R = S.rect, I = S.icon;
+      measureIcon();
+      const topE = ease(clamp((1 - 0.62) * (1 + P.lead) - P.lead, 0, 1));
+      const top = R.y + (S.icon.y + S.icon.h * 0.22 - R.y) * topE;
+      const bottom = dock.offsetTop + dock.offsetHeight;
+      const wrap = stage.parentElement;
+      const W = window.innerWidth, H = window.innerHeight;
+      const scale = Math.min(1.44, (H - 64) / (bottom - top), (W - 64) / 376);
+      wrap.style.display = 'block';
+      wrap.style.position = 'fixed';
+      wrap.style.inset = '0';
+      wrap.style.overflow = 'hidden';
+      stage.style.position = 'fixed';
+      stage.style.left = '50%';
+      stage.style.bottom = (H - (H + (bottom - top) * scale) / 2 - (740 - bottom) * scale) + 'px';
+      stage.style.transformOrigin = 'center bottom';
+      stage.style.transform = 'translateX(-50%) scale(' + scale + ')';
+    }
+    applyFraming();
+
+function setPosterContent() { activeKey.value = 'save'; }
+    const recordingStyle = document.createElement('style');
+    stage.setAttribute('data-portal-stage', '');
+    const syncRecording = () => {
+      const t = props.recTime;
+      const isRecording = t != null;
+      if (isRecording || props.poster) {
+        stage.setAttribute('data-portal-recording', '');
+        recordingStyle.textContent = '[data-portal-recording], [data-portal-recording] *, [data-portal-recording] *::before, [data-portal-recording] *::after { transition: none !important; animation: none !important; }';
+        if (!recordingStyle.isConnected) stage.appendChild(recordingStyle);
+      } else {
+        stage.removeAttribute('data-portal-recording');
+        recordingStyle.remove();
+      }
+      if (isRecording) applyRecording(t);
+      else if (props.poster) {
+        S.key = 'save'; S.sourceKey = 'save'; S.manual = true;
+        S.p = 0.62; S.target = 0.62; S.mode = 'opening'; S.texDirty = true;
+        setPosterContent();
+        measureIcon(); render();
+      }
+      applyFraming();
+    };
   api = {
-    open, close, reverse,
+    open, close, reverse, syncRecording,
     selectOption: (k, idx) => { selectedMap[k] = idx; S.texDirty = true; },
     confirmAction: () => { confirmed.value = true; clearTimeout(confirmTimer); confirmTimer = setTimeout(() => { confirmed.value = false; close(); }, 500); },
   };
   layout();
+  syncRecording();
   cleanupFn = () => {
+    recordingStyle.remove();
     S.destroyed = true; cancelAnimationFrame(S.raf); clearTimeout(confirmTimer); ro?.disconnect();
     mq.removeEventListener?.('change', onReduceChange); window.removeEventListener('resize', layout);
     sheet.removeEventListener('pointerdown', onDown); sheet.removeEventListener('pointermove', onMove); sheet.removeEventListener('pointerup', onUp); sheet.removeEventListener('pointercancel', onUp);
@@ -285,6 +479,7 @@ onMounted(() => {
     api = null;
   };
 });
+watch(() => [props.recTime, props.poster], () => { api?.syncRecording(); }, { flush: 'post' });
 onUnmounted(() => { cleanupFn?.(); });
 </script>
 
@@ -297,7 +492,7 @@ onUnmounted(() => { cleanupFn?.(); });
           <div class="pt-badge">48 min</div>
         </div>
         <div class="pt-hero">
-          <div class="pt-hero-top"><div><div class="pt-hero-name">Slow Hours</div><div class="pt-hero-meta">Hosted by Mara Lin</div></div><div class="pt-hero-time">18:24 / 48:00</div></div>
+          <div class="pt-hero-top"><div><div class="pt-hero-name">The Long Way Home</div><div class="pt-hero-meta">Hosted by Mara Lin</div></div><div class="pt-hero-time">18:24 / 48:00</div></div>
           <canvas ref="waveRef" class="pt-wave" aria-hidden="true" />
           <div class="pt-transport"><span>1.0×</span><span>Sleep 30m</span><span>Chapters 6</span></div>
         </div>
@@ -341,6 +536,7 @@ onUnmounted(() => { cleanupFn?.(); });
 </template>
 
 <style scoped>
+.pt-wrap, .pt-wrap * { box-sizing: border-box; }
 .pt-wrap { display: grid; place-items: center; min-height: 100vh; background: #0A0A0B; color: #F3F1EC; font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; user-select: none; }
 .pt-stage { position: relative; width: 376px; height: 740px; border-radius: 44px; background: #070708; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,0.085), 0 40px 100px rgba(0,0,0,0.78); touch-action: none; }
 .pt-screen { position: absolute; inset: 0; padding: 52px 20px 108px; display: flex; flex-direction: column; gap: 18px; }
@@ -360,7 +556,7 @@ onUnmounted(() => { cleanupFn?.(); });
 .pt-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 2px; border-bottom: 1px solid rgba(255,255,255,0.05); }
 .pt-rn { font-size: 14px; font-weight: 500; }
 .pt-rs { font-size: 12px; color: #62615D; }
-.pt-rt { font-size: 11.5px; color: #9A9893; }
+.pt-rt { font-size: 11.5px; color: #9A9893; white-space: nowrap; flex-shrink: 0; }
 .pt-scrim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .pt-sheet { position: absolute; top: 0; left: 0; border-radius: 28px; background: #18181B; border: 1px solid rgba(255,255,255,0.09); padding: 10px 16px 16px; opacity: 0; pointer-events: none; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
 .pt-grabber { width: 36px; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.18); margin: 0 auto 14px; }

@@ -114,6 +114,58 @@ private struct FunnelShape: Shape {
     }
 }
 
+private struct PortalRecordingFrame {
+    var progress: Double
+    var key: PortalDockKey
+    var selected: Int
+    var opening: Bool
+}
+
+private func portalRecordingFrame(_ time: Double) -> PortalRecordingFrame {
+    let dt = 1.0 / 240.0
+    let count = Int(((7.5 + max(0, time)) / dt).rounded())
+    var p = 0.0, v = 0.0, target = 0.0
+    var key = PortalDockKey.save
+    var selected = 0
+    var catchPending = false
+    var previousCycle = -1
+    var previous = -1.0
+    for i in 1...count {
+        let sim = Double(i) * dt
+        let cycle = Int(floor(sim / 7.5))
+        let u = sim - Double(cycle) * 7.5
+        let before = cycle == previousCycle ? previous : -0.000001
+        previousCycle = cycle
+        previous = u
+        func crossed(_ mark: Double) -> Bool { before < mark && u >= mark }
+        if crossed(0.80) { selected = 1 }
+        if u >= 1.30 && u < 1.85 {
+            let t = min(1, max(0, (u - 1.30) / 0.55))
+            p = 1 - 0.45 * t * t * (3 - 2 * t)
+            v = 0
+        } else {
+            if crossed(1.85) { target = 1 }
+            if crossed(3.40) { target = 0; catchPending = true }
+            if catchPending && p <= 0.40 { target = 1; catchPending = false }
+            if crossed(4.90) { target = 0 }
+            if crossed(5.60) { key = .share; target = 1 }
+            if crossed(6.40) { target = 0 }
+            if crossed(7.38) { key = .save; selected = 0; target = 1 }
+            let steps = Int(ceil(dt / 0.004))
+            let h = dt / Double(steps)
+            for _ in 0..<steps {
+                v += (-140 * (p - target) - 22 * v) * h
+                p += v * h
+            }
+            if abs(p - target) < 0.0015 && abs(v) < 0.02 {
+                p = target
+                v = 0
+            }
+        }
+    }
+    return PortalRecordingFrame(progress: p, key: key, selected: selected, opening: target == 1)
+}
+
 public struct PortalView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var activeKey: PortalDockKey = .save
@@ -133,7 +185,20 @@ public struct PortalView: View {
     private let sheetSpring = Animation.spring(response: 0.53, dampingFraction: 0.93)
     private let recoilSpring = Animation.spring(response: 0.32, dampingFraction: 0.67)
 
-    public init() {}
+    private let recTime: Double?
+
+
+    /// Supply recTime (seconds, 0...7.5) for a deterministic recording frame.
+    public init(recTime: Double? = nil) {
+        self.recTime = recTime
+        if let recTime = recTime {
+            let frame = portalRecordingFrame(recTime)
+            _activeKey = State(initialValue: frame.key)
+            _progress = State(initialValue: CGFloat(frame.progress))
+            _isOpening = State(initialValue: frame.opening)
+            _selectedIndex = State(initialValue: [.queue: 0, .save: frame.selected, .download: 0, .share: 0])
+        }
+    }
 
     private func anchorRatio(for key: PortalDockKey) -> CGFloat {
         switch key {
@@ -170,6 +235,34 @@ public struct PortalView: View {
     }
 
     public var body: some View {
+        Group {
+            content
+        }
+        .onChange(of: recTime) { newValue in applyRecording(newValue) }
+        .transaction { transaction in
+            if recTime != nil {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+    }
+
+    private func applyRecording(_ time: Double?) {
+        guard let time = time else { return }
+        let frame = portalRecordingFrame(time)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeKey = frame.key
+            progress = CGFloat(frame.progress)
+            isOpening = frame.opening
+            selectedIndex = [.queue: 0, .save: frame.selected, .download: 0, .share: 0]
+            confirmed = false
+            iconScale = [.queue: 1, .save: 1, .download: 1, .share: 1]
+        }
+    }
+
+    private var content: some View {
         ZStack {
             bgOuter.ignoresSafeArea()
             ZStack(alignment: .bottom) {
@@ -188,7 +281,7 @@ public struct PortalView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Slow Hours").font(.system(size: 14, weight: .medium)).foregroundStyle(ink)
+                                Text("The Long Way Home").font(.system(size: 14, weight: .medium)).foregroundStyle(ink)
                                 Text("Hosted by Mara Lin").font(.system(size: 11.5)).foregroundStyle(muted)
                             }
                             Spacer()

@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,14 +110,72 @@ private class FunnelShape(private val progress: Float, private val anchorXRatio:
         Outline.Generic(buildFunnelPath(size, progress, anchorXRatio))
 }
 
+private data class PortalRecordingFrame(
+    val progress: Float,
+    val key: PortalDockKey,
+    val selected: Int,
+    val opening: Boolean
+)
+
+// Deterministic 7.5-second recording loop, with one pre-roll cycle.
+private fun portalRecordingFrame(time: Double): PortalRecordingFrame {
+    val dt = 1.0 / 240.0
+    val count = kotlin.math.round((7.5 + time.coerceAtLeast(0.0)) / dt).toInt()
+    var p = 0.0
+    var v = 0.0
+    var target = 0.0
+    var key = PortalDockKey.Save
+    var selected = 0
+    var catchPending = false
+    var previousCycle = -1
+    var previous = -1.0
+    for (i in 1..count) {
+        val sim = i * dt
+        val cycle = kotlin.math.floor(sim / 7.5).toInt()
+        val u = sim - cycle * 7.5
+        val before = if (cycle == previousCycle) previous else -0.000001
+        previousCycle = cycle
+        previous = u
+        fun crossed(mark: Double) = before < mark && u >= mark
+        if (crossed(0.80)) selected = 1
+        if (u >= 1.30 && u < 1.85) {
+            val t = ((u - 1.30) / 0.55).coerceIn(0.0, 1.0)
+            p = 1.0 - 0.45 * t * t * (3.0 - 2.0 * t)
+            v = 0.0
+        } else {
+            if (crossed(1.85)) target = 1.0
+            if (crossed(3.40)) { target = 0.0; catchPending = true }
+            if (catchPending && p <= 0.40) { target = 1.0; catchPending = false }
+            if (crossed(4.90)) target = 0.0
+            if (crossed(5.60)) { key = PortalDockKey.Share; target = 1.0 }
+            if (crossed(6.40)) target = 0.0
+            if (crossed(7.38)) { key = PortalDockKey.Save; selected = 0; target = 1.0 }
+            val steps = kotlin.math.ceil(dt / 0.004).toInt()
+            val h = dt / steps
+            repeat(steps) {
+                v += (-140.0 * (p - target) - 22.0 * v) * h
+                p += v * h
+            }
+            if (kotlin.math.abs(p - target) < 0.0015 && kotlin.math.abs(v) < 0.02) {
+                p = target
+                v = 0.0
+            }
+        }
+    }
+    return PortalRecordingFrame(p.toFloat(), key, selected, target == 1.0)
+}
+
 @Composable
-fun PortalScreen(modifier: Modifier = Modifier) {
+fun PortalScreen(
+    modifier: Modifier = Modifier,
+    recTime: Double? = null
+) {
     val context = LocalContext.current
     val reduced = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     val scope = rememberCoroutineScope()
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(if (recTime != null) portalRecordingFrame(recTime).progress else 0f) }
     val recoil = remember { Animatable(1f) }
     var activeKey by remember { mutableStateOf(PortalDockKey.Save) }
     var isOpening by remember { mutableStateOf(false) }
@@ -155,6 +214,18 @@ fun PortalScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    LaunchedEffect(recTime) {
+        if (recTime != null) {
+            val frame = portalRecordingFrame(recTime)
+            activeKey = frame.key
+            isOpening = frame.opening
+            PortalDockKey.entries.forEach { selected[it] = if (it == PortalDockKey.Save) frame.selected else 0 }
+            confirmed = false
+            progress.snapTo(frame.progress)
+            recoil.snapTo(1f)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().background(bgOuter), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -186,7 +257,7 @@ fun PortalScreen(modifier: Modifier = Modifier) {
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Slow Hours", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("The Long Way Home", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text("Hosted by Mara Lin", color = muted, fontSize = 11.5.sp)
                         }
                         Text("18:24 / 48:00", color = Color(0xFF9A9893), fontSize = 12.sp)
