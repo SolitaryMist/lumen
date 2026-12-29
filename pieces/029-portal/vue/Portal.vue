@@ -80,8 +80,8 @@ function sampleRecording(t) {
           S.dragging = false;
           S.target = 1; S.mode = 'opening';
         }
-        // 3.40s: close Save; catch mid-flight at p ≈ 0.40 and pull back open
-        if (crossed(uPrev, u, 3.40)) {
+        // 3.00s: close Save; catch mid-flight at p ≈ 0.40 and pull back open
+        if (crossed(uPrev, u, 3.00)) {
           S.target = 0; S.mode = 'closing';
           recCatchPending = true;
         }
@@ -89,8 +89,8 @@ function sampleRecording(t) {
           recCatchPending = false;
           S.target = 1; S.mode = 'opening';
         }
-        // 4.90s: close Save completely into icon
-        if (crossed(uPrev, u, 4.90)) {
+        // 4.60s: close Save completely into icon
+        if (crossed(uPrev, u, 4.60)) {
           S.target = 0; S.mode = 'closing';
         }
         // 5.60s: open Share from Share icon
@@ -215,35 +215,106 @@ onMounted(() => {
   }
   function paintTexture() {
     const { w, h } = S.rect;
-    tex.width = Math.round((w + PAD * 2) * S.rs); tex.height = Math.round((h + PAD * 2) * S.rs);
-    const g = tex.getContext('2d'); if (!g) return;
-    g.setTransform(S.rs, 0, 0, S.rs, PAD * S.rs, PAD * S.rs); g.clearRect(-PAD, -PAD, w + PAD * 2, h + PAD * 2);
-    const font = 'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
-    const rr = (x, y, rw, rh, r) => { g.beginPath(); g.roundRect(x, y, rw, rh, r); };
-    rr(0, 0, w, h, P.radius); g.fillStyle = '#18181B'; g.fill();
-    rr(0.5, 0.5, w - 1, h - 1, P.radius - 0.5); g.strokeStyle = 'rgba(255,255,255,0.11)'; g.lineWidth = 1; g.stroke();
-    rr(w / 2 - 18, 10, 36, 5, 2.5); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fill();
-    const d = SHEETS[S.key];
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = '#62615D'; g.font = '600 11px ' + font; g.fillText(d.kicker.toUpperCase(), 20, 38);
-    g.fillStyle = '#F3F1EC'; g.font = '600 19px ' + font; g.fillText(d.title, 20, 60);
-    let y = 87;
-    d.options.forEach((o, i) => {
-      rr(16, y, w - 32, 56, 16); g.fillStyle = 'rgba(255,255,255,0.035)'; g.fill();
-      g.fillStyle = '#F3F1EC'; g.font = '500 14.5px ' + font; g.fillText(o[0], 32, y + 25.5);
-      g.fillStyle = '#62615D'; g.font = '400 12px ' + font; g.fillText(o[1], 32, y + 41);
-      const mx = w - 38, my = y + 28;
-      g.beginPath(); g.arc(mx, my, 9.25, 0, Math.PI * 2);
-      if (i === selectedMap[S.key]) {
-        g.fillStyle = '#FFB547'; g.fill();
-        g.strokeStyle = '#1A1206'; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
-        g.beginPath(); g.moveTo(mx - 3.6, my + 0.2); g.lineTo(mx - 1.1, my + 2.6); g.lineTo(mx + 3.8, my - 2.8); g.stroke();
-      } else { g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 1.5; g.stroke(); }
-      y += 62;
-    });
-    const by = h - 66;
-    rr(16, by, w - 32, 50, 16); g.fillStyle = '#F3F1EC'; g.fill();
-    g.fillStyle = '#111113'; g.font = '600 15px ' + font; g.textAlign = 'center'; g.fillText(d.confirm, w / 2, by + 30.5); g.textAlign = 'left';
+    const rs = S.rs, pad = PAD;
+    tex.width = Math.round((w + pad * 2) * rs);
+    tex.height = Math.round((h + pad * 2) * rs);
+    const g = tex.getContext('2d');
+    if (!g) return;
+    g.setTransform(rs, 0, 0, rs, pad * rs, pad * rs);
+    g.clearRect(-pad, -pad, w + pad * 2, h + pad * 2);
+    const d = SHEETS[S.key], sel = selectedMap[S.key];
+
+    // React and Vue may commit new sheet content after the engine renders.
+    // Measure the actual layout, using a temporary copy only while the DOM is stale.
+    const parts = root => {
+      const [grabber, head, opts, confirm] = root.children;
+      return {
+        grabber, confirm,
+        kicker: head.children[0].children[0],
+        title: head.children[0].children[1],
+        close: head.children[1],
+        rows: [...opts.children].map(row => ({
+          row, name: row.children[0].children[0], sub: row.children[0].children[1], mark: row.children[1]
+        }))
+      };
+    };
+    let sourceSheet = sheet, p = parts(sourceSheet);
+    const expected = [
+      [p.kicker, d.kicker], [p.title, d.title],
+      ...p.rows.flatMap((r, i) => [[r.name, d.options[i][0]], [r.sub, d.options[i][1]]]),
+      [p.confirm, d.confirm],
+      ...p.rows.map((r, i) => [r.mark, i === sel ? '✓' : ''])
+    ];
+    const stale = expected.some(([el, value]) => el.textContent.trim() !== value);
+    if (stale) {
+      sourceSheet = sheet.cloneNode(true);
+      sourceSheet.removeAttribute('role');
+      sourceSheet.setAttribute('aria-hidden', 'true');
+      sourceSheet.style.visibility = 'hidden';
+      sourceSheet.style.pointerEvents = 'none';
+      sheet.parentElement.insertBefore(sourceSheet, sheet.nextSibling);
+      p = parts(sourceSheet);
+      const copied = [
+        [p.kicker, p.title], ...p.rows.map(r => [r.name, r.sub]), [p.confirm]
+      ].flat();
+      const marks = p.rows.map(r => r.mark);
+      [...copied, ...marks].forEach((el, i) => { el.textContent = expected[i][1]; });
+    }
+    try {
+      const origin = sourceSheet.getBoundingClientRect();
+      const scale = origin.width / w || 1;
+      const local = q => ({ x: (q.left - origin.left) / scale, y: (q.top - origin.top) / scale, w: q.width / scale, h: q.height / scale });
+      const box = el => local(el.getBoundingClientRect());
+      const path = (el, inset = 0) => {
+        const q = box(el), v = getComputedStyle(el).borderTopLeftRadius;
+        const n = parseFloat(v) || 0;
+        const r = Math.min(v.endsWith('%') ? Math.min(q.w, q.h) * n / 100 : n, q.w / 2, q.h / 2);
+        g.beginPath();
+        g.roundRect(q.x + inset, q.y + inset, q.w - inset * 2, q.h - inset * 2, Math.max(0, r - inset));
+      };
+      const fillBox = (el, color) => {
+        path(el); g.fillStyle = color || getComputedStyle(el).backgroundColor; g.fill();
+      };
+      const strokeBox = el => {
+        const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
+        if (!bw) return;
+        path(el, bw / 2); g.strokeStyle = cs.borderTopColor; g.lineWidth = bw; g.stroke();
+      };
+      const text = el => {
+        const node = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+        if (!node) return;
+        const cs = getComputedStyle(el);
+        const value = node.textContent, raw = value.trim(), start = value.indexOf(raw);
+        const content = cs.textTransform === 'uppercase' ? raw.toUpperCase() : raw;
+        g.save();
+        g.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        try { g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; } catch (e) {}
+        g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = cs.color;
+        const range = document.createRange();
+        range.setStart(node, start); range.setEnd(node, start + raw.length);
+        const q = local(range.getBoundingClientRect());
+        g.fillText(content, q.x, q.y + g.measureText(content).fontBoundingBoxAscent);
+        g.restore();
+      };
+      fillBox(sourceSheet); strokeBox(sourceSheet);
+      fillBox(p.grabber);
+      text(p.kicker); text(p.title);
+      fillBox(p.close); text(p.close);
+      p.rows.forEach((r, i) => {
+        fillBox(r.row);
+        if (i === sel) fillBox(r.mark, '#FFB547');
+        else {
+          const q = box(r.mark), bw = 1.5;
+          g.beginPath();
+          g.ellipse(q.x + q.w / 2, q.y + q.h / 2, (q.w - bw) / 2, (q.h - bw) / 2, 0, 0, Math.PI * 2);
+          g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = bw; g.stroke();
+        }
+        text(r.name); text(r.sub); text(r.mark);
+      });
+      fillBox(p.confirm); text(p.confirm);
+    } finally {
+      if (stale) sourceSheet.remove();
+    }
     S.texDirty = false;
   }
   function measureSheet() {

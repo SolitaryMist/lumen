@@ -73,41 +73,108 @@ function DockIcon({ name }) {
   return (<svg {...props}><circle cx='17.5' cy='6' r='2.6'/><circle cx='6.5' cy='12' r='2.6'/><circle cx='17.5' cy='18' r='2.6'/><path d='m8.8 10.7 6.4-3.4'/><path d='m8.8 13.3 6.4 3.4'/></svg>);
 }
 
-function paintSheetTexture(tex, sheetKey, selectedIdx, rect, rs, pad) {
+function paintSheetTexture(tex, sheetKey, selectedIdx, rect, resolution, padding, sheet) {
   const { w, h } = rect;
+  const rs = resolution, pad = padding;
   tex.width = Math.round((w + pad * 2) * rs);
   tex.height = Math.round((h + pad * 2) * rs);
   const g = tex.getContext('2d');
   if (!g) return;
   g.setTransform(rs, 0, 0, rs, pad * rs, pad * rs);
   g.clearRect(-pad, -pad, w + pad * 2, h + pad * 2);
-  const font = 'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
-  const rr = (x, y, rw, rh, r) => { g.beginPath(); g.roundRect(x, y, rw, rh, r); };
-  rr(0, 0, w, h, P.radius); g.fillStyle = '#18181B'; g.fill();
-  rr(0.5, 0.5, w - 1, h - 1, P.radius - 0.5); g.strokeStyle = 'rgba(255,255,255,0.11)'; g.lineWidth = 1; g.stroke();
-  rr(w / 2 - 18, 10, 36, 5, 2.5); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fill();
-  const d = SHEETS[sheetKey];
-  g.textBaseline = 'alphabetic';
-  g.fillStyle = '#62615D'; g.font = '600 11px ' + font; g.fillText(d.kicker.toUpperCase(), 20, 38);
-  g.fillStyle = '#F3F1EC'; g.font = '600 19px ' + font; g.fillText(d.title, 20, 60);
-  let y = 87;
-  d.options.forEach((o, i) => {
-    rr(16, y, w - 32, 56, 16); g.fillStyle = 'rgba(255,255,255,0.035)'; g.fill();
-    g.fillStyle = '#F3F1EC'; g.font = '500 14.5px ' + font; g.fillText(o[0], 32, y + 25.5);
-    g.fillStyle = '#62615D'; g.font = '400 12px ' + font; g.fillText(o[1], 32, y + 41);
-    const mx = w - 38, my = y + 28;
-    g.beginPath(); g.arc(mx, my, 9.25, 0, Math.PI * 2);
-    if (i === selectedIdx) {
-      g.fillStyle = '#FFB547'; g.fill();
-      g.strokeStyle = '#1A1206'; g.lineWidth = 1.7; g.lineCap = 'round'; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(mx - 3.6, my + 0.2); g.lineTo(mx - 1.1, my + 2.6); g.lineTo(mx + 3.8, my - 2.8); g.stroke();
-    } else { g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 1.5; g.stroke(); }
-    y += 62;
-  });
-  const by = h - 66;
-  rr(16, by, w - 32, 50, 16); g.fillStyle = '#F3F1EC'; g.fill();
-  g.fillStyle = '#111113'; g.font = '600 15px ' + font; g.textAlign = 'center';
-  g.fillText(d.confirm, w / 2, by + 30.5); g.textAlign = 'left';
+  const d = SHEETS[sheetKey], sel = selectedIdx;
+
+  // React and Vue may commit new sheet content after the engine renders.
+  // Measure the actual layout, using a temporary copy only while the DOM is stale.
+  const parts = root => {
+    const [grabber, head, opts, confirm] = root.children;
+    return {
+      grabber, confirm,
+      kicker: head.children[0].children[0],
+      title: head.children[0].children[1],
+      close: head.children[1],
+      rows: [...opts.children].map(row => ({
+        row, name: row.children[0].children[0], sub: row.children[0].children[1], mark: row.children[1]
+      }))
+    };
+  };
+  let sourceSheet = sheet, p = parts(sourceSheet);
+  const expected = [
+    [p.kicker, d.kicker], [p.title, d.title],
+    ...p.rows.flatMap((r, i) => [[r.name, d.options[i][0]], [r.sub, d.options[i][1]]]),
+    [p.confirm, d.confirm],
+    ...p.rows.map((r, i) => [r.mark, i === sel ? '✓' : ''])
+  ];
+  const stale = expected.some(([el, value]) => el.textContent.trim() !== value);
+  if (stale) {
+    sourceSheet = sheet.cloneNode(true);
+    sourceSheet.removeAttribute('role');
+    sourceSheet.setAttribute('aria-hidden', 'true');
+    sourceSheet.style.visibility = 'hidden';
+    sourceSheet.style.pointerEvents = 'none';
+    sheet.parentElement.insertBefore(sourceSheet, sheet.nextSibling);
+    p = parts(sourceSheet);
+    const copied = [
+      [p.kicker, p.title], ...p.rows.map(r => [r.name, r.sub]), [p.confirm]
+    ].flat();
+    const marks = p.rows.map(r => r.mark);
+    [...copied, ...marks].forEach((el, i) => { el.textContent = expected[i][1]; });
+  }
+  try {
+    const origin = sourceSheet.getBoundingClientRect();
+    const scale = origin.width / w || 1;
+    const local = q => ({ x: (q.left - origin.left) / scale, y: (q.top - origin.top) / scale, w: q.width / scale, h: q.height / scale });
+    const box = el => local(el.getBoundingClientRect());
+    const path = (el, inset = 0) => {
+      const q = box(el), v = getComputedStyle(el).borderTopLeftRadius;
+      const n = parseFloat(v) || 0;
+      const r = Math.min(v.endsWith('%') ? Math.min(q.w, q.h) * n / 100 : n, q.w / 2, q.h / 2);
+      g.beginPath();
+      g.roundRect(q.x + inset, q.y + inset, q.w - inset * 2, q.h - inset * 2, Math.max(0, r - inset));
+    };
+    const fillBox = (el, color) => {
+      path(el); g.fillStyle = color || getComputedStyle(el).backgroundColor; g.fill();
+    };
+    const strokeBox = el => {
+      const cs = getComputedStyle(el), bw = parseFloat(cs.borderTopWidth) || 0;
+      if (!bw) return;
+      path(el, bw / 2); g.strokeStyle = cs.borderTopColor; g.lineWidth = bw; g.stroke();
+    };
+    const text = el => {
+      const node = [...el.childNodes].find(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+      if (!node) return;
+      const cs = getComputedStyle(el);
+      const value = node.textContent, raw = value.trim(), start = value.indexOf(raw);
+      const content = cs.textTransform === 'uppercase' ? raw.toUpperCase() : raw;
+      g.save();
+      g.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      try { g.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing; } catch (e) {}
+      g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillStyle = cs.color;
+      const range = document.createRange();
+      range.setStart(node, start); range.setEnd(node, start + raw.length);
+      const q = local(range.getBoundingClientRect());
+      g.fillText(content, q.x, q.y + g.measureText(content).fontBoundingBoxAscent);
+      g.restore();
+    };
+    fillBox(sourceSheet); strokeBox(sourceSheet);
+    fillBox(p.grabber);
+    text(p.kicker); text(p.title);
+    fillBox(p.close); text(p.close);
+    p.rows.forEach((r, i) => {
+      fillBox(r.row);
+      if (i === sel) fillBox(r.mark, '#FFB547');
+      else {
+        const q = box(r.mark), bw = 1.5;
+        g.beginPath();
+        g.ellipse(q.x + q.w / 2, q.y + q.h / 2, (q.w - bw) / 2, (q.h - bw) / 2, 0, 0, Math.PI * 2);
+        g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = bw; g.stroke();
+      }
+      text(r.name); text(r.sub); text(r.mark);
+    });
+    fillBox(p.confirm); text(p.confirm);
+  } finally {
+    if (stale) sourceSheet.remove();
+  }
 }
 
 // Deterministic 7.5-second recording timeline, including one pre-roll cycle.
@@ -185,8 +252,8 @@ function sampleRecording(t) {
           S.dragging = false;
           S.target = 1; S.mode = 'opening';
         }
-        // 3.40s: close Save; catch mid-flight at p ≈ 0.40 and pull back open
-        if (crossed(uPrev, u, 3.40)) {
+        // 3.00s: close Save; catch mid-flight at p ≈ 0.40 and pull back open
+        if (crossed(uPrev, u, 3.00)) {
           S.target = 0; S.mode = 'closing';
           recCatchPending = true;
         }
@@ -194,8 +261,8 @@ function sampleRecording(t) {
           recCatchPending = false;
           S.target = 1; S.mode = 'opening';
         }
-        // 4.90s: close Save completely into icon
-        if (crossed(uPrev, u, 4.90)) {
+        // 4.60s: close Save completely into icon
+        if (crossed(uPrev, u, 4.60)) {
           S.target = 0; S.mode = 'closing';
         }
         // 5.60s: open Share from Share icon
@@ -342,7 +409,7 @@ export default function Portal({ initialKey = 'save', initialProgress = 0, recTi
     function drawMesh(p, alpha) {
       hctx.setTransform(S.rs, 0, 0, S.rs, 0, 0); hctx.clearRect(0, 0, S.W, S.H);
       if (alpha <= 0.001) return;
-      if (S.texDirty) { paintSheetTexture(tex, S.key, S.selected[S.key], S.rect, S.rs, PAD); S.texDirty = false; }
+      if (S.texDirty) { paintSheetTexture(tex, S.key, S.selected[S.key], S.rect, S.rs, PAD, sheet); S.texDirty = false; }
       buildMesh(p);
       hctx.globalAlpha = alpha; hctx.imageSmoothingEnabled = true; hctx.imageSmoothingQuality = 'high';
       const kx = tex.width / (S.rect.w + PAD * 2), ky = tex.height / (S.rect.h + PAD * 2);
@@ -565,7 +632,7 @@ function setPosterContent() { setActiveKey('save'); }
           </div>
         </div>
         <div ref={scrimRef} onClick={() => engineRef.current?.close()} style={{ position: 'absolute', inset: 0, background: '#000', opacity: 0, pointerEvents: 'none' }} />
-        <div ref={sheetRef} role='dialog' aria-modal='true' style={{ position: 'absolute', top: 0, left: 0, borderRadius: 28, background: '#18181B', border: '1px solid rgba(255,255,255,0.09)', padding: '10px 16px 16px', opacity: 0, pointerEvents: 'none', boxShadow: '0 24px 60px rgba(0,0,0,0.6)' }}>
+        <div ref={sheetRef} role='dialog' aria-modal='true' style={{ boxSizing: 'border-box', position: 'absolute', top: 0, left: 0, borderRadius: 28, background: '#18181B', border: '1px solid rgba(255,255,255,0.09)', padding: '10px 16px 16px', opacity: 0, pointerEvents: 'none', boxShadow: '0 24px 60px rgba(0,0,0,0.6)' }}>
           <div style={{ width: 36, height: 5, borderRadius: 999, background: 'rgba(255,255,255,0.18)', margin: '0 auto 14px' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16, padding: '0 4px' }}>
             <div><div style={{ fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#62615D', fontWeight: 600 }}>{currentSheet.kicker}</div><div style={{ fontSize: 19, fontWeight: 600, marginTop: 2 }}>{currentSheet.title}</div></div>
@@ -573,13 +640,13 @@ function setPosterContent() { setActiveKey('save'); }
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
             {currentSheet.options.map((o, idx) => (
-              <button key={o[0]} type='button' onClick={() => engineRef.current?.selectOption(activeKey, idx)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', height: 56, padding: '0 14px', borderRadius: 16, border: 0, background: 'rgba(255,255,255,0.035)', color: '#F3F1EC', textAlign: 'left' }}>
+              <button key={o[0]} type='button' onClick={() => engineRef.current?.selectOption(activeKey, idx)} style={{ boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', height: 56, padding: '0 14px', borderRadius: 16, border: 0, background: 'rgba(255,255,255,0.035)', color: '#F3F1EC', textAlign: 'left' }}>
                 <div><div style={{ fontSize: 14.5, fontWeight: 500 }}>{o[0]}</div><div style={{ fontSize: 12, color: '#62615D' }}>{o[1]}</div></div>
-                <span style={{ width: 19, height: 19, borderRadius: 999, border: idx === selIdx ? '0' : '1.5px solid rgba(255,255,255,0.2)', background: idx === selIdx ? '#FFB547' : 'transparent', color: '#1A1206', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700 }}>{idx === selIdx ? '✓' : ''}</span>
+                <span style={{ boxSizing: 'border-box', width: 19, height: 19, borderRadius: 999, border: idx === selIdx ? '0' : '1.5px solid rgba(255,255,255,0.2)', background: idx === selIdx ? '#FFB547' : 'transparent', color: '#1A1206', display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700 }}>{idx === selIdx ? '✓' : ''}</span>
               </button>
             ))}
           </div>
-          <button type='button' onClick={() => engineRef.current?.confirmAction()} style={{ width: '100%', height: 50, borderRadius: 16, border: 0, background: '#F3F1EC', color: '#111113', fontSize: 15, fontWeight: 600 }}>{confirmed ? currentSheet.done : currentSheet.confirm}</button>
+          <button type='button' onClick={() => engineRef.current?.confirmAction()} style={{ boxSizing: 'border-box', width: '100%', height: 50, borderRadius: 16, border: 0, background: '#F3F1EC', color: '#111113', fontSize: 15, fontWeight: 600 }}>{confirmed ? currentSheet.done : currentSheet.confirm}</button>
         </div>
         <canvas ref={meshRef} aria-hidden='true' style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, pointerEvents: 'none' }} />
         <nav ref={dockRef} aria-label='Workspace dock' style={{ position: 'absolute', left: '50%', bottom: 22, transform: 'translateX(-50%)', display: 'flex', gap: 6, padding: 7, borderRadius: 26, background: 'rgba(24,24,27,0.9)', border: '1px solid rgba(255,255,255,0.09)', backdropFilter: 'blur(18px)' }}>

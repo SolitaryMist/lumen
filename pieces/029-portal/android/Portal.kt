@@ -144,9 +144,9 @@ private fun portalRecordingFrame(time: Double): PortalRecordingFrame {
             v = 0.0
         } else {
             if (crossed(1.85)) target = 1.0
-            if (crossed(3.40)) { target = 0.0; catchPending = true }
+            if (crossed(3.00)) { target = 0.0; catchPending = true }
             if (catchPending && p <= 0.40) { target = 1.0; catchPending = false }
-            if (crossed(4.90)) target = 0.0
+            if (crossed(4.60)) target = 0.0
             if (crossed(5.60)) { key = PortalDockKey.Share; target = 1.0 }
             if (crossed(6.40)) target = 0.0
             if (crossed(7.38)) { key = PortalDockKey.Save; selected = 0; target = 1.0 }
