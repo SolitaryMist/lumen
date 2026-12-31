@@ -353,9 +353,9 @@
         { id: 'card3', digits: '9154', tier: 'MERIDIAN', map: 'maps/card3.png' },
         { id: 'card4', digits: '6408', tier: 'NOCTURNE', map: 'maps/card4.png' },
       ],
-      // Must match gen_caustics.py unified MAX_DISP = 56.0 over 384x240
-      dispScaleU: 56.0 / 384.0,
-      dispScaleV: 56.0 / 240.0,
+      // Must match gen_caustics.py unified MAX_DISP = 59.0 over 384x240
+      dispScaleU: 59.0 / 384.0,
+      dispScaleV: 59.0 / 240.0,
       // Caustic mesh & FBO resolution
       meshCols: 385,
       meshRows: 241,
@@ -645,8 +645,9 @@
     }
 
     // Glass slab hovering low above its own projected footprint.
-    const vec2 CARD_HALF = vec2(0.193, 0.145);
-    const float SLAB_DEPTH = 0.024;
+    const vec2 CARD_HALF = vec2(0.184, 0.132);
+    const vec2 PROJ_HALF = vec2(0.207, 0.143);
+    const float SLAB_DEPTH = 0.026;
 
     float baseAngle() {
       return -0.065 - uTilt.x * 0.035;
@@ -654,18 +655,18 @@
 
     vec2 cardLocal(vec2 p, vec2 center, float angle, float scale) {
       vec2 q = rotation(-angle) * (p - center) / scale;
-      float persp = 1.0 + q.y * (0.65 + uTilt.y * 0.20) + q.x * uTilt.x * 0.20;
+      float persp = 1.0 + q.y * (0.62 + uTilt.y * 0.20) + q.x * (0.10 + uTilt.x * 0.20);
       q *= persp;
       q.y /= 1.0 - uTilt.y * 0.055;
       return q;
     }
 
     vec2 projectionCenter() {
-      return vec2(-0.001, -0.051) + vec2(uTilt.x * 0.010, uTilt.y * 0.006);
+      return vec2(0.003, -0.107) + vec2(uTilt.x * 0.010, uTilt.y * 0.004);
     }
 
     vec2 beamCardCenter() {
-      return vec2(-0.004, 0.052 + uLift * 0.012);
+      return vec2(-0.008, 0.082 + uLift * 0.012);
     }
 
     float causticAt(vec2 f) {
@@ -695,22 +696,26 @@
       float n = noise2(p * vec2(150.0, 230.0));
       float broad = noise2(p * vec2(18.0, 28.0));
 
-      // Fine stone texture and table joints make the glass refraction readable.
-      vec3 col = tableBase + vec3((n - 0.5) * 0.012 + (broad - 0.5) * 0.012);
+      // Perspective stone grain covers the table and continues beneath the glass.
       float depth = 1.0 / max(0.20, 0.95 - p.y * 0.65);
-      float jointA = abs(fract((p.x * depth + 0.12) * 3.0) - 0.5);
-      float jointB = abs(fract(depth * 1.7) - 0.5);
-      float joints = (1.0 - smoothstep(0.0, 0.018, jointA)) + (1.0 - smoothstep(0.0, 0.012, jointB));
-      col += warmWhite * joints * 0.010;
+      vec2 tp = vec2(p.x * depth, depth);
+      float stone = noise2(tp * vec2(35.0, 95.0));
+      float fineStone = noise2(tp * vec2(130.0, 310.0));
+      float vein = sin(tp.x * 15.0 + tp.y * 27.0 + 3.5 * noise2(tp * vec2(5.0, 9.0)));
+      float textureValue = (stone - 0.5) * 0.022 + (fineStone - 0.5) * 0.016
+                         + pow(0.5 + 0.5 * vein, 12.0) * 0.012;
+      vec3 col = tableBase + vec3(textureValue + (n - 0.5) * 0.008 + (broad - 0.5) * 0.010);
 
       vec2 pc = projectionCenter();
       vec2 pool = p - pc;
       // Smooth radial illumination; no rectangular background plate.
       col += warmWhite * exp(-dot(pool, pool) * 12.0) * 0.040 * uBeamDim;
 
-      vec2 q = cardLocal(p, pc, baseAngle(), 1.0 + uLift * 0.025);
+      vec2 q = rotation(-baseAngle()) * (p - pc) / (1.0 + uLift * 0.025);
+      // The projected pattern lies on the table, with the same perspective as its surface.
+      q.x *= 1.0 + q.y * 0.85;
       q.x += uTilt.y * q.y * 0.07;
-      vec2 projUv = q / CARD_HALF * 0.5 + 0.5;
+      vec2 projUv = q / PROJ_HALF * 0.5 + 0.5;
       vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
 
       float light = toneCaustic(causticAt(fboUv));
@@ -726,12 +731,12 @@
         lightCol = vec3(lr, light, lb);
       }
 
-      float footprint = sdRoundedBox(q, CARD_HALF + vec2(0.008), 0.030);
+      float footprint = sdRoundedBox(q, PROJ_HALF + vec2(0.008), 0.030);
       float mask = 1.0 - smoothstep(0.0, 0.012, footprint);
       // Preserve the flowing outer silhouette of the transition web.
       mask = mix(mask, 1.0, smoothstep(0.1, 0.8, uRipple));
 
-      col += lightCol * warmWhite * 0.88 * uBeamDim * mask;
+      col += lightCol * warmWhite * (0.88 + textureValue * 2.2) * uBeamDim * mask;
       return col;
     }
 
@@ -766,16 +771,10 @@
       vec2 worldOut = rotation(angle) * outward;
 
       float bevel = exp(min(d, 0.0) / 0.0065);
-      vec2 micro = vec2(0.0);
-      if (inBeam > 0.03) {
-        micro = mix(decodeGrad(uMapA, uv), decodeGrad(uMapB, uv), uBlend) * inBeam;
-      }
-
       // Clear transmission with slight magnification and stronger bending at the bevel.
       vec2 refr = (p - center) * -0.025
                 + vec2(0.0008, -0.0018)
                 + uTilt * vec2(0.003, 0.003)
-                + micro * vec2(0.0015, -0.0015)
                 - worldOut * bevel * 0.012;
       vec3 face = tableSurface(p + refr);
 
@@ -789,14 +788,14 @@
       float upper = 0.5 + 0.5 * outward.y;
       float outerLine = exp(-abs(d) / (aa * 1.35));
       float innerLine = exp(-abs(d + 0.0060) / (aa * 1.05));
-      face += warmWhite * (outerLine * (0.36 + 0.30 * upper)
-                         + innerLine * (0.10 + 0.13 * (1.0 - upper))) * lighting;
+      face += warmWhite * (outerLine * (0.20 + 0.30 * upper)
+                         + innerLine * (0.035 + 0.08 * (1.0 - upper))) * lighting;
 
       float backLine = exp(-abs(bottomD) / (aa * 1.1));
-      face += warmWhite * backLine * 0.16 * lighting;
+      face += warmWhite * backLine * 0.07 * lighting;
 
       // Transparent polished side wall.
-      vec3 side = tableSurface(p + vec2(-0.006, 0.017) - worldOut * 0.010);
+      vec3 side = tableSurface(p + vec2(-0.002, 0.006) - worldOut * 0.006);
       side = side * 0.90 + warmWhite * 0.035 * lighting;
       float bottomLine = exp(-abs(bottomD) / (aa * 1.25));
       side += warmWhite * bottomLine * 0.38 * lighting;
@@ -843,56 +842,33 @@
       vec2 sd = (p-source)*vec2(1.0,2.5);
       col += warmWhite * exp(-dot(sd,sd)*180.0) * 0.12;
 
-      // Refracted light continues below the slab toward its footprint on the table.
-      float lowerT = clamp((cc.y - 0.10 - p.y) / 0.13, 0.0, 1.0);
-      float lowerBand = smoothstep(pc.y - 0.16, pc.y - 0.06, p.y)
-                      * (1.0 - smoothstep(cc.y - 0.11, cc.y - 0.04, p.y));
-      float lowerX = abs(p.x - mix(cc.x, pc.x, lowerT));
-      float lowerCone = 1.0 - smoothstep(0.17, 0.20, lowerX);
-      col += warmWhite * lowerCone * lowerBand * 0.025 * uBeamDim;
+      // Light exits the underside of the glass and continues to the table.
+      // Draw a soft volume through the gap, connecting the slab to its footprint.
+      float exitTop = cc.y - 0.075;
+      float exitBottom = pc.y - 0.065;
+      float lt = clamp((exitTop - p.y) / (exitTop - exitBottom), 0.0, 1.0);
+      float lowerCenter = mix(cc.x, pc.x, lt);
+      float lowerHalf = mix(0.174, 0.204, lt);
+      float lowerX = (p.x-lowerCenter)/lowerHalf;
+      float lowerCone = 1.0-smoothstep(0.82,1.02,abs(lowerX));
+      float lowerFade = smoothstep(exitBottom, pc.y+0.09, p.y)
+                      * (1.0-smoothstep(cc.y-0.02,cc.y+0.04,p.y));
+      float lowerRays = 0.65 + 0.35*noise2(vec2(lowerX*9.0+8.0,0.8));
+      col += warmWhite * lowerCone * lowerFade * (0.075*lowerRays + dust*0.35) * uBeamDim;
 
-      int order[5];
-      float orderDist[5];
-      for (int i=0;i<5;i++) {
-        order[i]=i;
-        orderDist[i]=abs(float(i)-uPos);
-      }
-      for(int i=0;i<5;i++){
-        for(int j=i+1;j<5;j++){
-          if(orderDist[j]>orderDist[i]){
-            float td=orderDist[i];orderDist[i]=orderDist[j];orderDist[j]=td;
-            int ti=order[i];order[i]=order[j];order[j]=ti;
-          }
-        }
-      }
-
+      // At rest only one slab is visible. Neighbours enter from beyond the screen edges.
+      float spacing = max(0.49, 0.5*aspect/fit + CARD_HALF.x + 0.035);
       for(int k=0;k<5;k++){
-        int idx=order[k];
-        float rel=float(idx)-uPos;
+        float rel=float(k)-uPos;
         float ar=abs(rel);
-        if(ar>2.2) continue;
+        if(ar>=1.0) continue;
         float inBeam=exp(-rel*rel*4.2);
-        float liftY=sin(clamp(ar,0.0,1.0)*3.14159265)*0.018;
-
-        vec2 center;
-        float a;
-        float scale;
-        if(rel>=0.0){
-          // Remaining membership cards form a clear stack behind the active one.
-          float s=min(ar,2.0);
-          center=cc+vec2(0.014*s,0.036*s);
-          a=angle+0.035*s;
-          scale=1.0-0.025*s;
-        }else{
-          // Previous cards slide away to the left.
-          center=cc+vec2(rel*0.47,-0.018*min(ar,1.0)+liftY);
-          a=angle+rel*0.10;
-          scale=1.0;
-        }
-        col=glassCard(col,p,center,a,scale,inBeam);
+        float liftY=sin(ar*3.14159265)*0.012;
+        vec2 center=cc+vec2(rel*spacing,liftY);
+        col=glassCard(col,p,center,angle,1.0,inBeam);
       }
 
-      float vig=1.0-smoothstep(0.45,0.92,length(uv-0.5)*1.15);
+            float vig=1.0-smoothstep(0.45,0.92,length(uv-0.5)*1.15);
       col*=mix(0.80,1.0,vig);
       col=min(col,vec3(245.0/255.0));
       fragColor=vec4(col,1.0);
