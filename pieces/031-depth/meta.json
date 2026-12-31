@@ -1,0 +1,15 @@
+{
+  "id": "031-depth",
+  "number": "031",
+  "title": "Depth",
+  "subtitle": "Destination cards with depth-map parallax and progressive blur.",
+  "subtitle_zh": "带深度图视差与渐进模糊的目的地卡片轮播。",
+  "date": "2026-12-31",
+  "tags": [
+    "carousel",
+    "depth-map",
+    "parallax",
+    "shader",
+    "spring"
+  ]
+}
