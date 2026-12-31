@@ -136,7 +136,7 @@
       top: 50%;
       width: 390px;
       height: 844px;
-      transform: translate(-50%, -50%) scale(0.58);
+      transform: translate(-50%, -50%) scale(0.62);
       border-radius: 54px;
     }
     body.cardmode .stage-shell {
@@ -370,13 +370,13 @@
       <div class="top-eyebrow" id="topEyebrow">Destinations</div>
 
       <div class="caption-wrap" id="captionWrap">
-        <h1 class="dest-title" id="destTitle">Hidden Falls</h1>
-        <p class="dest-sub" id="destSub">3 days · Moderate</p>
+        <h1 class="dest-title" id="destTitle">Alpine Lake</h1>
+        <p class="dest-sub" id="destSub">4 days · Easy</p>
         <div class="dots" id="dots" role="tablist" aria-label="Stops"></div>
       </div>
 
       <div class="walk-hud" id="walkHud" aria-hidden="true">
-        <div class="w-title" id="walkTitle">Hidden Falls</div>
+        <div class="w-title" id="walkTitle">Alpine Lake</div>
         <div class="w-sub">Drag up to back out · next stop</div>
       </div>
 
@@ -393,11 +393,11 @@
 
     // === PARAMETERS ===
     const CARDS = [
-      { key: 'falls',    title: 'Hidden Falls',   sub: '3 days · Moderate', maxZ: 1.08, dolly: 0.56, focusNear: 0.22, driftX: 0.145, driftY: 0.042 },
-      { key: 'lake',     title: 'Alpine Lake',    sub: '4 days · Easy',     maxZ: 1.06, dolly: 0.56, focusNear: 0.20, driftX: 0.135, driftY: 0.038 },
-      { key: 'cliff',    title: 'Coastal Cliffs', sub: '5 days · Moderate', maxZ: 0.92, dolly: 0.58, focusNear: 0.28, driftX: 0.075, driftY: 0.026 },
-      { key: 'rooftops', title: 'Lisbon',         sub: '2 days · Easy',     maxZ: 0.88, dolly: 0.56, focusNear: 0.30, driftX: 0.075, driftY: 0.024 },
-      { key: 'dunes',    title: 'Sand Dunes',     sub: '4 days · Easy',     maxZ: 0.84, dolly: 0.54, focusNear: 0.28, driftX: 0.070, driftY: 0.022 }
+      { key: 'lake',     title: 'Alpine Lake',    sub: '4 days · Easy',     fgDist: 1.52, midDist: 2.08, bgDist: 2.80, dolly: 1.02, lateral: 0.20, yaw: -0.078, focusNear: 0.82 },
+      { key: 'falls',    title: 'Hidden Falls',   sub: '3 days · Moderate', fgDist: 1.35, midDist: 2.05, bgDist: 2.80, dolly: 0.52, lateral: 0.16, yaw: 0.075, focusNear: 0.72 },
+      { key: 'cliff',    title: 'Coastal Cliffs', sub: '5 days · Moderate', fgDist: 1.32, midDist: 2.00, bgDist: 2.80, dolly: 0.54, lateral: 0.17, yaw: 0.078, focusNear: 0.74 },
+      { key: 'rooftops', title: 'Lisbon',         sub: '2 days · Easy',     fgDist: 1.40, midDist: 2.05, bgDist: 2.80, dolly: 0.48, lateral: 0.14, yaw: 0.070, focusNear: 0.70 },
+      { key: 'dunes',    title: 'Sand Dunes',     sub: '4 days · Easy',     fgDist: 1.38, midDist: 2.05, bgDist: 2.80, dolly: 0.48, lateral: 0.14, yaw: 0.070, focusNear: 0.70 }
     ];
 
     const DRAG_DIST = 320;
@@ -411,15 +411,15 @@
     const Z0 = 2.60;
     const FOV_Y = 44 * Math.PI / 180;
     const TAN_HALF_FOV = Math.tan(FOV_Y * 0.5);
-    const MAX_DOF_PX = 4.0;
+    const MAX_DOF_PX = 2.4;
     const REC_LOOP_S = 7.5;
     const CLIP_3S = 3.0;
 
     // Phone layout constants (logical 390x844 units)
     const PHONE_W = 390;
     const PHONE_H = 844;
-    const CARD_W = 286;
-    const CARD_H = 468;
+    const CARD_W = 232;
+    const CARD_H = 400;
     const CARD_GAP = 18;
     const CARD_RADIUS = 28;
     const CARD_CENTER_Y = 382; // slightly above vertical center (422) for caption below
@@ -522,7 +522,7 @@
       recTime: 0,
       recModeKind: IS_REC3S ? '3s' : '7.5s',
       texturesReady: 0,
-      shownIndex: 0,
+      shownIndex: -1,
       autoIdleUntil: performance.now() + 1200,
     };
 
@@ -607,116 +607,82 @@
       return p;
     }
 
-    // --- PASS 1: 3D Displaced Depth-Mesh Shader ---
+    // --- PASS 1: three depth layers (background, mid, foreground) ---
     const MESH_VS = `#version 300 es
     precision highp float;
     layout(location = 0) in vec2 aUv;
 
-    uniform sampler2D uDepth;
     uniform float uZ0;
-    uniform float uMaxZ;
+    uniform float uLayerDist;
     uniform float uHalfW;
     uniform float uHalfH;
     uniform float uDolly;
-    uniform vec2 uCamOffset;
+    uniform vec2 uCamXY;
+    uniform float uYaw;
     uniform float uAspect;
     uniform float uTanHalfFov;
-    uniform float uReliefMix;
+    uniform float uMargin;
 
     out vec2 vUv;
-    out float vNear;
-    out float vGrad;
+    out float vLayerNear;
 
     void main() {
-      vec2 tx = vec2(1.0 / 384.0, 1.0 / 576.0) * 1.4;
-      float n0 = texture(uDepth, aUv).r;
-      float nL = texture(uDepth, clamp(aUv - vec2(tx.x, 0.0), 0.0, 1.0)).r;
-      float nR = texture(uDepth, clamp(aUv + vec2(tx.x, 0.0), 0.0, 1.0)).r;
-      float nD = texture(uDepth, clamp(aUv - vec2(0.0, tx.y), 0.0, 1.0)).r;
-      float nU = texture(uDepth, clamp(aUv + vec2(0.0, tx.y), 0.0, 1.0)).r;
-
-      float near = n0 * 0.50 + (nL + nR + nD + nU) * 0.125;
-      float grad = length(vec2(nR - nL, nU - nD));
-
-      // Projective inverse-depth placement:
-      // Every vertex lies along its rest-camera ray so progress=0 has zero distortion.
-      float zDepth = pow(clamp(near, 0.0, 1.0), 1.12) * uMaxZ * uReliefMix;
-      float restScale = (uZ0 - zDepth) / uZ0;
-
+      float dist0 = uLayerDist;
+      float sx = (aUv.x * 2.0 - 1.0) * uMargin;
+      float sy = (1.0 - aUv.y * 2.0) * uMargin;
       vec3 worldPos = vec3(
-        (aUv.x * 2.0 - 1.0) * uHalfW * restScale,
-        (1.0 - aUv.y * 2.0) * uHalfH * restScale,
-        zDepth
+        sx * uHalfW * (dist0 / uZ0),
+        sy * uHalfH * (dist0 / uZ0),
+        uZ0 - dist0
       );
 
-      // Camera dollies forward toward the scene and drifts gently laterally
-      vec3 camPos = vec3(uCamOffset.x, uCamOffset.y, uZ0 - uDolly);
-      // Aim subtly toward focal point so lateral drift feels spatial
-      vec3 lookTarget = vec3(uCamOffset.x * 0.18, uCamOffset.y * 0.18, -0.35);
-
-      vec3 fwd = normalize(lookTarget - camPos);
-      vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-      vec3 up = cross(right, fwd);
+      vec3 camPos = vec3(uCamXY.x, uCamXY.y, uZ0 - uDolly);
+      float cy = cos(uYaw);
+      float syaw = sin(uYaw);
+      vec3 fwd = vec3(syaw, 0.0, -cy);
+      vec3 right = vec3(cy, 0.0, syaw);
+      vec3 up = vec3(0.0, 1.0, 0.0);
 
       vec3 rel = worldPos - camPos;
       float vx = dot(rel, right);
       float vy = dot(rel, up);
-      float vz = dot(rel, fwd); // positive forward distance
+      float vz = dot(rel, fwd);
 
       float f = 1.0 / uTanHalfFov;
-      float nearClip = 0.08;
-      float farClip = 12.0;
-
+      float nearClip = 0.05;
+      float farClip = 16.0;
       float px = (vx * f / uAspect);
       float py = (vy * f);
       float pz = (vz * (farClip + nearClip) - 2.0 * farClip * nearClip) / (farClip - nearClip);
-
       gl_Position = vec4(px, py, pz, vz);
-      vUv = aUv;
-      vNear = near;
-      vGrad = grad;
+
+      // map margin-expanded quad back to texture uv
+      vUv = vec2(aUv.x, aUv.y);
+      vLayerNear = 0.0;
     }
     `;
 
     const MESH_FS = `#version 300 es
     precision highp float;
     in vec2 vUv;
-    in float vNear;
-    in float vGrad;
-
     uniform sampler2D uColor;
+    uniform float uLayerNear;
     uniform float uWalkAmt;
-
+    uniform float uUseAlpha;
+    uniform float uFogAmt;
     out vec4 fragColor;
-
     void main() {
-      vec3 col = texture(uColor, vUv).rgb;
-
-      // Detect disocclusion seams along steep depth boundaries and soften with mist + neighbor tap
-      float fw = fwidth(vNear);
-      float seam = smoothstep(0.06, 0.24, vGrad) * smoothstep(0.008, 0.042, fw) * uWalkAmt;
-      if (seam > 0.002) {
-        vec2 o = vec2(1.0 / 768.0, 1.0 / 1152.0) * (2.5 + seam * 4.0);
-        vec3 soft = (
-          texture(uColor, clamp(vUv + vec2(o.x, 0.0), 0.0, 1.0)).rgb +
-          texture(uColor, clamp(vUv - vec2(o.x, 0.0), 0.0, 1.0)).rgb +
-          texture(uColor, clamp(vUv + vec2(0.0, o.y), 0.0, 1.0)).rgb +
-          texture(uColor, clamp(vUv - vec2(0.0, o.y), 0.0, 1.0)).rgb
-        ) * 0.25;
-        col = mix(col, soft, seam * 0.72);
-      }
-
-      // Warm far atmospheric fog (#1A1714) for aerial perspective
+      vec2 uv = vUv;
+      vec4 tex = texture(uColor, clamp(uv, 0.001, 0.999));
+      float alpha = mix(1.0, tex.a, uUseAlpha);
+      if (alpha < 0.01) discard;
+      vec3 col = tex.rgb;
       vec3 fogColor = vec3(0.102, 0.090, 0.078);
-      float farFactor = pow(1.0 - clamp(vNear, 0.0, 1.0), 1.65);
-      float fogAmt = farFactor * 0.24 * uWalkAmt + seam * 0.22;
-      col = mix(col, fogColor, clamp(fogAmt, 0.0, 0.55));
-
-      // Subtle lens proximity shadow on closest foreground passing the edges
-      float closeEdge = smoothstep(0.76, 1.0, vNear) * uWalkAmt;
-      col *= (1.0 - closeEdge * 0.14);
-
-      fragColor = vec4(col, clamp(vNear, 0.0, 1.0));
+      float farFactor = 1.0 - clamp(uLayerNear, 0.0, 1.0);
+      col = mix(col, fogColor, clamp(farFactor * uFogAmt * uWalkAmt, 0.0, 0.62));
+      // Alpha channel stores layer nearness for DOF. Coverage uses discard + blend on RGB only.
+      if (alpha < 0.42) discard;
+      fragColor = vec4(col, uLayerNear);
     }
     `;
 
@@ -955,7 +921,7 @@
     }
 
     // Textures per card
-    const cardTextures = CARDS.map(() => ({ color: null, depth: null, loaded: false }));
+    const cardTextures = CARDS.map(() => ({ color: null, depth: null, bg: null, mid: null, fg: null, loaded: false }));
 
     function makeTexture(img) {
       const tex = gl.createTexture();
@@ -980,12 +946,18 @@
     }
 
     Promise.all(CARDS.map(async (c, i) => {
-      const [cImg, dImg] = await Promise.all([
+      const [cImg, dImg, bgImg, midImg, fgImg] = await Promise.all([
         loadImage('assets/' + c.key + '.webp'),
-        loadImage('assets/' + c.key + '-d.webp')
+        loadImage('assets/' + c.key + '-d.webp'),
+        loadImage('assets/' + c.key + '-bg.webp'),
+        loadImage('assets/' + c.key + '-mid.webp'),
+        loadImage('assets/' + c.key + '-fg.webp')
       ]);
       cardTextures[i].color = makeTexture(cImg);
       cardTextures[i].depth = makeTexture(dImg);
+      cardTextures[i].bg = makeTexture(bgImg);
+      cardTextures[i].mid = makeTexture(midImg);
+      cardTextures[i].fg = makeTexture(fgImg);
       cardTextures[i].loaded = true;
       state.texturesReady++;
       if (state.texturesReady === CARDS.length) {
@@ -998,18 +970,21 @@
 
     // Uniform locations
     const uMesh = {
-      uDepth: gl.getUniformLocation(meshProg, 'uDepth'),
       uColor: gl.getUniformLocation(meshProg, 'uColor'),
       uZ0: gl.getUniformLocation(meshProg, 'uZ0'),
-      uMaxZ: gl.getUniformLocation(meshProg, 'uMaxZ'),
+      uLayerDist: gl.getUniformLocation(meshProg, 'uLayerDist'),
       uHalfW: gl.getUniformLocation(meshProg, 'uHalfW'),
       uHalfH: gl.getUniformLocation(meshProg, 'uHalfH'),
       uDolly: gl.getUniformLocation(meshProg, 'uDolly'),
-      uCamOffset: gl.getUniformLocation(meshProg, 'uCamOffset'),
+      uCamXY: gl.getUniformLocation(meshProg, 'uCamXY'),
+      uYaw: gl.getUniformLocation(meshProg, 'uYaw'),
       uAspect: gl.getUniformLocation(meshProg, 'uAspect'),
       uTanHalfFov: gl.getUniformLocation(meshProg, 'uTanHalfFov'),
-      uReliefMix: gl.getUniformLocation(meshProg, 'uReliefMix'),
+      uMargin: gl.getUniformLocation(meshProg, 'uMargin'),
+      uLayerNear: gl.getUniformLocation(meshProg, 'uLayerNear'),
       uWalkAmt: gl.getUniformLocation(meshProg, 'uWalkAmt'),
+      uUseAlpha: gl.getUniformLocation(meshProg, 'uUseAlpha'),
+      uFogAmt: gl.getUniformLocation(meshProg, 'uFogAmt'),
     };
     const uComp = {
       uScene: gl.getUniformLocation(compProg, 'uScene'),
@@ -1215,113 +1190,119 @@
       }
     });
 
-    // === DETERMINISTIC TIMELINES FOR ?rec (7.5s seamless loop) AND ?rec3s (3.0s designer clip) ===
-    // 3s designer clip:
-    //   frame 0: card already opened to 0.30
-    //   0.0 - 1.6s: dolly in (0.30 -> 1.0)
-    //   1.6 - 2.2s: slow drift in the space
-    //   2.2 - 3.0s: back out landing directly on next card (Alpine Lake)
+    // === DETERMINISTIC TIMELINES ===
+    // Lateral arc follows progress only, so exit retraces the same path.
+    function arcAmount(p) {
+      return smoothstep(0.40, 1.0, p);
+    }
+
+    // 3s clip:
+    //   frame 0: progress 0.20, card lifted, rounded, side cards and caption visible
+    //   0.0-0.6s: card opens to fill the phone
+    //   0.6-1.8s: walk into the scene, near rocks part toward the edges
+    //   1.8-2.3s: slow drift
+    //   2.3-3.0s: back out and land on the next stop
     function setClip3sTime(t) {
       state.recActive = true;
       state.recModeKind = '3s';
       t = clamp(t, 0, CLIP_3S);
       state.recTime = t;
 
-      if (t <= 1.6) {
-        const u = easeInOutCubic(t / 1.6);
-        state.progress = lerp(0.30, 1.0, u);
+      if (t <= 0.6) {
+        const u = easeInOutCubic(t / 0.6);
+        state.progress = lerp(0.20, 0.35, u);
         state.carouselPos = 0;
-        state.camDriftX = Math.sin(u * Math.PI * 0.5) * 0.35;
-        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.18;
-      } else if (t <= 2.2) {
-        const u = (t - 1.6) / 0.6;
+      } else if (t <= 1.8) {
+        const u = easeInOutCubic((t - 0.6) / 1.2);
+        state.progress = lerp(0.35, 1.0, u);
+        state.carouselPos = 0;
+      } else if (t <= 2.3) {
         state.progress = 1.0;
         state.carouselPos = 0;
-        // Slow smooth drift across the canyon
-        state.camDriftX = lerp(0.35, -0.55, easeInOutCubic(u));
-        state.camDriftY = lerp(0.18, -0.22, easeInOutCubic(u));
       } else {
-        const u = (t - 2.2) / 0.8;
-        const backU = easeInOutCubic(u);
-        state.progress = lerp(1.0, 0.0, backU);
-        // As card closes back from 0.42 -> 0, glide directly onto next card (index 1: Alpine Lake)
-        const switchU = smoothstep(0.45, 0.96, u);
+        const u = (t - 2.3) / 0.7;
+        state.progress = lerp(1.0, 0.0, easeInOutCubic(u));
+        const switchU = smoothstep(0.42, 0.96, u);
         state.carouselPos = lerp(0, 1, easeOutCubic(switchU));
-        state.camDriftX = lerp(-0.55, 0.0, smoothstep(0.0, 0.55, u));
-        state.camDriftY = lerp(-0.22, 0.0, smoothstep(0.0, 0.55, u));
       }
+      const driftU = t <= 1.8 ? 0 : (t <= 2.3 ? easeInOutCubic((t - 1.8) / 0.5) : 1 - smoothstep(2.3, 2.75, t));
+      state.camDriftX = driftU;
+      state.camDriftY = driftU * 0.35;
       state.activeIndex = mod(Math.round(state.carouselPos), CARDS.length);
       updateCaptionDOM(state.carouselPos);
       renderFrame();
     }
 
-    // 7.5s seamless loop (t = 0 identical to t = 7.5, frame 0 at progress = 0.30 on Hidden Falls)
+    // 7.5s seamless loop. Frame 0 = progress 0.20 on Alpine Lake, card still a card, depth already separating.
     function setRecTime(t) {
       state.recActive = true;
       state.recModeKind = '7.5s';
       t = ((t % REC_LOOP_S) + REC_LOOP_S) % REC_LOOP_S;
       state.recTime = t;
 
-      if (t < 1.6) {
-        // Hidden Falls: 0.30 -> 1.0 dolly in
-        const u = easeInOutCubic(t / 1.6);
-        state.progress = lerp(0.30, 1.0, u);
+      let driftU = 0;
+      if (t < 0.55) {
+        const u = easeInOutCubic(t / 0.55);
+        state.progress = lerp(0.20, 0.35, u);
         state.carouselPos = 0;
-        state.camDriftX = Math.sin(u * Math.PI * 0.5) * 0.38;
-        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.16;
-      } else if (t < 2.3) {
-        // Hidden Falls: slow drift
-        const u = easeInOutCubic((t - 1.6) / 0.7);
+      } else if (t < 1.85) {
+        const u = easeInOutCubic((t - 0.55) / 1.3);
+        state.progress = lerp(0.35, 1.0, u);
+        state.carouselPos = 0;
+      } else if (t < 2.45) {
         state.progress = 1.0;
         state.carouselPos = 0;
-        state.camDriftX = lerp(0.38, -0.52, u);
-        state.camDriftY = lerp(0.16, -0.20, u);
-      } else if (t < 3.2) {
-        // Back out landing on Alpine Lake (index 1)
-        const u = (t - 2.3) / 0.9;
+        driftU = easeInOutCubic((t - 1.85) / 0.6);
+      } else if (t < 3.35) {
+        const u = (t - 2.45) / 0.9;
         state.progress = lerp(1.0, 0.0, easeInOutCubic(u));
-        state.carouselPos = lerp(0, 1, easeOutCubic(smoothstep(0.45, 0.95, u)));
-        state.camDriftX = lerp(-0.52, 0.0, smoothstep(0.0, 0.55, u));
-        state.camDriftY = lerp(-0.20, 0.0, smoothstep(0.0, 0.55, u));
-      } else if (t < 3.65) {
-        // Crisp pause on Alpine Lake card
+        state.carouselPos = lerp(0, 1, easeOutCubic(smoothstep(0.42, 0.96, u)));
+        driftU = 1 - smoothstep(0.0, 0.45, u);
+      } else if (t < 3.75) {
         state.progress = 0.0;
         state.carouselPos = 1.0;
-        state.camDriftX = 0;
-        state.camDriftY = 0;
-      } else if (t < 5.05) {
-        // Walk into Alpine Lake (0 -> 1)
-        const u = easeInOutCubic((t - 3.65) / 1.4);
+      } else if (t < 5.15) {
+        const u = easeInOutCubic((t - 3.75) / 1.4);
         state.progress = u;
         state.carouselPos = 1.0;
-        state.camDriftX = Math.sin(u * Math.PI * 0.5) * -0.35;
-        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.15;
       } else if (t < 5.7) {
-        // Slow drift at Alpine Lake
-        const u = easeInOutCubic((t - 5.05) / 0.65);
         state.progress = 1.0;
         state.carouselPos = 1.0;
-        state.camDriftX = lerp(-0.35, 0.48, u);
-        state.camDriftY = lerp(0.15, -0.18, u);
-      } else if (t < 6.65) {
-        // Back out & return smoothly to Hidden Falls (index 0)
-        const u = (t - 5.7) / 0.95;
+        driftU = easeInOutCubic((t - 5.15) / 0.55);
+      } else if (t < 6.6) {
+        const u = (t - 5.7) / 0.9;
         state.progress = lerp(1.0, 0.0, easeInOutCubic(u));
-        state.carouselPos = lerp(1.0, 0.0, easeOutCubic(smoothstep(0.45, 0.96, u)));
-        state.camDriftX = lerp(0.48, 0.0, smoothstep(0.0, 0.55, u));
-        state.camDriftY = lerp(-0.18, 0.0, smoothstep(0.0, 0.55, u));
+        state.carouselPos = lerp(1.0, 0.0, easeOutCubic(smoothstep(0.42, 0.96, u)));
+        driftU = 1 - smoothstep(0.0, 0.45, u);
       } else {
-        // 6.65 -> 7.5: reopen Hidden Falls from 0.0 -> 0.30 so t=7.5 matches t=0.0 exactly
-        const u = easeInOutCubic((t - 6.65) / 0.85);
-        state.progress = lerp(0.0, 0.30, u);
+        const u = easeInOutCubic((t - 6.6) / 0.9);
+        state.progress = lerp(0.0, 0.20, u);
         state.carouselPos = 0.0;
-        state.camDriftX = 0;
-        state.camDriftY = 0;
       }
-
+      state.camDriftX = driftU;
+      state.camDriftY = driftU * 0.3;
       state.activeIndex = mod(Math.round(state.carouselPos), CARDS.length);
       updateCaptionDOM(state.carouselPos);
       renderFrame();
+    }
+
+    function drawLayer(tex, dist, nearVal, useAlpha, fogAmt, halfW, halfH, dolly, camX, camY, yaw, aspect, walkAmt) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(uMesh.uColor, 0);
+      gl.uniform1f(uMesh.uLayerDist, dist);
+      gl.uniform1f(uMesh.uLayerNear, nearVal);
+      gl.uniform1f(uMesh.uUseAlpha, useAlpha);
+      gl.uniform1f(uMesh.uFogAmt, fogAmt);
+      gl.uniform1f(uMesh.uHalfW, halfW);
+      gl.uniform1f(uMesh.uHalfH, halfH);
+      gl.uniform1f(uMesh.uDolly, dolly);
+      gl.uniform2f(uMesh.uCamXY, camX, camY);
+      gl.uniform1f(uMesh.uYaw, yaw);
+      gl.uniform1f(uMesh.uAspect, aspect);
+      gl.uniform1f(uMesh.uWalkAmt, walkAmt);
+      gl.uniform1f(uMesh.uMargin, 1.0);
+      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0);
     }
 
     // === RENDER FRAME ===
@@ -1329,21 +1310,20 @@
       if (state.texturesReady < CARDS.length) return;
       resize();
 
-      const p = state.progress;
-      const openT = reducedMotion ? smoothstep(0, 1, p) : clamp(p / OPEN_END, 0, 1);
-      // Slight early depth engagement at progress 0.20..0.35 so frame 0 (0.30) already reveals depth!
-      const walkAmt = reducedMotion ? 0 : smoothstep(0.18, 1.0, p);
-      const dollyEase = reducedMotion ? 0 : Math.pow(walkAmt, 1.15);
+      const p = clamp(state.progress, 0, 1.08);
+      const openT = reducedMotion ? smoothstep(0, 1, p) : Math.pow(clamp(p / OPEN_END, 0, 1), 1.5);
+      // Depth starts early so progress 0.20 already shows separation, and grows through the walk.
+      const walkAmt = reducedMotion ? 0 : smoothstep(0.02, 1.0, p);
+      const dollyEase = walkAmt;
 
       const cPos = state.carouselPos;
       const baseIdx = Math.round(cPos);
-      const frac = cPos - baseIdx; // -0.5..0.5
+      const frac = cPos - baseIdx;
       const heroIdx = mod(baseIdx, CARDS.length);
       const leftIdx = mod(baseIdx - 1, CARDS.length);
       const rightIdx = mod(baseIdx + 1, CARDS.length);
       const card = CARDS[heroIdx];
 
-      // Scale layout from 390x844 reference to actual stage dimensions
       const sx = logicalW / PHONE_W;
       const sy = logicalH / PHONE_H;
       const s = Math.min(sx, sy);
@@ -1356,68 +1336,55 @@
 
       const fullHalfW = logicalW * 0.5;
       const fullHalfH = logicalH * 0.5;
-      const fullCx = logicalW * 0.5;
-      const fullCy = logicalH * 0.5;
-
-      const heroCx = lerp(restCx, fullCx, openT);
-      const heroCy = lerp(restCy, fullCy, openT);
+      const heroCx = lerp(restCx, logicalW * 0.5, openT);
+      const heroCy = lerp(restCy, logicalH * 0.5, openT);
       const heroHalfW = lerp(restHalfW, fullHalfW, openT);
       const heroHalfH = lerp(restHalfH, fullHalfH, openT);
       const heroRadius = lerp(CARD_RADIUS * s, 0.0, openT);
 
-      // Neighbor rects slide outward as hero opens
-      const spreadOut = openT * 130 * s;
+      // Keep side cards visible while the hero is still a card.
+      const spreadOut = smoothstep(0.55, 1.0, openT) * 90 * s;
       const nHalfW = restHalfW * 0.90;
       const nHalfH = restHalfH * 0.90;
       const leftCx = restCx - stepPx - spreadOut;
       const rightCx = restCx + stepPx + spreadOut;
-      const neighborAlpha = 1.0 - smoothstep(0.0, 0.65, openT);
+      const neighborAlpha = 1.0 - smoothstep(0.72, 1.0, openT);
 
-      // --- PASS 1: Render 3D Displaced Mesh to FBO ---
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, fboW, fboH);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LESS);
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
       gl.clearColor(0.078, 0.078, 0.086, 0.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       gl.useProgram(meshProg);
       gl.bindVertexArray(meshVao);
 
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[heroIdx].color);
-      gl.uniform1i(uMesh.uColor, 0);
-
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[heroIdx].depth);
-      gl.uniform1i(uMesh.uDepth, 1);
-
       const phoneAspect = logicalW / logicalH;
       const imgAspect = 2.0 / 3.0;
       const halfH = Z0 * TAN_HALF_FOV;
-      // Cover the phone viewport with the 2:3 photo mesh so horizontal edges have generous margin
       const halfW = halfH * Math.max(imgAspect, phoneAspect);
 
-      const driftX = (state.camDriftX + (state.recActive ? 0 : state.pointerTiltX * 0.25)) * card.driftX * (0.35 + 0.65 * walkAmt);
-      const driftY = (state.camDriftY - (state.recActive ? 0 : state.pointerTiltY * 0.18)) * card.driftY * (0.35 + 0.65 * walkAmt);
+      const arc = reducedMotion ? 0 : arcAmount(p);
+      const drift = state.recActive ? state.camDriftX * 0.35 : 0;
+      const tilt = state.recActive ? 0 : state.pointerTiltX * 0.18;
+      const camX = (arc + drift * arc) * card.lateral + tilt * card.lateral * walkAmt;
+      const camY = (state.camDriftY * 0.02) * arc;
+      const yaw = arc * card.yaw;
+      const dolly = card.dolly * dollyEase;
 
       gl.uniform1f(uMesh.uZ0, Z0);
-      gl.uniform1f(uMesh.uMaxZ, card.maxZ);
-      gl.uniform1f(uMesh.uHalfW, halfW);
-      gl.uniform1f(uMesh.uHalfH, halfH);
-      gl.uniform1f(uMesh.uDolly, card.dolly * dollyEase);
-      gl.uniform2f(uMesh.uCamOffset, driftX, driftY);
-      gl.uniform1f(uMesh.uAspect, phoneAspect);
       gl.uniform1f(uMesh.uTanHalfFov, TAN_HALF_FOV);
-      gl.uniform1f(uMesh.uReliefMix, reducedMotion ? 0.0 : 1.0);
-      gl.uniform1f(uMesh.uWalkAmt, walkAmt);
 
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0);
+      // back to front
+      drawLayer(cardTextures[heroIdx].bg, card.bgDist, 0.10, 0.0, 0.55, halfW, halfH, dolly, camX, camY, yaw, phoneAspect, walkAmt);
+      drawLayer(cardTextures[heroIdx].mid, card.midDist, 0.48, 1.0, 0.22, halfW, halfH, dolly, camX, camY, yaw, phoneAspect, walkAmt);
+      drawLayer(cardTextures[heroIdx].fg, card.fgDist, 0.92, 1.0, 0.0, halfW, halfH, dolly, camX, camY, yaw, phoneAspect, walkAmt);
 
-      // --- PASS 2: Full-Screen Composite + Optical DOF + Rounded Card Portal ---
+      gl.disable(gl.BLEND);
+
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.disable(gl.DEPTH_TEST);
 
       gl.useProgram(compProg);
       gl.bindVertexArray(compVao);
@@ -1440,7 +1407,7 @@
       gl.uniform1f(uComp.uHeroRadius, heroRadius);
       gl.uniform1f(uComp.uOpenT, openT);
       gl.uniform1f(uComp.uWalkAmt, walkAmt);
-      gl.uniform1f(uComp.uFocusNear, lerp(0.56, card.focusNear, walkAmt));
+      gl.uniform1f(uComp.uFocusNear, lerp(0.55, card.focusNear, walkAmt));
       gl.uniform1f(uComp.uMaxDofPx, reducedMotion ? 0.0 : MAX_DOF_PX);
       gl.uniform4f(uComp.uLeftRect, leftCx, restCy, nHalfW, nHalfH);
       gl.uniform4f(uComp.uRightRect, rightCx, restCy, nHalfW, nHalfH);
@@ -1449,14 +1416,14 @@
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      // Sync DOM overlays cleanly with transform & opacity only
-      const textFade = 1.0 - smoothstep(0.0, OPEN_END * 0.85, p);
+      // Caption stays visible while the card is still a card, then fades as it fills the phone.
+      const textFade = 1.0 - smoothstep(0.16, 0.36, p);
       captionWrap.style.opacity = textFade.toFixed(3);
-      captionWrap.style.transform = 'translate3d(0,' + ((1 - textFade) * 16).toFixed(1) + 'px,0)';
+      captionWrap.style.transform = 'translate3d(0,' + ((1 - textFade) * 14).toFixed(1) + 'px,0)';
       topEyebrow.style.opacity = textFade.toFixed(3);
-      topEyebrow.style.transform = 'translate3d(0,' + ((1 - textFade) * -10).toFixed(1) + 'px,0)';
+      topEyebrow.style.transform = 'translate3d(0,' + ((1 - textFade) * -8).toFixed(1) + 'px,0)';
 
-      const hudFade = smoothstep(0.72, 0.98, p);
+      const hudFade = smoothstep(0.78, 0.98, p);
       walkHud.style.opacity = hudFade.toFixed(3);
       walkHud.style.transform = 'translate3d(0,' + ((1 - hudFade) * 10).toFixed(1) + 'px,0)';
     }
