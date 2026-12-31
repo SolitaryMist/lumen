@@ -1,0 +1,15 @@
+{
+  "id": "031-caustic",
+  "number": "031",
+  "title": "Caustic",
+  "subtitle": "Blank glass wallet cards whose refracted caustics focus into digits on the table.",
+  "subtitle_zh": "空白玻璃会员卡，穿过卡面的光在桌面聚出卡号与等级。",
+  "date": "2026-12-31",
+  "tags": [
+    "caustics",
+    "optics",
+    "glass",
+    "wallet",
+    "webgl2"
+  ]
+}
