@@ -222,8 +222,16 @@
     .hud-hint.hidden {
       opacity: 0;
     }
-    .hud-bottom.has-caption .hud-hint {
+    .hud-bottom.has-caption .hud-hint,
+    .hud-bottom.card-open .hud-hint {
       opacity: 0;
+    }
+    .hud-bottom.card-open .hud-place,
+    .hud-bottom.card-open .hud-meta,
+    .hud-bottom.card-open .hud-hint {
+      opacity: 0;
+      visibility: hidden;
+      transition: none;
     }
 
     .fallback {
@@ -295,10 +303,10 @@
 
     /* ── Central parameters ────────────────────────────────────────────── */
     const PARAMS = {
-      cardW: 0.78,
-      cardH: 0.92,
+      cardW: 0.72,
+      cardH: 0.86,
       slabDepth: 0.036,
-      stemRadius: 0.014,
+      stemRadius: 0.017,
       lightY: 2.25,
       lightColor: [1.0, 0.945, 0.863],     // Warm white #FFF1DC
       amberHex: "#FFB547",                 // Single amber element: favorite dot on open card
@@ -307,19 +315,20 @@
       dampingRatio: 0.7,
       rankDelaySec: 0.040,                 // 40ms * distance rank
       dwellThresholdSec: 0.60,             // >= 600ms opens card
-      openRadius: 1.32,
-      leaveRadius: 1.62,
+      openRadius: 1.10,
+      leaveRadius: 1.45,
       openSpringK: 155,
       openSpringD: 21.5,
-      openHeroPos: [0.0, 1.02, 3.0],
-      openScale: 1.92,
-      restPitch: 0.38,
-      maxYaw: 0.86,
+      openHeroPos: [0.0, 0.96, 3.2],
+      openScale: 1.86,
+      restPitch: 0.34,
+      maxYaw: 0.72,
       maxPitchUp: 0.46,
       maxPitchDown: -0.52,
       shadowSizeDesktop: 1024,
       shadowSizeMobile: 512,
       dprCap: 2,
+      haloDiameterPx: 120,
       ambientFloor: 0.12,                  // dim fill for distant and backlit cards
       lightAttenK: 0.13,
       historyLen: 64,
@@ -333,20 +342,20 @@
       rooftops: "assets/rooftops.jpg",
     };
 
-    // 3 staggered columns x 4 rows in depth (back to front)
+    // Three depth layers: back, middle and front, with four staggered prints each.
     const CARDS_DATA = [
-      { x: -1.08, z: -1.80, stemH: 3.25, photo: "cliff",    crop: [0.00, 0.08, 1.00, 0.82], grade: "warm",   place: "Coastal Cliffs", date: "Nov 18, 2026", note: "35mm · f/2.0 · 18:12", fav: true  },
-      { x: 0.00, z: -1.80, stemH: 3.29, photo: "lake",     crop: [0.00, 0.10, 1.00, 0.80], grade: "slate",  place: "Alpine Lake",    date: "Nov 04, 2026", note: "50mm · f/2.8 · 17:45", fav: false },
-      { x: 1.08, z: -1.80, stemH: 3.22, photo: "dunes",    crop: [0.00, 0.12, 1.00, 0.78], grade: "dusk",   place: "Sand Dunes",     date: "Oct 29, 2026", note: "28mm · f/4.0 · 18:30", fav: true  },
-      { x: -1.02, z: -0.70, stemH: 2.22, photo: "falls",    crop: [0.00, 0.10, 1.00, 0.80], grade: "mist",   place: "Hidden Falls",   date: "Oct 21, 2026", note: "35mm · f/2.4 · 16:50", fav: false },
-      { x: 0.00, z: -0.70, stemH: 2.26, photo: "rooftops", crop: [0.00, 0.10, 1.00, 0.80], grade: "night",  place: "Lisbon",         date: "Oct 14, 2026", note: "40mm · f/1.8 · 21:40", fav: true  },
-      { x: 1.02, z: -0.70, stemH: 2.19, photo: "cliff",    crop: [0.08, 0.34, 0.84, 0.60], grade: "silver", place: "Basalt Cove",    date: "Oct 03, 2026", note: "50mm · f/2.0 · 19:05", fav: false },
-      { x: -0.96, z: 0.40, stemH: 1.18, photo: "dunes",    crop: [0.12, 0.38, 0.78, 0.56], grade: "noir",   place: "Dusk Basin",     date: "Sep 26, 2026", note: "35mm · f/2.8 · 18:55", fav: false },
-      { x: 0.00, z: 0.40, stemH: 1.22, photo: "lake",     crop: [0.10, 0.36, 0.82, 0.58], grade: "warm",   place: "Still Water",    date: "Sep 19, 2026", note: "28mm · f/2.0 · 17:30", fav: true  },
-      { x: 0.96, z: 0.40, stemH: 1.15, photo: "rooftops", crop: [0.14, 0.28, 0.76, 0.56], grade: "slate",  place: "North Terrace",  date: "Sep 11, 2026", note: "50mm · f/1.8 · 22:10", fav: false },
-      { x: -0.90, z: 1.50, stemH: 0.15, photo: "falls",    crop: [0.10, 0.32, 0.80, 0.58], grade: "silver", place: "Mist Ridge",     date: "Aug 30, 2026", note: "35mm · f/2.8 · 16:15", fav: false },
-      { x: 0.00, z: 1.50, stemH: 0.19, photo: "cliff",    crop: [0.06, 0.04, 0.86, 0.60], grade: "dusk",   place: "Tidal Shelf",    date: "Aug 22, 2026", note: "40mm · f/2.0 · 19:20", fav: true  },
-      { x: 0.90, z: 1.50, stemH: 0.12, photo: "dunes",    crop: [0.04, 0.08, 0.88, 0.60], grade: "mist",   place: "Quiet Horizon",  date: "Aug 14, 2026", note: "50mm · f/4.0 · 18:40", fav: false },
+      { x: -1.269, z: -2.1, stemH: 3.338, scale: 0.94, layer: 0, photo: "cliff",    crop: [0.00, 0.08, 1.00, 0.82], grade: "warm",   place: "Coastal Cliffs", date: "Nov 18, 2026", note: "35mm · f/2.0 · 18:12", fav: true  },
+      { x: -0.424, z: -1.9, stemH: 2.635, scale: 0.94, layer: 0, photo: "lake",     crop: [0.00, 0.10, 1.00, 0.80], grade: "slate",  place: "Alpine Lake",    date: "Nov 04, 2026", note: "50mm · f/2.8 · 17:45", fav: false },
+      { x: 0.422, z: -2.08, stemH: 3.341, scale: 0.94, layer: 0, photo: "dunes",    crop: [0.00, 0.12, 1.00, 0.78], grade: "dusk",   place: "Sand Dunes",     date: "Oct 29, 2026", note: "28mm · f/4.0 · 18:30", fav: true  },
+      { x: 1.276, z: -1.94, stemH: 2.627, scale: 0.94, layer: 0, photo: "falls",    crop: [0.00, 0.10, 1.00, 0.80], grade: "mist",   place: "Hidden Falls",   date: "Oct 21, 2026", note: "35mm · f/2.4 · 16:50", fav: false },
+      { x: -1.15, z: -0.1, stemH: 1.927, scale: 0.87, layer: 1, photo: "rooftops", crop: [0.00, 0.10, 1.00, 0.80], grade: "night",  place: "Lisbon",         date: "Oct 14, 2026", note: "40mm · f/1.8 · 21:40", fav: true  },
+      { x: -0.386, z: 0.1, stemH: 1.3, scale: 0.87, layer: 1, photo: "cliff",    crop: [0.08, 0.34, 0.84, 0.60], grade: "silver", place: "Basalt Cove",    date: "Oct 03, 2026", note: "50mm · f/2.0 · 19:05", fav: false },
+      { x: 0.385, z: -0.08, stemH: 1.932, scale: 0.87, layer: 1, photo: "dunes",    crop: [0.12, 0.38, 0.78, 0.56], grade: "noir",   place: "Dusk Basin",     date: "Sep 26, 2026", note: "35mm · f/2.8 · 18:55", fav: false },
+      { x: 1.155, z: 0.06, stemH: 1.287, scale: 0.87, layer: 1, photo: "lake",     crop: [0.10, 0.36, 0.82, 0.58], grade: "warm",   place: "Still Water",    date: "Sep 19, 2026", note: "28mm · f/2.0 · 17:30", fav: true  },
+      { x: -1, z: 1.9, stemH: 0.935, scale: 0.785, layer: 2, photo: "rooftops", crop: [0.14, 0.28, 0.76, 0.56], grade: "slate",  place: "North Terrace",  date: "Sep 11, 2026", note: "50mm · f/1.8 · 22:10", fav: false },
+      { x: -0.335, z: 2.1, stemH: 0.402, scale: 0.785, layer: 2, photo: "falls",    crop: [0.10, 0.32, 0.80, 0.58], grade: "silver", place: "Mist Ridge",     date: "Aug 30, 2026", note: "35mm · f/2.8 · 16:15", fav: false },
+      { x: 0.335, z: 1.92, stemH: 0.944, scale: 0.785, layer: 2, photo: "cliff",    crop: [0.02, 0.22, 0.92, 0.74], grade: "dusk",   place: "Tidal Shelf",    date: "Aug 22, 2026", note: "40mm · f/2.0 · 19:20", fav: true  },
+      { x: 1.003, z: 2.06, stemH: 0.382, scale: 0.785, layer: 2, photo: "dunes",    crop: [0.04, 0.08, 0.88, 0.60], grade: "mist",   place: "Quiet Horizon",  date: "Aug 14, 2026", note: "50mm · f/4.0 · 18:40", fav: false },
     ];
 
     const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -549,6 +558,8 @@
         "uniform float uOpenBoost;",
         "uniform float uTexelSize;",
         "uniform int uIsStem;",
+        "uniform vec3 uHalo;",
+        "uniform float uFrontRow;",
         "out vec4 fragColor;",
         "float sampleShadow(vec4 sc) {",
         "  vec3 p = sc.xyz / sc.w;",
@@ -594,17 +605,32 @@
         "  float facing = uIsStem == 1 ? 0.7 : smoothstep(-0.35, 0.65, dot(N, L));",
         "  float direct = max(ndl, facing * 0.78);",
         "  float spec = pow(max(dot(N, H), 0.0), specPow) * specAmp * smoothstep(0.0, 0.15, ndl);",
-        "  float distGlow = 1.0 / (1.0 + 0.30 * dist * dist);",
+        "  float haloDist = length(gl_FragCoord.xy - uHalo.xy) / max(uHalo.z, 1.0);",
+        "  float halo = 1.0 - smoothstep(0.0, 1.65, haloDist);",
+        "  halo *= halo;",
         "  vec3 warm = vec3(1.0, 0.91, 0.78);",
         "  float fill = uAmbient + 0.08;",
         "  vec3 lit = baseCol * (vec3(fill) + warm * direct * att * sh * 2.05) + warm * (spec * att * sh * 0.65);",
-        "  if (uIsStem == 1) lit = baseCol * (0.24 + 1.35 * att) * warm;",
+        "  if (uIsStem == 1) {",
+        "    lit = baseCol * (0.40 + 1.10 * att) * warm + warm * halo * (0.38 + 0.20 * max(N.y, 0.0));",
+        "  } else if (vFace > 1.5) {",
+        "    lit += warm * (0.06 + halo * 0.58);",
+        "  } else if (vFace < 0.5) {",
+        "    vec2 edgeDist = min(vUv, vec2(1.0) - vUv);",
+        "    float rimEdge = 1.0 - smoothstep(0.008, 0.038, min(edgeDist.x, edgeDist.y));",
+        "    lit += warm * rimEdge * halo * 0.52;",
+        "    lit += baseCol * warm * halo * 0.24;",
+        "  }",
         "  if (uIsStem == 0 && vFace > 0.5 && vFace < 1.5 && uOpenBoost > 0.01) {",
         "    lit = mix(lit, baseCol * 0.96, clamp(uOpenBoost * 1.15, 0.0, 1.0));",
         "  }",
         "  lit = lit / (vec3(1.0) + lit * 0.18);",
         "  if (uIsStem == 0 && vFace > 0.5 && vFace < 1.5 && uOpenBoost > 0.01) {",
         "    lit = mix(lit, min(baseCol, vec3(0.93)), clamp((uOpenBoost - 0.25) / 0.65, 0.0, 1.0));",
+        "  }",
+        "  if (uIsStem == 0 && vFace < 0.5 && uFrontRow > 0.5) {",
+        "    vec3 frontMin = vec3(0.158, 0.153, 0.151) + baseCol * 0.34;",
+        "    lit = max(lit, frontMin);",,
         "  }",
         "  lit = min(lit, vec3(0.945));",
         "  fragColor = vec4(lit, 1.0);",
@@ -676,7 +702,7 @@
         "  float ndl = max(dot(N, L), 0.0);",
         "  float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.16 * att;",
         "  float vig = smoothstep(9.0, 1.5, length(vWorldPos.xz));",
-        "  vec3 col = floorCol * (0.65 + ndl * att * 2.25 * sh * contact * uLightColor) + uLightColor * spec * sh * contact;",
+        "  vec3 col = floorCol * (0.80 + ndl * att * 3.20 * sh * contact * uLightColor) + uLightColor * spec * sh * contact;",
         "  col = mix(vec3(0.043, 0.043, 0.047), col, vig);",
         "  fragColor = vec4(col, 1.0);",
         "}",
@@ -710,10 +736,10 @@
         "void main() {",
         "  float r = length(vUv);",
         "  if (r > 1.0) discard;",
-        "  float core = 1.0 - smoothstep(0.19, 0.28, r);",
-        "  float halo = exp(-r * r * 7.0) * (1.0 - smoothstep(0.55, 1.0, r));",
-        "  float alpha = max(core, halo * 0.25) * uOpacity;",
-        "  vec3 col = mix(vec3(239.0, 218.0, 188.0), vec3(242.0, 230.0, 209.0), core) / 255.0;",
+        "  float core = 1.0 - smoothstep(0.075, 0.115, r);",
+        "  float halo = pow(max(1.0 - r, 0.0), 1.45);",
+        "  float alpha = max(core, halo * 0.40) * uOpacity;",
+        "  vec3 col = mix(vec3(242.0, 215.0, 176.0), vec3(242.0, 230.0, 209.0), core) / 255.0;",
         "  fragColor = vec4(col, alpha);",
         "}"
       ].join("\n")
@@ -990,7 +1016,7 @@
     const cards = CARDS_DATA.map((d, i) => ({
       idx: i,
       data: d,
-      yaw: 0.70,
+      yaw: 0.60,
       yawVel: 0,
       awake: false,
       pitch: PARAMS.restPitch,
@@ -1043,24 +1069,35 @@
 
     /* ── Light State & History Ring Buffer (for 40ms * rank delay) ─────── */
     const light = {
-      x: reducedMotion ? -0.025 : -1.20,
+      x: reducedMotion ? -1.10 : -1.30,
       y: PARAMS.lightY,
-      z: -0.70,
-      tx: reducedMotion ? -0.025 : -1.20,
-      tz: -0.70,
+      z: reducedMotion ? 0.28 : 0.0,
+      tx: reducedMotion ? -1.10 : -1.30,
+      tz: reducedMotion ? 0.28 : 0.0,
       vx: 0,
       vz: 0,
       gyroX: 0,
       gyroZ: 0,
     };
 
-    function fieldHeight(z) {
-      const t = Math.max(0, Math.min(1, (1.5 - z) / 3.3));
-      return 0.15 + t * (3.25 - 0.15) + PARAMS.cardH * 0.5;
+    function fieldHeight(z, x = light.x) {
+      let sum = 0, total = 0;
+      for (const d of CARDS_DATA) {
+        const dx = (d.x - x) * 0.65, dz = d.z - z;
+        const w = 1 / Math.pow(dx * dx + dz * dz + 0.16, 2);
+        sum += (d.stemH + PARAMS.cardH * d.scale * 0.5) * w;
+        total += w;
+      }
+      return sum / total;
+    }
+    // Smooth height across the three depth layers, independent of individual stem offsets.
+    function layerHeight(z) {
+      const back = 3.389, mid = 1.986, front = 1.003;
+      if (z < 0) return mid + (back - mid) * Math.min(1, -z / 2);
+      return mid + (front - mid) * Math.min(1, z / 2);
     }
     function emitter() {
-      // The source sits above and in front of the print it illuminates.
-      return [light.x, fieldHeight(light.z) + 0.72, light.z + 1.45];
+      return [light.x, layerHeight(light.z) + 0.45, light.z + 1.45];
     }
 
     const history = [];
@@ -1100,8 +1137,8 @@
     }
 
     /* ── Camera & Ray-Plane Projection ─────────────────────────────────── */
-    const CAM_POS = [0, 3.65, 12.0];
-    const CAM_TARGET = [0, 1.45, 0.0];
+    const CAM_POS = [0, 5.4987, 11.577];
+    const CAM_TARGET = [0, 1.65, 0.0];
     const CAM_UP = [0, 1, 0];
     const CAM_FOV = (32 * Math.PI) / 180;
 
@@ -1137,7 +1174,7 @@
       const aspect = rect.height / Math.max(rect.width, 1);
       let sx = 0, sz = 0, total = 0;
       for (const c of cards) {
-        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * 0.5, c.data.z);
+        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * c.data.scale * 0.5, c.data.z);
         const dx = px - q[0], dy = (py - q[1]) * aspect;
         const d2 = dx * dx + dy * dy;
         const w = 1 / Math.pow(d2 + 0.0008, 2.0);
@@ -1225,13 +1262,13 @@
     }
 
     stage.addEventListener("keydown", (e) => {
-      const col = keyboardIdx % 3;
-      const row = Math.floor(keyboardIdx / 3);
+      const col = keyboardIdx % 4;
+      const row = Math.floor(keyboardIdx / 4);
       let next = keyboardIdx;
-      if (e.key === "ArrowRight") next = row * 3 + Math.min(2, col + 1);
-      else if (e.key === "ArrowLeft") next = row * 3 + Math.max(0, col - 1);
-      else if (e.key === "ArrowDown") next = Math.min(3, row + 1) * 3 + col;
-      else if (e.key === "ArrowUp") next = Math.max(0, row - 1) * 3 + col;
+      if (e.key === "ArrowRight") next = row * 4 + Math.min(3, col + 1);
+      else if (e.key === "ArrowLeft") next = row * 4 + Math.max(0, col - 1);
+      else if (e.key === "ArrowDown") next = Math.min(2, row + 1) * 4 + col;
+      else if (e.key === "ArrowUp") next = Math.max(0, row - 1) * 4 + col;
       else if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         userActive = true;
@@ -1263,30 +1300,25 @@
       const target = cards[4].data;
       const endX = target.x, endZ = target.z + 0.20;
       if (t < 1.20) {
-        // Start moving immediately and cross the whole field in a straight horizontal pass.
         const u = Math.max(0, t / 1.20);
         const eased = 0.45 * u + 0.55 * u * u * (3 - 2 * u);
-        return { x: -1.20 + eased * 2.40, z: -0.70 };
+        return { x: -1.30 + eased * 2.60, z: 0.0 };
       }
       if (t < 1.95) {
         const u = easeInOutCubic((t - 1.20) / 0.75);
-        return {
-          x: 1.20 + (endX - 1.20) * u,
-          z: -0.70 + (endZ + 0.70) * u,
-        };
+        return { x: 1.30 + (endX - 1.30) * u, z: endZ * u };
       }
       if (t < 4.60) return { x: endX, z: endZ };
-      // Slide gently from the open print into a slow back-and-forth scan.
       const t2 = t - 4.60;
       if (t2 < 1.0) {
         const u = easeInOutCubic(t2);
-        return { x: endX + (-1.20 - endX) * u, z: endZ + (0.40 - endZ) * u };
+        return { x: endX + (-1.20 - endX) * u, z: endZ + (1.20 - endZ) * u };
       }
       const phase = ((t2 - 1.0) % 7.0) / 7.0;
       const tri = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
       return {
         x: -1.20 + easeInOutCubic(tri) * 2.40,
-        z: 0.40 - Math.sin(phase * Math.PI * 2) * 0.95,
+        z: 1.20 - Math.sin(phase * Math.PI * 2) * 1.70,
       };
     }
 
@@ -1353,9 +1385,8 @@
         const isOpen = (openIdx === i);
 
         const intro = !userActive && !reducedMotion && simTime < 1.35;
-        const column = c.idx % 3;
-        const delayedL = sampleHistory(intro ? (c.idx % 2) * 0.025 + Math.floor(c.idx / 3) * 0.018 : c.rank * PARAMS.rankDelaySec);
-        const cardCenterY = c.data.stemH + PARAMS.cardH * 0.5;
+        const delayedL = sampleHistory(intro ? c.data.layer * 0.025 + (c.idx % 2) * 0.012 : c.rank * PARAMS.rankDelaySec);
+        const cardCenterY = c.data.stemH + PARAMS.cardH * c.data.scale * 0.5;
         const dx = delayedL.x - c.data.x;
         const dy = delayedL.y - cardCenterY;
         const dz = delayedL.z - c.data.z;
@@ -1364,7 +1395,7 @@
 
         if (!c.awake) {
           // In the opening pass, each column wakes as the light approaches it.
-          if (userActive || reducedMotion || simTime >= 1.20 || delayedL.x >= c.data.x - 0.62) c.awake = true;
+          if (userActive || reducedMotion || simTime >= 1.20 || delayedL.x >= c.data.x - 0.48) c.awake = true;
         }
         const planar = Math.hypot(dx, dz);
         const influence = Math.max(0, Math.min(1, 1 - (planar - 0.6) / 3.4));
@@ -1374,16 +1405,21 @@
         let targetYaw = away + (toward - away) * (0.45 + 0.55 * influence);
         targetYaw = Math.max(-PARAMS.maxYaw, Math.min(PARAMS.maxYaw, targetYaw));
 
-        let targetPitch = PARAMS.restPitch + (-0.16 - PARAMS.restPitch) * (0.35 + 0.65 * influence);
+        // Negative pitch lifts the face upward; positive pitch bends it downward.
+        // Prints below the light look up, while prints in the taller back layer bow toward it.
+        const lightHeight = layerHeight(delayedL.z) + 0.15;
+        const elevation = Math.atan2(lightHeight - cardCenterY, 1.60);
+        let targetPitch = -0.22 - elevation * 0.65;
+        if (influence < 0.35) targetPitch += (0.35 - influence) * 0.25;
         if (!c.awake) {
-          targetYaw = 0.70;
+          targetYaw = 0.60;
           targetPitch = PARAMS.restPitch;
         }
         targetPitch = Math.max(PARAMS.maxPitchDown, Math.min(PARAMS.maxPitchUp, targetPitch));
 
         const openTarget = isOpen ? 1 : 0;
         const finalYaw = isOpen ? Math.PI : targetYaw;
-        const finalPitch = isOpen ? 0.25 : targetPitch;
+        const finalPitch = isOpen ? 0.32 : targetPitch;
 
         const anticTarget = (!isOpen && dwellIdx === i && dwellTime > 0.16)
           ? Math.min(1, (dwellTime - 0.16) / (PARAMS.dwellThresholdSec - 0.16))
@@ -1414,13 +1450,14 @@
         }
       }
 
-      const showIdx = openIdx >= 0 ? openIdx : (nearest.dist < 1.15 ? nearest.idx : -1);
+      const showIdx = openIdx >= 0 ? -1 : (nearest.dist < 1.15 ? nearest.idx : -1);
+      hudBottom.classList.toggle("card-open", openIdx >= 0);
       if (showIdx !== lastShownIdx) {
         lastShownIdx = showIdx;
         if (showIdx >= 0) {
           const d = cards[showIdx].data;
           hudPlace.textContent = d.place;
-          hudMeta.textContent = d.date + (openIdx === showIdx ? " · " + d.note : "");
+          hudMeta.textContent = d.date;
           hudPlace.classList.add("on");
           hudMeta.classList.add("on");
           hudBottom.classList.add("has-caption");
@@ -1429,38 +1466,39 @@
           hudMeta.classList.remove("on");
           hudBottom.classList.remove("has-caption");
         }
-      } else if (showIdx >= 0 && openIdx === showIdx) {
-        const d = cards[showIdx].data;
-        const txt = d.date + " · " + d.note;
-        if (hudMeta.textContent !== txt) hudMeta.textContent = txt;
       }
     }
 
     /* ── Render ────────────────────────────────────────────────────────── */
     const stemPositionsFlat = new Float32Array(24);
     cards.forEach((c, i) => {
-      stemPositionsFlat[i * 2] = c.data.x;
+      stemPositionsFlat[i * 2] = c.data.x * 0.72;
       stemPositionsFlat[i * 2 + 1] = c.data.z;
     });
 
     function getCardMatrices(c) {
-      const dx = light.x - c.data.x;
-      const dz = light.z - c.data.z;
-      const leanAmt = 0.085 / (1 + 0.55 * c.dist * c.dist);
-      const leanX = dx * leanAmt * (1 - c.open * 0.7);
-      const leanZ = dz * leanAmt * (1 - c.open * 0.7);
+      // Lean follows the delayed, spring-driven orientation of each head.
+      const leanX = Math.sin(c.yaw) * 0.065;
+      const leanZ = -Math.sin(c.pitch) * 0.06;
 
       const o = Math.max(0, Math.min(1, c.open));
-      const scale = 1.0 + c.open * (PARAMS.openScale - 1.0) + c.antic * 0.04;
+      const baseScale = c.data.scale;
+      const scale = baseScale + c.open * (PARAMS.openScale - baseScale) + c.antic * 0.04;
       const baseX = c.data.x + leanX;
-      const baseY = c.data.stemH + c.antic * 0.14;
+      const baseY = c.data.stemH + c.antic * 0.10;
       const baseZ = c.data.z + leanZ;
-      const px = baseX + (PARAMS.openHeroPos[0] - baseX) * o;
-      const py = baseY + (PARAMS.openHeroPos[1] - baseY) * o;
-      const pz = baseZ + (PARAMS.openHeroPos[2] - baseZ) * o;
+      let px = baseX + (PARAMS.openHeroPos[0] - baseX) * o;
+      let py = baseY + (PARAMS.openHeroPos[1] - baseY) * o;
+      let pz = baseZ + (PARAMS.openHeroPos[2] - baseZ) * o;
+
+      // Tilt closed prints around their centers so turning keeps each print in its own space.
+      const half = PARAMS.cardH * scale * 0.5 * (1 - o);
+      px -= Math.sin(c.yaw) * Math.sin(c.pitch) * half;
+      py += (1 - Math.cos(c.pitch)) * half;
+      pz -= Math.cos(c.yaw) * Math.sin(c.pitch) * half;
 
       const cardMat = m4CardTransform(px, py, pz, c.yaw, c.pitch, scale);
-      const stemMat = m4StemTransform(c.data.x, c.data.z, px, py + 0.03, pz);
+      const stemMat = m4StemTransform(c.data.x * 0.72, c.data.z, px, py + 0.03, pz);
       return { cardMat, stemMat };
     }
 
@@ -1521,6 +1559,19 @@
       gl.bindVertexArray(floorMesh.vao);
       gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
 
+      const opened = cards.reduce((m, c) => Math.max(m, Math.min(1, c.open)), 0);
+      const top = layerHeight(light.z) + 0.12;
+      const bulb = [
+        light.x * (1 - opened),
+        top * (1 - opened) + (PARAMS.openHeroPos[1] + PARAMS.cardH * PARAMS.openScale + 0.38) * opened,
+        (light.z + 0.12) * (1 - opened) + (PARAMS.openHeroPos[2] + 0.15) * opened,
+      ];
+      const bulbDepth = Math.hypot(CAM_POS[0] - bulb[0], CAM_POS[1] - bulb[1], CAM_POS[2] - bulb[2]);
+      const bulbScreen = projectPoint(bulb[0], bulb[1], bulb[2]);
+      const pxScale = canvas.width / Math.max(viewW, 1);
+      const haloRadius = PARAMS.haloDiameterPx * 0.5;
+      const haloData = [bulbScreen[0] * canvas.width, (1 - bulbScreen[1]) * canvas.height, haloRadius * pxScale];
+
       gl.useProgram(cardProg);
       gl.uniformMatrix4fv(gl.getUniformLocation(cardProg, "uVP"), false, vpMat);
       gl.uniformMatrix4fv(gl.getUniformLocation(cardProg, "uLightVP"), false, lightVP);
@@ -1544,6 +1595,8 @@
       gl.bindTexture(gl.TEXTURE_2D, cards[0].frontTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, cards[0].backTex);
+      gl.uniform3fv(gl.getUniformLocation(cardProg, "uHalo"), haloData);
+      gl.uniform1f(gl.getUniformLocation(cardProg, "uFrontRow"), 0);
       gl.uniform1i(uIsStem, 1);
       gl.uniform1f(uOpenBoost, 0);
       gl.bindVertexArray(stemMesh.vao);
@@ -1562,6 +1615,7 @@
         gl.bindTexture(gl.TEXTURE_2D, c.backTex);
         gl.uniformMatrix4fv(uModel, false, mats[i].cardMat);
         gl.uniform1f(uOpenBoost, Math.min(1, c.open));
+        gl.uniform1f(gl.getUniformLocation(cardProg, "uFrontRow"), c.data.layer === 2 ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, cardMesh.count);
       }
 
@@ -1570,23 +1624,14 @@
       gl.depthMask(false);
       gl.disable(gl.DEPTH_TEST);
 
-      // Draw the small bulb just above the illuminated print, in front of the field.
-      const opened = cards.reduce((m, c) => Math.max(m, Math.min(1, c.open)), 0);
-      const top = fieldHeight(light.z) + PARAMS.cardH * 0.5;
-      const bulb = [
-        light.x * (1 - opened),
-        (top + 0.08) * (1 - opened) + (PARAMS.openHeroPos[1] + PARAMS.cardH * PARAMS.openScale + 0.16) * opened,
-        (light.z + 0.12) * (1 - opened) + (PARAMS.openHeroPos[2] + 0.15) * opened,
-      ];
-      const bulbDepth = Math.hypot(CAM_POS[0] - bulb[0], CAM_POS[1] - bulb[1], CAM_POS[2] - bulb[2]);
-
       gl.useProgram(bulbProg);
       gl.uniformMatrix4fv(gl.getUniformLocation(bulbProg, "uVP"), false, vpMat);
       gl.uniform3fv(gl.getUniformLocation(bulbProg, "uLightPos"), bulb);
       gl.uniform3fv(gl.getUniformLocation(bulbProg, "uCamRight"), camRight);
       gl.uniform3fv(gl.getUniformLocation(bulbProg, "uCamUp"), camUpVec);
       gl.uniform3fv(gl.getUniformLocation(bulbProg, "uLightColor"), PARAMS.lightColor);
-      gl.uniform1f(gl.getUniformLocation(bulbProg, "uSize"), bulbDepth * 0.030);
+      const bulbWorldRadius = haloRadius * (2.0 * Math.tan(CAM_FOV * 0.5)) * bulbDepth / Math.max(viewH, 1);
+      gl.uniform1f(gl.getUniformLocation(bulbProg, "uSize"), bulbWorldRadius);
       gl.uniform1f(gl.getUniformLocation(bulbProg, "uOpacity"), 1.0);
 
       gl.bindVertexArray(bulbMesh.vao);
@@ -1598,8 +1643,11 @@
     }
 
     /* ── Resize & Main Loop ────────────────────────────────────────────── */
+    let viewW = 390, viewH = 844;
     function resize() {
       const rect = stage.getBoundingClientRect();
+      viewW = Math.max(1, rect.width);
+      viewH = Math.max(1, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, PARAMS.dprCap);
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
@@ -1651,12 +1699,12 @@
         openIdx = -1;
         dwellIdx = -1;
         dwellTime = 0;
-        light.x = -1.20; light.z = -0.70; light.tx = -1.20; light.tz = -0.70;
+        light.x = -1.30; light.z = 0.0; light.tx = -1.30; light.tz = 0.0;
         history.length = 0;
         for (let i = 0; i < PARAMS.historyLen; i++) {
           history.push({ x: light.x, y: light.y, z: light.z, t: -i / 60 });
         }
-        cards.forEach((c) => { c.yaw = 0.70; c.awake = false; c.yawVel = 0; c.pitch = PARAMS.restPitch; c.pitchVel = 0; c.open = 0; c.openVel = 0; c.antic = 0; });
+        cards.forEach((c) => { c.yaw = 0.60; c.awake = false; c.yawVel = 0; c.pitch = PARAMS.restPitch; c.pitchVel = 0; c.open = 0; c.openVel = 0; c.antic = 0; });
         const steps = Math.max(1, Math.round(t * 60));
         for (let k = 0; k < steps; k++) {
           const tgt = autoSweepTarget(k / 60);
@@ -1667,7 +1715,7 @@
       },
       project: (i) => {
         const c = cards[i];
-        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * 0.5, c.data.z);
+        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * c.data.scale * 0.5, c.data.z);
         const r = canvas.getBoundingClientRect();
         return [r.left + q[0] * r.width, r.top + q[1] * r.height];
       },
