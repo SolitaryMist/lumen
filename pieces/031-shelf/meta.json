@@ -1,0 +1,16 @@
+{
+  "id": "031-shelf",
+  "number": "031",
+  "title": "Shelf",
+  "subtitle": "A 3D album shelf with glossy lighting and surface reflections.",
+  "subtitle_zh": "带有真实光泽高光与台面倒影的 3D 专辑封面架。",
+  "date": "2026-12-31",
+  "tags": [
+    "carousel",
+    "webgl",
+    "lighting",
+    "reflection",
+    "spring",
+    "audio"
+  ]
+}
