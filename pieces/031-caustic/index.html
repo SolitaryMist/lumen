@@ -228,7 +228,7 @@
       height: 6px;
       border-radius: 50%;
       background: var(--amber);
-      transition: background-color 0.25s ease, transform 0.25s ease;
+      transition: transform 0.25s ease;
     }
     .default-badge.is-other .dot-glow { opacity: 0; }
     .default-badge.is-other .dot { background: rgba(236, 232, 225, 0.25); transform: scale(0.85); }
@@ -645,28 +645,29 @@
     }
 
     // Glass slab hovering low above its own projected footprint.
-    const vec2 CARD_HALF = vec2(0.184, 0.132);
-    const vec2 PROJ_HALF = vec2(0.207, 0.143);
-    const float SLAB_DEPTH = 0.026;
+    const vec2 CARD_HALF = vec2(0.190, 0.151);
+    const vec2 PROJ_HALF = vec2(0.174, 0.122);
+    const float SLAB_DEPTH = 0.028;
 
     float baseAngle() {
-      return -0.065 - uTilt.x * 0.035;
+      return -0.045 - uTilt.x * 0.025;
     }
 
     vec2 cardLocal(vec2 p, vec2 center, float angle, float scale) {
       vec2 q = rotation(-angle) * (p - center) / scale;
-      float persp = 1.0 + q.y * (0.62 + uTilt.y * 0.20) + q.x * (0.10 + uTilt.x * 0.20);
+      float persp = 1.0 + q.y * (0.55 + uTilt.y * 0.16) + q.x * (0.04 + uTilt.x * 0.12);
       q *= persp;
       q.y /= 1.0 - uTilt.y * 0.055;
       return q;
     }
 
     vec2 projectionCenter() {
-      return vec2(0.003, -0.107) + vec2(uTilt.x * 0.010, uTilt.y * 0.004);
+      return vec2(0.001, 0.012 - 0.095 * PROJ_HALF.y + uLift * 0.012)
+           + vec2(uTilt.x * 0.005, uTilt.y * 0.003);
     }
 
     vec2 beamCardCenter() {
-      return vec2(-0.008, 0.082 + uLift * 0.012);
+      return vec2(0.001, 0.018 + uLift * 0.012);
     }
 
     float causticAt(vec2 f) {
@@ -704,7 +705,11 @@
       float vein = sin(tp.x * 15.0 + tp.y * 27.0 + 3.5 * noise2(tp * vec2(5.0, 9.0)));
       float textureValue = (stone - 0.5) * 0.022 + (fineStone - 0.5) * 0.016
                          + pow(0.5 + 0.5 * vein, 12.0) * 0.012;
-      vec3 col = tableBase + vec3(textureValue + (n - 0.5) * 0.008 + (broad - 0.5) * 0.010);
+      float veinField = tp.x * 1.0 - tp.y * 0.22 + 0.045 * sin(tp.y * 8.0)
+                    + 0.025 * noise2(tp * vec2(7.0, 11.0));
+      float veinDist = abs(fract((veinField + 0.11) * 5.0) - 0.5);
+      float stoneVeins = (1.0 - smoothstep(0.008, 0.035, veinDist)) * 0.026;
+      vec3 col = tableBase + vec3(textureValue + stoneVeins + (n - 0.5) * 0.008 + (broad - 0.5) * 0.010);
 
       vec2 pc = projectionCenter();
       vec2 pool = p - pc;
@@ -713,8 +718,11 @@
 
       vec2 q = rotation(-baseAngle()) * (p - pc) / (1.0 + uLift * 0.025);
       // The projected pattern lies on the table, with the same perspective as its surface.
-      q.x *= 1.0 + q.y * 0.85;
-      q.x += uTilt.y * q.y * 0.07;
+      float tablePersp = 1.0 + (p.y - beamCardCenter().y) * (0.55 + uTilt.y * 0.12)
+                             + (p.x - beamCardCenter().x) * (0.04 + uTilt.x * 0.08);
+      q.y /= 1.0 - uTilt.y * 0.055;
+      q *= tablePersp;
+      q.x += uTilt.y * q.y * 0.04;
       vec2 projUv = q / PROJ_HALF * 0.5 + 0.5;
       vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
 
@@ -770,13 +778,23 @@
       else outward = vec2(0.0, sign(q.y));
       vec2 worldOut = rotation(angle) * outward;
 
-      float bevel = exp(min(d, 0.0) / 0.0065);
-      // Clear transmission with slight magnification and stronger bending at the bevel.
-      vec2 refr = (p - center) * -0.025
+      float bevel = exp(min(d, 0.0) / 0.0090);
+      // The table and its caustic are viewed through a clear lens-like slab.
+      vec2 lens = q / CARD_HALF;
+      vec2 bend = vec2(
+        sin(lens.y * 2.4 + 0.35) * 0.0015,
+        sin(lens.x * 2.8 - 0.25) * 0.0018
+      );
+      vec2 refr = (p - center) * -0.045
+                + bend
                 + vec2(0.0008, -0.0018)
                 + uTilt * vec2(0.003, 0.003)
-                - worldOut * bevel * 0.012;
+                - worldOut * bevel * 0.006;
       vec3 face = tableSurface(p + refr);
+
+      // Absorption through the glass darkens the transmitted light toward the bevel.
+      float absorption = exp(min(d, 0.0) / 0.018);
+      face *= 0.94 - 0.57 * absorption;
 
       // Narrow reflected strips on otherwise clear glass.
       float stripeCoord = uv.x * 0.72 + (1.0 - uv.y) * 0.48 - 0.30 - uTilt.x * 0.10 + uTilt.y * 0.06;
@@ -787,18 +805,18 @@
       float lighting = 0.42 + 0.58 * inBeam;
       float upper = 0.5 + 0.5 * outward.y;
       float outerLine = exp(-abs(d) / (aa * 1.35));
-      float innerLine = exp(-abs(d + 0.0060) / (aa * 1.05));
-      face += warmWhite * (outerLine * (0.20 + 0.30 * upper)
-                         + innerLine * (0.035 + 0.08 * (1.0 - upper))) * lighting;
+      float innerLine = exp(-abs(d + 0.0080) / (aa * 1.05));
+      face += warmWhite * (outerLine * (0.10 + 0.20 * upper)
+                         + innerLine * (0.025 + 0.035 * (1.0 - upper))) * lighting;
 
       float backLine = exp(-abs(bottomD) / (aa * 1.1));
       face += warmWhite * backLine * 0.07 * lighting;
 
       // Transparent polished side wall.
       vec3 side = tableSurface(p + vec2(-0.002, 0.006) - worldOut * 0.006);
-      side = side * 0.90 + warmWhite * 0.035 * lighting;
+      side = side * 0.48 + warmWhite * 0.025 * lighting;
       float bottomLine = exp(-abs(bottomD) / (aa * 1.25));
-      side += warmWhite * bottomLine * 0.38 * lighting;
+      side += warmWhite * bottomLine * 0.25 * lighting;
       float facet = exp(-pow((uv.x - 0.13 - uTilt.x * 0.05) / 0.035, 2.0))
                   + exp(-pow((uv.x - 0.88 - uTilt.x * 0.05) / 0.025, 2.0));
       side += warmWhite * facet * 0.22 * lighting;
@@ -826,7 +844,7 @@
       vec2 source = vec2(-0.025 - uTilt.x * 0.025, 0.47);
       float t = clamp((source.y - p.y) / (source.y - cc.y), 0.0, 1.0);
       float beamCenter = mix(source.x, cc.x, t);
-      float halfW = mix(0.035, 0.184, t);
+      float halfW = mix(0.035, CARD_HALF.x, t);
       float bx = abs(p.x - beamCenter) / halfW;
       float cone = 1.0 - smoothstep(0.78, 1.04, bx);
       cone *= smoothstep(0.0, 0.10, t);
@@ -842,22 +860,15 @@
       vec2 sd = (p-source)*vec2(1.0,2.5);
       col += warmWhite * exp(-dot(sd,sd)*180.0) * 0.12;
 
-      // Light exits the underside of the glass and continues to the table.
-      // Draw a soft volume through the gap, connecting the slab to its footprint.
-      float exitTop = cc.y - 0.075;
-      float exitBottom = pc.y - 0.065;
-      float lt = clamp((exitTop - p.y) / (exitTop - exitBottom), 0.0, 1.0);
-      float lowerCenter = mix(cc.x, pc.x, lt);
-      float lowerHalf = mix(0.174, 0.204, lt);
-      float lowerX = (p.x-lowerCenter)/lowerHalf;
-      float lowerCone = 1.0-smoothstep(0.82,1.02,abs(lowerX));
-      float lowerFade = smoothstep(exitBottom, pc.y+0.09, p.y)
-                      * (1.0-smoothstep(cc.y-0.02,cc.y+0.04,p.y));
-      float lowerRays = 0.65 + 0.35*noise2(vec2(lowerX*9.0+8.0,0.8));
-      col += warmWhite * lowerCone * lowerFade * (0.075*lowerRays + dust*0.35) * uBeamDim;
+      // Soft shadow on the table separates the hovering slab from the light beneath it.
+      float shadowD = sdRoundedBox(
+        cardLocal(p - vec2(0.004, -0.010), cc, angle, 1.0),
+        CARD_HALF + vec2(0.0, 0.013), 0.026);
+      float shadow = 1.0 - smoothstep(-0.004, 0.018, shadowD);
+      col *= 1.0 - 0.30 * shadow;
 
       // At rest only one slab is visible. Neighbours enter from beyond the screen edges.
-      float spacing = max(0.49, 0.5*aspect/fit + CARD_HALF.x + 0.035);
+      float spacing = max(0.51, 0.5*aspect/fit + CARD_HALF.x + 0.055);
       for(int k=0;k<5;k++){
         float rel=float(k)-uPos;
         float ar=abs(rel);
