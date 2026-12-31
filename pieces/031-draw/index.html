@@ -181,7 +181,8 @@
       soft: { k: 170, c: 24, m: 1 },   // fades, lifts
       stagger: 0.025,        // per rank
       axesIn: 0.18,          // axes fade in after press (< 200ms)
-      trailLife: 0.60,       // trail fades out over 600ms
+      trailLife: 0.60,       // trail fades out over 600ms after release
+      trailKeep: 1.6,        // path history kept for the ribbon and the visible trail
       trailW: 6,             // warm-white band width
       fanSpread: 1.0,
       keep: 5,               // top matches form the new carousel
@@ -190,7 +191,7 @@
     };
 
     const ALBUMS = [
-      { t: 'Amber Static',     a: 'Halden Grey',   tempo: 0.30, mood: 0.62, art: 0 },
+      { t: 'Velvet Static',     a: 'Halden Grey',   tempo: 0.30, mood: 0.62, art: 0 },
       { t: 'Low Tide Radio',   a: 'Mira Solenne',  tempo: 0.18, mood: 0.30, art: 1 },
       { t: 'Northern Rooms',   a: 'Halden Grey',   tempo: 0.42, mood: 0.80, art: 2 },
       { t: 'Velvet Circuit',   a: 'Mira Solenne',  tempo: 0.74, mood: 0.36, art: 3 },
@@ -251,13 +252,13 @@
     const PAL = [
       ['#1B1A1E', '#3A3330', '#C9B8A4', '#8A7563'],
       ['#141A22', '#26384A', '#9FB3C4', '#D8D2C6'],
-      ['#22201C', '#5A4E40', '#E3D8C6', '#A3907A'],
-      ['#1A1416', '#4A2630', '#C98C7A', '#E8D9CC'],
-      ['#1E1B18', '#6B4A32', '#D9A878', '#F0E4D2'],
+      ['#22201C', '#4A443C', '#E3D8C6', '#A39A8C'],
+      ['#1A1416', '#4A2630', '#C9A8A0', '#E8D9CC'],
+      ['#1B1B1D', '#4E4A46', '#D8D2C6', '#F0ECE4'],
       ['#17181C', '#343A48', '#B9BCC8', '#7E8494'],
-      ['#201A17', '#7A3E2C', '#E2B08A', '#3A2620'],
+      ['#1A1918', '#4A4642', '#CFC6B8', '#2E2C2A'],
       ['#101318', '#1E2A3A', '#5E738A', '#C4CCD4'],
-      ['#1C1614', '#5C2A22', '#B8604A', '#E6CFC0'],
+      ['#1A1918', '#4A3A36', '#C4B2AA', '#E6CFC0'],
       ['#1F1E1C', '#8C8478', '#EAE3D6', '#B8AFA2'],
       ['#15171A', '#2E3A3A', '#8FA39C', '#D6D2C8'],
       ['#121113', '#2A2428', '#7C6A70', '#D9CFC8'],
@@ -405,7 +406,7 @@
       x: new Spring(0, P.swap), y: new Spring(0, P.swap),
       rot: new Spring(0, P.swap), sc: new Spring(1, P.swap),
       op: new Spring(1, P.soft), lift: new Spring(0, P.soft),
-      z: 0, hist: [],
+      z: 0, hist: [], dim: 1, lift: 0,
     }));
     const axesA = new Spring(0, { k: 300, c: 32, m: 1 });
     const fanA = new Spring(0, { k: 220, c: 26, m: 1 });
@@ -450,31 +451,81 @@
       };
     }
 
-    function fanPose(i) {
-      const c = center();
+    // path history for the ribbon: recent pen positions with arc length
+    function ribbonPoint(dist) {
+      // walk back along the trail by arc length `dist` from the pen
+      let px = pen.x, py = pen.y;
+      let remain = dist;
+      for (let k = trail.length - 1; k >= 0; k--) {
+        const q = trail[k];
+        const seg = Math.hypot(px - q.x, py - q.y);
+        if (seg >= remain && seg > 0) {
+          const t = remain / seg;
+          const x = px + (q.x - px) * t;
+          const y = py + (q.y - py) * t;
+          return { x, y, ang: Math.atan2(py - q.y, px - q.x) };
+        }
+        remain -= seg;
+        px = q.x; py = q.y;
+      }
+      // not enough path yet: extend straight back from the oldest point
+      const ang = trail.length > 1 ? Math.atan2(trail[1].y - trail[0].y, trail[1].x - trail[0].x) : -Math.PI / 2;
+      return { x: px - Math.cos(ang) * remain, y: py - Math.sin(ang) * remain, ang };
+    }
+
+    function ribbonRank(i) {
+      // rank among cards other than the held pen head, 0..N-2
       const r = ranks[i];
+      return r > ranks[held] ? r - 1 : r;
+    }
+
+    function restPose(i, j) {
+      // neat, orderly, dimmed stack at the centre
+      const c = center();
+      const dir = j % 2 ? 1 : -1;
+      return {
+        x: c.x + dir * j * 2.2 * S,
+        y: c.y + 30 * S + j * 5 * S,
+        rot: dir * j * 1.2 * Math.PI / 180,
+        sc: 0.8,
+        op: 1,
+        dim: 0.4,
+        z: 20 - j,
+      };
+    }
+
+    function fanPose(i) {
+      const k = ribbonRank(i);
       const f = fanA.x;
-      // the held card has left the stack, so the others are ranked 0..N-2
-      const k = r > ranks[held] ? r - 1 : r;
-      const cy = c.y + 24 * S;
-      let fx, fy, rot, sc, op = 1;
-      // ring of ranked cards: best match at the bottom, then alternating up each side
-      // ranks run in order around the ring, best match at the bottom,
-      // so a rank change moves a card to a neighbouring slot, not across
-      const ang = (90 + k * 32.7) * Math.PI / 180;
-      fx = c.x + Math.cos(ang) * 140 * S;
-      fy = cy + Math.sin(ang) * 232 * S;
-      rot = Math.cos(ang) * 14 * Math.PI / 180;
-      sc = k === 0 ? 0.58 : Math.max(0.36, 0.46 - k * 0.008);
-      op = k >= 8 ? 0.85 : 1;
+      let pose;
+      if (k < 5) {
+        const p = ribbonPoint((k + 1) * 56 * S);
+        const u = k / 4;
+        pose = {
+          x: p.x, y: p.y,
+          rot: p.ang + Math.PI / 2,
+          sc: lerp(0.62, 0.40, u),
+          op: lerp(1, 0.55, u),
+          dim: 1,
+          z: 90 - k,
+        };
+        // keep the tangent rotation small so covers stay readable
+        let r = pose.rot;
+        while (r > Math.PI) r -= Math.PI * 2;
+        while (r < -Math.PI) r += Math.PI * 2;
+        pose.rot = clamp(r, -0.9, 0.9) * 0.22;
+      } else {
+        pose = restPose(i, k - 5);
+      }
       const base = stackPose(i);
       return {
-        x: lerp(base.x, fx, f),
-        y: lerp(base.y, fy, f),
-        rot: lerp(base.rot, rot, f),
-        sc: lerp(base.sc, sc, f),
-        op: lerp(base.op, op, f),
-        z: 40 - k,
+        x: lerp(base.x, pose.x, f),
+        y: lerp(base.y, pose.y, f),
+        rot: lerp(base.rot, pose.rot, f),
+        sc: lerp(base.sc, pose.sc, f),
+        op: lerp(base.op, pose.op, f),
+        dim: lerp(1, pose.dim, f),
+        z: pose.z,
       };
     }
 
@@ -483,7 +534,7 @@
       const k = resultOrder.indexOf(i);
       const cy = c.y - 10 * S;
       if (k >= 0 && k < P.keep) {
-        // carousel of the five closest: current in front, neighbours alternate sides
+        // horizontal carousel of the five closest
         let rel = k - carouselIdx;
         if (rel > 2) rel -= P.keep;
         if (rel < -2) rel += P.keep;
@@ -491,23 +542,56 @@
         const sg = Math.sign(rel);
         const dx = sg * (ax === 0 ? 0 : ax === 1 ? 118 : 176) * S;
         const sc = ax === 0 ? 1 : ax === 1 ? 0.82 : 0.68;
-        return { x: c.x + dx, y: cy + ax * 8 * S, rot: sg * ax * 2.5 * Math.PI / 180, sc, op: 1, z: 60 - ax };
+        return { x: c.x + dx, y: cy + ax * 8 * S, rot: sg * ax * 2.5 * Math.PI / 180, sc, op: 1, dim: 1, z: 60 - ax };
       }
-      // the rest recede behind, dimmed
       const j = Math.max(0, k - P.keep);
       const dir = j % 2 ? 1 : -1;
       return {
-        x: c.x + dir * (14 + j * 16) * S,
-        y: cy + (352 + j * 8) * S,
-        rot: dir * (3 + j * 2) * Math.PI / 180,
-        sc: P.recedeScale,
-        op: P.recedeOpacity,
+        x: c.x + dir * j * 2.2 * S,
+        y: cy + 250 * S + j * 5 * S,
+        rot: dir * j * 1.2 * Math.PI / 180,
+        sc: 0.8,
+        op: 1,
+        dim: 0.4,
         z: 20 - j,
       };
     }
 
+    function penTangent() {
+      // direction of travel over the last part of the path
+      let px = pen.x, py = pen.y, acc = 0;
+      for (let k = trail.length - 1; k >= 0; k--) {
+        const q = trail[k];
+        acc += Math.hypot(px - q.x, py - q.y);
+        if (acc > 36 * S) return Math.atan2(pen.y - q.y, pen.x - q.x);
+        px = q.x; py = q.y;
+      }
+      if (trail.length > 1) return Math.atan2(pen.y - trail[0].y, pen.x - trail[0].x);
+      return -Math.PI / 2;
+    }
+
     function heldPose() {
-      return { x: pen.x + 30 * S, y: pen.y - 70 * S, rot: -0.12, sc: 0.34, op: 1, z: 80 };
+      // the held card is the pen head: centred on the pen, full size, lifted 8px, deeper shadow
+      return {
+        x: pen.x,
+        y: pen.y - 8 * S,
+        rot: 0, sc: 1, op: 1, dim: 1, z: 70, lift: 1,
+      };
+    }
+
+    function bezierEase(x) {
+      // cubic-bezier(0.22, 1, 0.36, 1)
+      const cx = 3 * 0.22, bx = 3 * (0.36 - 0.22) - cx, ax = 1 - cx - bx;
+      const cy = 3 * 1.0, by = 3 * (1.0 - 1.0) - cy, ay = 1 - cy - by;
+      let t = x;
+      for (let n = 0; n < 6; n++) {
+        const xt = ((ax * t + bx) * t + cx) * t - x;
+        const d = (3 * ax * t + 2 * bx) * t + cx;
+        if (Math.abs(d) < 1e-6) break;
+        t -= xt / d;
+      }
+      t = clamp(t, 0, 1);
+      return ((ay * t + by) * t + cy) * t;
     }
 
     function applyTargets(dt) {
@@ -521,15 +605,33 @@
         } else {
           pose = stackPose(i);
         }
+        if (pose.dim === undefined) pose.dim = 1;
         // stagger by rank: a card follows the pose the ranking asked for
         // 25ms later per rank, so swaps ripple outward from the best match
         cd.hist.push({ t: simT, pose });
-        while (cd.hist.length > 2 && simT - cd.hist[1].t > 0.4) cd.hist.shift();
+        while (cd.hist.length > 2 && simT - cd.hist[1].t > 0.5) cd.hist.shift();
         if (mode === 'draw' && i !== held && !reduced) {
-          const at = simT - ranks[i] * P.stagger;
+          const at = simT - ribbonRank(i) * P.stagger;
           let pick = cd.hist[0].pose;
           for (let h = 0; h < cd.hist.length; h++) { if (cd.hist[h].t <= at) pick = cd.hist[h].pose; else break; }
           pose = pick;
+        }
+        const releasing = mode === 'result' && simT - releaseT < 0.7;
+        if (releasing && !reduced) {
+          // ribbon flies into the carousel over 380ms, 30ms stagger per rank
+          const k = Math.max(0, resultOrder.indexOf(i));
+          const u = clamp((simT - releaseT - k * 0.03) / 0.38, 0, 1);
+          const e = bezierEase(u);
+          const from = cd.rel || { x: cd.x.x, y: cd.y.x, rot: cd.rot.x, sc: cd.sc.x, op: cd.op.x, dim: cd.dim };
+          cd.x.snap(lerp(from.x, pose.x, e));
+          cd.y.snap(lerp(from.y, pose.y, e));
+          cd.rot.snap(lerp(from.rot, pose.rot, e));
+          cd.sc.snap(lerp(from.sc, pose.sc, e));
+          cd.op.snap(lerp(from.op, pose.op, e));
+          cd.dim = lerp(from.dim === undefined ? 1 : from.dim, pose.dim, e);
+          cd.lift = 0;
+          cd.z = pose.z;
+          continue;
         }
         if (i === held && mode === 'draw') {
           cd.x.p = P.follow; cd.y.p = P.follow;
@@ -537,6 +639,8 @@
           cd.x.p = P.swap; cd.y.p = P.swap;
         }
         cd.x.t = pose.x; cd.y.t = pose.y; cd.rot.t = pose.rot; cd.sc.t = pose.sc; cd.op.t = pose.op;
+        cd.dim = pose.dim;
+        cd.lift = pose.lift ? 1 : 0;
         cd.z = pose.z;
         if (reduced) {
           cd.x.snap(pose.x); cd.y.snap(pose.y); cd.rot.snap(pose.rot); cd.sc.snap(pose.sc); cd.op.snap(pose.op);
@@ -555,7 +659,7 @@
       axesA.step(dt); fanA.step(dt);
       for (const cd of cards) { cd.x.step(dt); cd.y.step(dt); cd.rot.step(dt); cd.sc.step(dt); cd.op.step(dt); }
       // trail aging
-      while (trail.length && simT - trail[0].t > P.trailLife + 0.05) trail.shift();
+      while (trail.length > 2 && simT - trail[1].t > P.trailKeep) trail.shift();
     }
 
     // ---------- actions ----------
@@ -586,6 +690,7 @@
       const sorted = computeRanks();
       resultOrder = sorted;
       carouselIdx = 0;
+      for (const cd of cards) cd.rel = { x: cd.x.x, y: cd.y.x, rot: cd.rot.x, sc: cd.sc.x, op: cd.op.x, dim: cd.dim };
       mode = 'result';
       if (liveEl) liveEl.textContent = 'Closest: ' + ALBUMS[sorted[0]].t + ' by ' + ALBUMS[sorted[0]].a;
     }
@@ -623,13 +728,13 @@
       g.fillStyle = '#6E6C69';
       g.font = '500 13px "Inter Var", sans-serif';
       g.textBaseline = 'middle';
-      g.textAlign = 'left';
-      g.fillText('Calm', 22 * S, H - 118 * S);
-      g.textAlign = 'right';
-      g.fillText('Energetic', W - 22 * S, H - 118 * S);
       g.textAlign = 'center';
-      g.fillText('Bright', c.x, 112 * S);
-      g.fillText('Dark', c.x, H - 44 * S);
+      g.fillText('Calm \u2194 Energetic', c.x, H - 70 * S);
+      g.save();
+      g.translate(24 * S, c.y);
+      g.rotate(-Math.PI / 2);
+      g.fillText('Bright \u2194 Dark', 0, 0);
+      g.restore();
       g.restore();
     }
 
@@ -660,9 +765,10 @@
       const h = w;
       // shadow
       g.save();
-      g.shadowColor = 'rgba(0,0,0,0.55)';
-      g.shadowBlur = 28 * S;
-      g.shadowOffsetY = 14 * S;
+      const deep = cd.lift > 0.5;
+      g.shadowColor = deep ? 'rgba(0,0,0,0.75)' : 'rgba(0,0,0,0.55)';
+      g.shadowBlur = (deep ? 48 : 28) * S;
+      g.shadowOffsetY = (deep ? 26 : 14) * S;
       g.fillStyle = '#151517';
       roundRect(g, -w / 2, -h / 2, w, h, P.radius * S * cd.sc.x);
       g.fill();
@@ -670,6 +776,10 @@
       roundRect(g, -w / 2, -h / 2, w, h, P.radius * S * cd.sc.x);
       g.clip();
       g.drawImage(covers[i], -w / 2, -h / 2, w, h);
+      if (cd.dim < 0.99) {
+        g.fillStyle = 'rgba(8,8,10,' + (1 - cd.dim).toFixed(3) + ')';
+        g.fillRect(-w / 2, -h / 2, w, h);
+      }
       // edge
       g.restore();
       g.save();
@@ -677,7 +787,7 @@
       g.translate(cd.x.x, cd.y.x);
       g.rotate(cd.rot.x);
       roundRect(g, -w / 2, -h / 2, w, h, P.radius * S * cd.sc.x);
-      g.strokeStyle = 'rgba(255,255,255,0.10)';
+      g.strokeStyle = 'rgba(255,255,255,0.22)';
       g.lineWidth = 1;
       g.stroke();
       g.restore();
@@ -710,26 +820,30 @@
     function renderTrail() {
       tctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       tctx.clearRect(0, 0, W, H);
-      if (trail.length < 1) return;
+      if (trail.length < 2) return;
       const now = simT;
-      // bloom-like falloff: wide soft passes, then the 6px band
+      // while drawing, keep ~900ms of history visible; after release the whole trail fades over 600ms
+      const releaseFade = pen.down ? 1 : clamp(1 - (now - releaseT) / P.trailLife, 0, 1);
+      if (releaseFade <= 0) return;
       const passes = [
-        { w: 46, a: 0.06 },
-        { w: 28, a: 0.11 },
-        { w: 16, a: 0.22 },
-        { w: P.trailW, a: 1.0 },
+        { w: 40, a: 0.05 },
+        { w: 24, a: 0.10 },
+        { w: 13, a: 0.20 },
+        { w: P.trailW, a: 0.95 },
       ];
       tctx.lineCap = 'round';
       tctx.lineJoin = 'round';
+      const last = trail.length - 1;
       for (const ps of passes) {
-        for (let k = 1; k < trail.length; k++) {
+        for (let k = 1; k <= last; k++) {
           const p0 = trail[k - 1], p1 = trail[k];
           const age = now - p1.t;
-          const fade = Math.pow(clamp(1 - age / P.trailLife, 0, 1), 1.15);
-          if (fade <= 0) continue;
-          // tail narrows as it fades
-          tctx.strokeStyle = 'rgba(243,241,236,' + (ps.a * fade * fade).toFixed(3) + ')';
-          tctx.lineWidth = ps.w * S * (0.45 + 0.55 * fade);
+          const life = pen.down ? 0.9 : 10;
+          const along = Math.pow(clamp(1 - age / life, 0, 1), 0.45); // taper toward the tail
+          if (along <= 0) continue;
+          const a = ps.a * Math.pow(along, 0.8) * releaseFade;
+          tctx.strokeStyle = 'rgba(243,241,236,' + a.toFixed(3) + ')';
+          tctx.lineWidth = ps.w * S * (0.25 + 0.75 * along);
           tctx.beginPath();
           tctx.moveTo(p0.x, p0.y);
           tctx.lineTo(p1.x, p1.y);
@@ -738,7 +852,6 @@
       }
       // the only amber: the pen tip
       if (pen.down) {
-        const tip = trail[trail.length - 1] || pen;
         const x = pen.x, y = pen.y;
         const glow = tctx.createRadialGradient(x, y, 0, x, y, 22 * S);
         glow.addColorStop(0, 'rgba(255,181,71,0.55)');
@@ -756,7 +869,7 @@
     // ---------- 7.5s recording loop ----------
     const REC_LOOP = 7.5;
     const REC_STEP = 1 / 120;
-    const REC_SHIFT = 0.4; // frame 0 lands mid-stroke, ring open, trail lit
+    const REC_SHIFT = 0.0; // frame 0 is mid-stroke on the S-curve
 
     // keyframes in unwrapped time; the stroke starts before t=0 so frame 0 is mid-stroke
     function pathAt(u, keys) {
@@ -773,12 +886,14 @@
     }
 
     const STROKE1 = [
-      [-0.95, 150, 560], [-0.70, 118, 420], [-0.42, 150, 290], [-0.18, 236, 214], [0.04, 318, 262],
-      [0.26, 330, 372], [0.48, 262, 470], [0.70, 150, 520], [0.92, 92, 440], [1.16, 150, 330],
+      [-1.30, 120, 700], [-0.95, 78, 560], [-0.60, 86, 410], [-0.25, 150, 290],
+      [0.10, 236, 236], [0.45, 312, 286], [0.80, 318, 420], [1.15, 262, 540],
+      [1.50, 168, 600], [1.85, 92, 520], [2.20, 104, 380], [2.55, 176, 286],
+      [2.90, 270, 330], [3.20, 312, 440],
     ];
     const STROKE2 = [
-      [4.30, 196, 470], [4.62, 128, 372], [4.95, 104, 286], [5.30, 190, 262],
-      [5.62, 286, 330], [5.90, 306, 470], [6.08, 250, 560],
+      [4.30, 196, 560], [4.62, 120, 470], [4.95, 104, 350], [5.30, 180, 280],
+      [5.62, 276, 320], [5.90, 306, 440], [6.08, 240, 540],
     ];
 
     function recDrive() {
@@ -790,15 +905,15 @@
     function recEvents(prev, now) {
       // fire events whose time falls in (prev, now] within this loop
       const fire = (tm, fn) => { if (tm > prev && tm <= now) fn(); };
-      fire(6.50 - REC_LOOP, () => beginDraw(STROKE1[0][1] * S + (W / 2 - 196 * S), STROKE1[0][2]));
-      fire(6.50, () => beginDraw(penStartX(), penStartY()));
-      fire(1.20, () => endDraw());
-      fire(2.30, () => { if (mode === 'result') carouselIdx = 1; });
-      fire(3.05, () => { if (mode === 'result') carouselIdx = 2; });
-      fire(3.70, () => resetStack());
+      fire(6.20 - REC_LOOP, () => beginDraw((STROKE1[0][1] - 195) * S + W / 2, (STROKE1[0][2] - 422) * S + H / 2));
+      fire(6.20, () => beginDraw((STROKE1[0][1] - 195) * S + W / 2, (STROKE1[0][2] - 422) * S + H / 2));
+      fire(2.20, () => endDraw());
+      fire(3.00, () => { if (mode === 'result') carouselIdx = 1; });
+      fire(3.55, () => { if (mode === 'result') carouselIdx = 2; });
+      fire(4.05, () => resetStack());
       fire(4.26, () => beginDraw(STROKE2[0][1], STROKE2[0][2]));
       fire(6.10, () => endDraw());
-      fire(6.30, () => resetStack());
+      fire(6.12, () => resetStack());
     }
     function penStartX() { return W / 2; }
     function penStartY() { return center().y + 50 * S; }
@@ -807,8 +922,8 @@
       // u in [0, REC_LOOP)
       if (mode !== 'draw') return;
       let p;
-      if (u >= 6.50 || u < 1.20) {
-        const uu = u >= 6.50 ? u - REC_LOOP : u;
+      if (u >= 6.20 || u < 2.20) {
+        const uu = u >= 6.20 ? u - REC_LOOP : u;
         p = pathAt(uu, STROKE1);
       } else {
         p = pathAt(u, STROKE2);
