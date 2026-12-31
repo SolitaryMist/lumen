@@ -353,14 +353,14 @@
         { id: 'card3', digits: '9154', tier: 'MERIDIAN', map: 'maps/card3.png' },
         { id: 'card4', digits: '6408', tier: 'NOCTURNE', map: 'maps/card4.png' },
       ],
-      // Must match gen_caustics.py unified MAX_DISP = 52.0 over 256x160
-      dispScaleU: 52.0 / 256.0,
-      dispScaleV: 52.0 / 160.0,
+      // Must match gen_caustics.py unified MAX_DISP = 56.0 over 384x240
+      dispScaleU: 56.0 / 384.0,
+      dispScaleV: 56.0 / 240.0,
       // Caustic mesh & FBO resolution
-      meshCols: 160,
-      meshRows: 100,
-      fboWidth: 512,
-      fboHeight: 320,
+      meshCols: 385,
+      meshRows: 241,
+      fboWidth: 1024,
+      fboHeight: 640,
       // Springs
       posStiffness: 220,
       posDamping: 25,
@@ -368,8 +368,6 @@
       tiltDamping: 20,
       // Intro convergence duration (seconds)
       introDuration: 1.15,
-      // Chromatic dispersion IOR offsets for R, G, B
-      dispIOR: [0.993, 1.0, 1.007],
       // DPR cap for mobile performance
       maxDpr: 2,
     };
@@ -458,7 +456,6 @@
     uniform vec2 uDispScale;   // (MAX_DISP/W, MAX_DISP/H)
     uniform vec2 uTilt;        // (-1..1, -1..1) light/card tilt
     uniform float uFocusLift;  // 0..1 card lift out of focal plane
-    uniform vec3 uDispIOR;     // (R, G, B) optical refraction multipliers
 
     out vec2 vOldPos;
     out vec2 vNewPos;
@@ -513,24 +510,15 @@
 
       // Blend with flowing water-ripple normal field during switch / intro
       vec2 rip = waterRippleGrad(aUv, uTime);
-      // Also keep a microscopic 1.5% live shimmer so light feels alive even at rest
-      vec2 disp = mix(targetDisp, rip, uRipple) + rip * 0.012;
-
-      // Chromatic dispersion per channel (stronger when tilted or in ripple transition)
-      float ior = (vChan == 0) ? uDispIOR.x : ((vChan == 1) ? uDispIOR.y : uDispIOR.z);
-      float dispBoost = 1.0 + (abs(uTilt.x) + abs(uTilt.y)) * 2.6 + uRipple * 2.4;
-      float chanScale = 1.0 + (ior - 1.0) * dispBoost;
+      vec2 disp = mix(targetDisp, rip, uRipple) + rip * 0.012 * uRipple;
+      float chanScale = 1.0;
 
       // Focal-plane breathing: when card lifts out of the beam, distance D grows -> rays over-focus/bloom
       float focalMult = 1.0 + uFocusLift * 0.38;
 
       // Tilt shifts the refracted beam and adds slight nonlinear lens shear
-      vec2 centered = aUv - 0.5;
-      vec2 tiltShift = uTilt * vec2(0.042, 0.055);
-      vec2 tiltShear = vec2(
-        uTilt.x * centered.x * centered.x * 0.08 + uTilt.y * centered.x * centered.y * 0.06,
-        uTilt.y * centered.y * centered.y * 0.09 + uTilt.x * centered.x * centered.y * 0.06
-      );
+      vec2 tiltShift = vec2(0.0);
+      vec2 tiltShear = vec2(0.0);
 
       vec2 landed = aUv + disp * (chanScale * focalMult) + tiltShift + tiltShear;
       vNewPos = landed;
@@ -568,12 +556,9 @@
       vec2 edge = smoothstep(0.0, 0.025, vUv) * smoothstep(1.0, 0.975, vUv);
       intensity *= edge.x * edge.y;
 
-      // Scale into RGBA8 additive range (irradiance 6.0 -> 1.0)
+      // Scale into RGBA8 range
       float v = intensity / 6.2;
-
-      if (vChan == 0)      fragColor = vec4(v, 0.0, 0.0, 1.0);
-      else if (vChan == 1) fragColor = vec4(0.0, v, 0.0, 1.0);
-      else                 fragColor = vec4(0.0, 0.0, v, 1.0);
+      fragColor = vec4(v, v, v, 1.0);
     }
     `;
 
@@ -654,253 +639,263 @@
       );
     }
 
-    // Render a single suspended optical glass card in perspective
-    vec4 renderGlassCard(
-      vec2 p,            // aspect-corrected screen coord centered at (0,0), y up
-      vec2 cardCenter,
-      vec2 cardHalfSize,
-      float cardTiltX,
-      float cardTiltY,
-      float inBeam,      // 0..1 how centered in the light beam
-      float cardScale,
-      bool isActivePair
-    ) {
-      // Subtle perspective foreshortening
-      vec2 local = (p - cardCenter) / cardScale;
-      float persp = 1.0 + local.y * (0.28 + cardTiltY * 0.14) + local.x * cardTiltX * 0.12;
-      vec2 q = local * persp;
+    mat2 rotation(float a) {
+      float c = cos(a), s = sin(a);
+      return mat2(c, s, -s, c);
+    }
 
-      float corner = 0.042;
-      float d = sdRoundedBox(q, cardHalfSize, corner);
+    // Glass slab hovering low above its own projected footprint.
+    const vec2 CARD_HALF = vec2(0.193, 0.145);
+    const float SLAB_DEPTH = 0.024;
 
-      // Glass slab side-edge bevel depth (visual 6mm slab below the top face)
-      vec2 qEdge = q + vec2(-cardTiltX * 0.008, 0.017 + cardTiltY * 0.006);
-      float dEdge = sdRoundedBox(qEdge, cardHalfSize, corner);
+    float baseAngle() {
+      return -0.065 - uTilt.x * 0.035;
+    }
 
-      float aa = 1.6 / uResolution.y;
-      float topMask = 1.0 - smoothstep(-aa, aa, d);
-      float slabMask = 1.0 - smoothstep(-aa, aa, dEdge);
-      float sideOnly = clamp(slabMask - topMask, 0.0, 1.0);
+    vec2 cardLocal(vec2 p, vec2 center, float angle, float scale) {
+      vec2 q = rotation(-angle) * (p - center) / scale;
+      float persp = 1.0 + q.y * (0.65 + uTilt.y * 0.20) + q.x * uTilt.x * 0.20;
+      q *= persp;
+      q.y /= 1.0 - uTilt.y * 0.055;
+      return q;
+    }
 
-      if (topMask <= 0.001 && sideOnly <= 0.001) {
-        return vec4(0.0);
+    vec2 projectionCenter() {
+      return vec2(-0.001, -0.051) + vec2(uTilt.x * 0.010, uTilt.y * 0.006);
+    }
+
+    vec2 beamCardCenter() {
+      return vec2(-0.004, 0.052 + uLift * 0.012);
+    }
+
+    float causticAt(vec2 f) {
+      if (f.x <= 0.0 || f.x >= 1.0 || f.y <= 0.0 || f.y >= 1.0) return 0.0;
+      return texture(uCausticTex, f).g * 6.2;
+    }
+
+    float focusedTone(float irr) {
+      // Suppress residual light between strokes; retain sharp concentrated light.
+      float sharp = smoothstep(0.85, 1.85, irr);
+      float body = 1.0 - exp(-max(irr - 0.65, 0.0) * 0.40);
+      return sharp * body;
+    }
+
+    float rippleTone(float irr) {
+      float v = max(irr - 0.56, 0.0);
+      return pow(1.0 - exp(-v * 0.68), 0.94);
+    }
+
+    float toneCaustic(float irr) {
+      return mix(focusedTone(irr), rippleTone(irr), smoothstep(0.05, 0.85, uRipple));
+    }
+
+    vec3 tableSurface(vec2 p) {
+      vec3 warmWhite = vec3(0.96, 0.905, 0.815);
+      vec3 tableBase = vec3(0.078, 0.071, 0.063);
+      float n = noise2(p * vec2(150.0, 230.0));
+      float broad = noise2(p * vec2(18.0, 28.0));
+
+      // Fine stone texture and table joints make the glass refraction readable.
+      vec3 col = tableBase + vec3((n - 0.5) * 0.012 + (broad - 0.5) * 0.012);
+      float depth = 1.0 / max(0.20, 0.95 - p.y * 0.65);
+      float jointA = abs(fract((p.x * depth + 0.12) * 3.0) - 0.5);
+      float jointB = abs(fract(depth * 1.7) - 0.5);
+      float joints = (1.0 - smoothstep(0.0, 0.018, jointA)) + (1.0 - smoothstep(0.0, 0.012, jointB));
+      col += warmWhite * joints * 0.010;
+
+      vec2 pc = projectionCenter();
+      vec2 pool = p - pc;
+      // Smooth radial illumination; no rectangular background plate.
+      col += warmWhite * exp(-dot(pool, pool) * 12.0) * 0.040 * uBeamDim;
+
+      vec2 q = cardLocal(p, pc, baseAngle(), 1.0 + uLift * 0.025);
+      q.x += uTilt.y * q.y * 0.07;
+      vec2 projUv = q / CARD_HALF * 0.5 + 0.5;
+      vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
+
+      float light = toneCaustic(causticAt(fboUv));
+      vec3 lightCol = vec3(light);
+
+      float tiltAmount = clamp(length(uTilt), 0.0, 1.0);
+      if (tiltAmount > 0.001) {
+        // Half-strength color separation, only at light contours while tilted.
+        vec2 dir = normalize(uTilt + vec2(0.0001));
+        vec2 off = dir * vec2(0.0024, 0.0030) * tiltAmount;
+        float lr = toneCaustic(causticAt(fboUv - off));
+        float lb = toneCaustic(causticAt(fboUv + off));
+        lightCol = vec3(lr, light, lb);
       }
 
-      // Card local UV [0, 1] (top-left origin to match caustic map)
-      vec2 uv = vec2(
-        (q.x / (cardHalfSize.x * 2.0)) + 0.5,
-        0.5 - (q.y / (cardHalfSize.y * 2.0))
-      );
+      float footprint = sdRoundedBox(q, CARD_HALF + vec2(0.008), 0.030);
+      float mask = 1.0 - smoothstep(0.0, 0.012, footprint);
+      // Preserve the flowing outer silhouette of the transition web.
+      mask = mix(mask, 1.0, smoothstep(0.1, 0.8, uRipple));
 
-      // Sample sculpted optical surface normal on the active card(s)
-      vec2 surfGrad = vec2(0.0);
-      if (isActivePair && inBeam > 0.05) {
-        vec2 gA = decodeGrad(uMapA, uv);
-        vec2 gB = decodeGrad(uMapB, uv);
-        surfGrad = mix(gA, gB, uBlend);
-        float w = sin(uv.x * 14.0 + uTime * 2.2) * cos(uv.y * 9.0 - uTime * 1.6);
-        surfGrad = mix(surfGrad, vec2(w, -w) * 0.45, uRipple * 0.85);
+      col += lightCol * warmWhite * 0.88 * uBeamDim * mask;
+      return col;
+    }
+
+    float slabDistance(vec2 p, vec2 center, float angle, float scale, float amount) {
+      return sdRoundedBox(cardLocal(p - vec2(0.0015, -SLAB_DEPTH) * amount * scale,
+                                   center, angle, scale), CARD_HALF, 0.026) * scale;
+    }
+
+    vec3 glassCard(vec3 beneath, vec2 p, vec2 center, float angle, float scale, float inBeam) {
+      vec3 warmWhite = vec3(0.96, 0.925, 0.86);
+      vec2 q = cardLocal(p, center, angle, scale);
+      float d = sdRoundedBox(q, CARD_HALF, 0.026) * scale;
+
+      float bottomD = slabDistance(p, center, angle, scale, 1.0);
+      float sideD = min(d, bottomD);
+      for (int j = 1; j < 6; j++) {
+        sideD = min(sideD, slabDistance(p, center, angle, scale, float(j) / 6.0));
+      }
+      float aa = 0.85 / uResolution.y;
+      float top = 1.0 - smoothstep(-aa, aa, d);
+      float whole = 1.0 - smoothstep(-aa, aa, sideD);
+      if (whole <= 0.0) return beneath;
+
+      vec2 uv = vec2(q.x / (2.0 * CARD_HALF.x) + 0.5,
+                     0.5 - q.y / (2.0 * CARD_HALF.y));
+
+      vec2 b = abs(q) - CARD_HALF + 0.026;
+      vec2 outward;
+      if (b.x > 0.0 && b.y > 0.0) outward = normalize(b) * sign(q);
+      else if (b.x > b.y) outward = vec2(sign(q.x), 0.0);
+      else outward = vec2(0.0, sign(q.y));
+      vec2 worldOut = rotation(angle) * outward;
+
+      float bevel = exp(min(d, 0.0) / 0.0065);
+      vec2 micro = vec2(0.0);
+      if (inBeam > 0.03) {
+        micro = mix(decodeGrad(uMapA, uv), decodeGrad(uMapB, uv), uBlend) * inBeam;
       }
 
-      // Surface normal for specular reflection from overhead warm-white lamp
-      vec3 N = normalize(vec3(-surfGrad.x * 0.32 - cardTiltX * 0.25, -surfGrad.y * 0.32 + 0.16 - cardTiltY * 0.22, 1.0));
-      vec3 L = normalize(vec3(-cardCenter.x * 0.7 - uTilt.x * 0.35, 0.85 - uTilt.y * 0.25, 0.95));
-      vec3 V = normalize(vec3(0.0, -0.18, 1.0));
-      vec3 H = normalize(L + V);
+      // Clear transmission with slight magnification and stronger bending at the bevel.
+      vec2 refr = (p - center) * -0.025
+                + vec2(0.0008, -0.0018)
+                + uTilt * vec2(0.003, 0.003)
+                + micro * vec2(0.0015, -0.0015)
+                - worldOut * bevel * 0.012;
+      vec3 face = tableSurface(p + refr);
 
-      float spec = pow(max(dot(N, H), 0.0), 42.0);
-      float broadSpec = pow(max(dot(N, H), 0.0), 7.0);
-      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+      // Narrow reflected strips on otherwise clear glass.
+      float stripeCoord = uv.x * 0.72 + (1.0 - uv.y) * 0.48 - 0.30 - uTilt.x * 0.10 + uTilt.y * 0.06;
+      float stripe = 1.0 - smoothstep(0.018, 0.023, abs(stripeCoord));
+      float stripe2 = 1.0 - smoothstep(0.004, 0.008, abs(stripeCoord - 0.047));
+      face += warmWhite * (stripe * 0.035 + stripe2 * 0.028) * (0.45 + 0.55 * inBeam);
 
-      // Inner bevel rim highlight
-      float rimDist = abs(d);
-      float rim = exp(-rimDist * 260.0);
-      float topRim = rim * smoothstep(-0.12, 0.18, q.y / cardHalfSize.y);
+      float lighting = 0.42 + 0.58 * inBeam;
+      float upper = 0.5 + 0.5 * outward.y;
+      float outerLine = exp(-abs(d) / (aa * 1.35));
+      float innerLine = exp(-abs(d + 0.0060) / (aa * 1.05));
+      face += warmWhite * (outerLine * (0.36 + 0.30 * upper)
+                         + innerLine * (0.10 + 0.13 * (1.0 - upper))) * lighting;
 
-      // Crystal-clear optical glass body (dark transparent interior + jewel specular rim)
-      vec3 warmLight = vec3(0.96, 0.91, 0.82);
-      vec3 glassBody = vec3(0.065, 0.062, 0.060) * (0.45 + 0.55 * inBeam);
+      float backLine = exp(-abs(bottomD) / (aa * 1.1));
+      face += warmWhite * backLine * 0.16 * lighting;
 
-      // Delicate internal optical relief glint from the sculpted lens surface
-      float reliefGlint = pow(length(surfGrad), 1.25) * 0.11 * inBeam;
-      vec3 col = glassBody
-        + warmLight * (broadSpec * 0.10 + spec * 0.32 + reliefGlint) * (0.22 + 0.78 * inBeam)
-        + warmLight * (fresnel * 0.09 + rim * 0.34 + topRim * 0.42) * (0.28 + 0.72 * inBeam);
+      // Transparent polished side wall.
+      vec3 side = tableSurface(p + vec2(-0.006, 0.017) - worldOut * 0.010);
+      side = side * 0.90 + warmWhite * 0.035 * lighting;
+      float bottomLine = exp(-abs(bottomD) / (aa * 1.25));
+      side += warmWhite * bottomLine * 0.38 * lighting;
+      float facet = exp(-pow((uv.x - 0.13 - uTilt.x * 0.05) / 0.035, 2.0))
+                  + exp(-pow((uv.x - 0.88 - uTilt.x * 0.05) / 0.025, 2.0));
+      side += warmWhite * facet * 0.22 * lighting;
 
-      // Fine diagonal studio reflection across blank crystal face
-      float diag = exp(-pow((uv.x * 0.82 + uv.y * 0.58 - 0.56 - uTilt.x * 0.12) * 6.5, 2.0));
-      col += warmLight * diag * 0.065 * (0.30 + 0.70 * inBeam);
+      float tiltAmount = clamp(length(uTilt), 0.0, 1.0);
+      face += vec3(0.055, 0.005, -0.015) * outerLine * tiltAmount * 0.5;
+      face += vec3(-0.015, 0.015, 0.065) * innerLine * tiltAmount * 0.5;
 
-      // Micro-etched corner registration dot (card is otherwise blank!)
-      vec2 markP = uv - vec2(0.085, 0.16);
-      float markR = length(markP * vec2(1.6, 1.0));
-      float etched = smoothstep(0.017, 0.011, abs(markR - 0.020)) * 0.18 * inBeam;
-      col += warmLight * etched;
-
-      // Clear optical glass alpha (transparent body, crisp bright rim)
-      float bodyAlpha = mix(0.18, 0.24, inBeam) + rim * 0.48 + spec * 0.26;
-      bodyAlpha = clamp(bodyAlpha, 0.0, 0.86);
-
-      // Sculpted 6mm optical glass edge: bright specular top lip + deep internal refractive gradient
-      float edgeGrad = smoothstep(0.0, 0.016, d);
-      float edgeLip = exp(-abs(d - 0.002) * 420.0);
-      vec3 edgeCol = mix(warmLight * 0.62, vec3(0.18, 0.165, 0.15), edgeGrad)
-                   + warmLight * edgeLip * 0.35;
-      edgeCol *= (0.35 + 0.65 * inBeam);
-      float edgeAlpha = sideOnly * (0.48 + 0.32 * inBeam);
-
-      vec3 finalCol = mix(edgeCol, col, topMask);
-      float finalAlpha = max(topMask * bodyAlpha, edgeAlpha);
-      return vec4(finalCol, finalAlpha);
+      return mix(beneath, mix(side, face, top), whole);
     }
 
     void main() {
       vec2 uv = vScreenUv;
       float aspect = uResolution.x / uResolution.y;
-      // Centered aspect-normalized coordinates: y in [-0.5, 0.5], x in [-aspect/2, aspect/2]
-      vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5);
-
-      // 1. Matte dark tabletop (#141210) with micro stone texture
-      vec3 tableBase = vec3(0.078, 0.071, 0.063); // #141210
-      float grain = (noise2(gl_FragCoord.xy * 0.35) - 0.5) * 0.016
-                  + (noise2(gl_FragCoord.xy * 0.08) - 0.5) * 0.012;
-
-      // Subtle perspective horizon gradient (darker above the table)
-      float tableRegion = smoothstep(0.36, -0.05, p.y);
-      vec3 col = mix(vec3(0.043, 0.043, 0.047), tableBase, tableRegion) + grain;
-
-      // Warm overhead pool of light on the tabletop
-      vec2 poolCenter = vec2(uTilt.x * 0.045, -0.155 + uTilt.y * 0.025);
-      vec2 poolDelta = (p - poolCenter) * vec2(1.0, 1.38);
-      float poolDist = length(poolDelta);
-      float poolGlow = exp(-poolDist * poolDist * 9.5) * 0.145 * uBeamDim;
+      float fit = min(1.0, aspect / 0.462);
+      vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5) / fit;
       vec3 warmWhite = vec3(0.96, 0.905, 0.815);
-      col += warmWhite * poolGlow;
+      vec3 col = tableSurface(p);
 
-      // Soft contact shadow cast by the active floating glass card onto the table
-      vec2 shadowCenter = vec2(uTilt.x * 0.022, -0.155 + uTilt.y * 0.015);
-      float shBox = sdRoundedBox((p - shadowCenter) * vec2(1.0, 1.08), vec2(0.165, 0.105), 0.026);
-      float shadow = (1.0 - smoothstep(-0.02, 0.08, shBox)) * (0.30 - uLift * 0.12);
-      col *= (1.0 - shadow);
+      vec2 cc = beamCardCenter();
+      vec2 pc = projectionCenter();
+      float angle = baseAngle();
 
-      // 2. Projected Real-Time Caustic Pattern on the Tabletop!
-      // Placed cleanly below the suspended glass card, slightly wider due to diverging beam
-      vec2 projCenter = vec2(uTilt.x * 0.032, -0.155 + uTilt.y * 0.022);
-      vec2 projHalf = vec2(0.198, 0.126) * (1.0 + uLift * 0.08);
-      vec2 projLocal = (p - projCenter) / projHalf; // [-1, 1] inside projection area
+      // Overhead beam widens from the source to the full width of the card.
+      vec2 source = vec2(-0.025 - uTilt.x * 0.025, 0.47);
+      float t = clamp((source.y - p.y) / (source.y - cc.y), 0.0, 1.0);
+      float beamCenter = mix(source.x, cc.x, t);
+      float halfW = mix(0.035, 0.184, t);
+      float bx = abs(p.x - beamCenter) / halfW;
+      float cone = 1.0 - smoothstep(0.78, 1.04, bx);
+      cone *= smoothstep(0.0, 0.10, t);
+      cone *= smoothstep(cc.y - 0.015, cc.y + 0.075, p.y);
 
-      // Slight trapezoid perspective on the table plane
-      float tablePersp = 1.0 + projLocal.y * 0.065;
-      vec2 projUv = (projLocal * tablePersp) * 0.5 + 0.5;
-
-      // Map back to the FBO's 1.84/2.0 padded region
-      vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
-
-      if (fboUv.x > 0.005 && fboUv.x < 0.995 && fboUv.y > 0.005 && fboUv.y < 0.995) {
-        // Multi-tap soft optical bloom around the crisp caustic core
-        vec3 cCore = texture(uCausticTex, fboUv).rgb;
-        vec2 texel = 1.0 / vec2(512.0, 320.0);
-        vec3 cBloom = (
-          texture(uCausticTex, fboUv + vec2( texel.x * 2.5, 0.0)).rgb +
-          texture(uCausticTex, fboUv + vec2(-texel.x * 2.5, 0.0)).rgb +
-          texture(uCausticTex, fboUv + vec2(0.0,  texel.y * 2.5)).rgb +
-          texture(uCausticTex, fboUv + vec2(0.0, -texel.y * 2.5)).rgb
-        ) * 0.25;
-
-        // Recover physical irradiance (FBO stored intensity / 6.2)
-        vec3 irr = cCore * 6.2;
-        vec3 bloomIrr = cBloom * 6.2;
-
-        // Lift contrast cleanly so background stays velvety #141210 while focused digits glow crisply
-        vec3 causticSig = max(irr - 0.56, 0.0);
-        vec3 tone = 1.0 - exp(-causticSig * 0.68);
-        tone = pow(tone, vec3(0.94));
-
-        vec3 bloomSig = max(bloomIrr - 0.62, 0.0);
-        vec3 bloomTone = (1.0 - exp(-bloomSig * 0.42)) * 0.26;
-
-        // Subtle warm-white optical tint with preserved RGB chromatic dispersion
-        vec3 causticCol = (tone + bloomTone) * warmWhite * 0.96 * uBeamDim;
-
-        // Soft elliptical beam aperture falloff at outer edges
-        float ap = smoothstep(1.22, 0.72, length(projLocal * vec2(0.92, 0.96)));
-        col += causticCol * ap;
-      }
-
-      // 3. Subtle Volumetric Overhead Light Beam (lamp -> glass card -> table)
-      vec2 lampPos = vec2(-uTilt.x * 0.05, 0.54);
-      vec2 toLamp = p - lampPos;
-      float beamT = clamp((lampPos.y - p.y) / 0.95, 0.0, 1.0);
-      float coneHalfW = mix(0.032, 0.235, beamT);
-      float beamX = abs(toLamp.x - beamT * uTilt.x * 0.08) / coneHalfW;
-      float cone = exp(-beamX * beamX * 2.4) * smoothstep(0.0, 0.06, beamT) * smoothstep(1.0, 0.20, beamT);
-
-      // Gentle volumetric shimmer / dust in the beam (disabled in reduced-motion)
+      float rays = 0.72 + 0.28 * noise2(vec2((p.x-beamCenter)/max(halfW,0.01)*7.0 + 4.0, 1.7));
       float dust = 0.0;
       if (uReduced < 0.5) {
-        vec2 dp = p * vec2(18.0, 14.0) + vec2(uTime * 0.12, -uTime * 0.22);
-        float d1 = noise2(dp);
-        float d2 = noise2(dp * 2.3 - vec2(uTime * 0.18, uTime * 0.09));
-        dust = pow(max(d1 * d2, 0.0), 3.2) * 0.28 * cone;
+        vec2 dp = p * vec2(18.0,14.0) + vec2(uTime*0.12,-uTime*0.22);
+        dust = pow(max(noise2(dp)*noise2(dp*2.3-vec2(uTime*0.18,uTime*0.09)),0.0),3.2)*0.22;
       }
-      // Subtle top aperture glow
-      float lampGlow = exp(-length((p - vec2(0.0, 0.49)) * vec2(2.6, 5.5)) * 4.2) * 0.22;
-      col += warmWhite * (cone * 0.095 + dust + lampGlow) * uBeamDim;
+      col += warmWhite * cone * (0.085 * rays + dust) * uBeamDim;
+      vec2 sd = (p-source)*vec2(1.0,2.5);
+      col += warmWhite * exp(-dot(sd,sd)*180.0) * 0.12;
 
-      // 4. Suspended 3D Optical Glass Cards (carousel of 5)
-      // Draw neighbor cards first, then the card(s) closest to center on top
-      float spacing = 0.342;
-      float baseCardY = 0.155;
-      vec2 cardHalf = vec2(0.154, 0.096);
+      // Refracted light continues below the slab toward its footprint on the table.
+      float lowerT = clamp((cc.y - 0.10 - p.y) / 0.13, 0.0, 1.0);
+      float lowerBand = smoothstep(pc.y - 0.16, pc.y - 0.06, p.y)
+                      * (1.0 - smoothstep(cc.y - 0.11, cc.y - 0.04, p.y));
+      float lowerX = abs(p.x - mix(cc.x, pc.x, lowerT));
+      float lowerCone = 1.0 - smoothstep(0.17, 0.20, lowerX);
+      col += warmWhite * lowerCone * lowerBand * 0.025 * uBeamDim;
 
-      // Sort draw order by distance from active position (farthest first)
       int order[5];
-      float dists[5];
-      for (int i = 0; i < 5; i++) {
-        order[i] = i;
-        dists[i] = abs(float(i) - uPos);
+      float orderDist[5];
+      for (int i=0;i<5;i++) {
+        order[i]=i;
+        orderDist[i]=abs(float(i)-uPos);
       }
-      for (int i = 0; i < 5; i++) {
-        for (int j = i + 1; j < 5; j++) {
-          if (dists[j] > dists[i]) {
-            float td = dists[i]; dists[i] = dists[j]; dists[j] = td;
-            int ti = order[i]; order[i] = order[j]; order[j] = ti;
+      for(int i=0;i<5;i++){
+        for(int j=i+1;j<5;j++){
+          if(orderDist[j]>orderDist[i]){
+            float td=orderDist[i];orderDist[i]=orderDist[j];orderDist[j]=td;
+            int ti=order[i];order[i]=order[j];order[j]=ti;
           }
         }
       }
 
-      for (int k = 0; k < 5; k++) {
-        int idx = order[k];
-        float rel = float(idx) - uPos;
-        if (abs(rel) > 1.85) continue;
+      for(int k=0;k<5;k++){
+        int idx=order[k];
+        float rel=float(idx)-uPos;
+        float ar=abs(rel);
+        if(ar>2.2) continue;
+        float inBeam=exp(-rel*rel*4.2);
+        float liftY=sin(clamp(ar,0.0,1.0)*3.14159265)*0.018;
 
-        float inBeam = exp(-rel * rel * 4.2);
-        // Card lifts slightly when sliding out of the beam
-        float liftY = sin(clamp(abs(rel), 0.0, 1.0) * 3.14159265) * 0.022;
-        float sc = mix(0.86, 1.0, inBeam);
-        vec2 cCenter = vec2(rel * spacing, baseCardY + liftY - (1.0 - inBeam) * 0.014);
-        bool isActive = abs(rel) < 1.0;
-
-        vec4 g = renderGlassCard(
-          p,
-          cCenter,
-          cardHalf,
-          uTilt.x + rel * 0.32,
-          uTilt.y,
-          inBeam,
-          sc,
-          isActive
-        );
-        // Optical glass composite (translucent body + additive specular/rim)
-        col = mix(col, g.rgb, g.a * 0.72) + g.rgb * g.a * 0.42;
+        vec2 center;
+        float a;
+        float scale;
+        if(rel>=0.0){
+          // Remaining membership cards form a clear stack behind the active one.
+          float s=min(ar,2.0);
+          center=cc+vec2(0.014*s,0.036*s);
+          a=angle+0.035*s;
+          scale=1.0-0.025*s;
+        }else{
+          // Previous cards slide away to the left.
+          center=cc+vec2(rel*0.47,-0.018*min(ar,1.0)+liftY);
+          a=angle+rel*0.10;
+          scale=1.0;
+        }
+        col=glassCard(col,p,center,a,scale,inBeam);
       }
 
-      // Soft vignette & peak clamp <= 245/255 (0.960) per spec
-      float vig = 1.0 - smoothstep(0.45, 0.92, length(uv - 0.5) * 1.15);
-      col *= mix(0.76, 1.0, vig);
-      col = min(col, vec3(245.0 / 255.0));
-
-      fragColor = vec4(col, 1.0);
+      float vig=1.0-smoothstep(0.45,0.92,length(uv-0.5)*1.15);
+      col*=mix(0.80,1.0,vig);
+      col=min(col,vec3(245.0/255.0));
+      fragColor=vec4(col,1.0);
     }
     `;
 
@@ -1013,7 +1008,6 @@
       uDispScale: gl.getUniformLocation(causticProg, 'uDispScale'),
       uTilt: gl.getUniformLocation(causticProg, 'uTilt'),
       uFocusLift: gl.getUniformLocation(causticProg, 'uFocusLift'),
-      uDispIOR: gl.getUniformLocation(causticProg, 'uDispIOR'),
     };
     const sLoc = {
       uCausticTex: gl.getUniformLocation(sceneProg, 'uCausticTex'),
@@ -1283,10 +1277,9 @@
       gl.uniform2f(cLoc.uDispScale, PARAMS.dispScaleU, PARAMS.dispScaleV);
       gl.uniform2f(cLoc.uTilt, state.tiltX, state.tiltY);
       gl.uniform1f(cLoc.uFocusLift, lift);
-      gl.uniform3f(cLoc.uDispIOR, PARAMS.dispIOR[0], PARAMS.dispIOR[1], PARAMS.dispIOR[2]);
 
       gl.bindVertexArray(meshVao);
-      gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0, 3);
+      gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0, 1);
 
       // ---- Pass 2: Composite Full Scene ----
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
