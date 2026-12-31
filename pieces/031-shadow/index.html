@@ -180,8 +180,9 @@
     /* Resolved artist info anchored at lower-right of the wall shadow */
     .shadow-meta {
       position: absolute;
-      right: 26px;
-      top: 51%;
+      right: 22px;
+      bottom: 148px;
+      top: auto;
       z-index: 12;
       display: flex;
       align-items: center;
@@ -200,8 +201,8 @@
       font-size: 12px;
       font-weight: 500;
       letter-spacing: 0.01em;
-      color: rgba(26, 24, 22, 0.82);
-      text-shadow: 0 1px 10px rgba(255, 233, 199, 0.4);
+      color: rgba(236, 232, 225, 0.78);
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
       font-variant-numeric: tabular-nums;
     }
     .meta-sep {
@@ -880,6 +881,41 @@
     // Bend a plate by sliding vertices along their own lamp rays.
     // From the design lamp the silhouette is unchanged; from the camera the
     // plate reads as a folded metal shard rather than a letter stroke.
+    function extrudeDecorRibbon(buf, tris2D, L, tDepth, seed) {
+      const gauge = 0.012;
+      let minY = Infinity, sumX = 0, sumZ = 0, count = 0;
+      function depthAt(wx, wy) {
+        const bend = 0.012 * Math.sin(wy * 3.4 + seed) + 0.008 * Math.sin(wx * 2.2 + seed * 0.7);
+        return Math.max(0.08, Math.min(0.135, tDepth + bend * 0.3));
+      }
+      for (const src of tris2D) {
+        const pieces = subdivTri(src, 4);
+        for (const tri of pieces) {
+          const tA = depthAt(tri[0], tri[1]);
+          const tB = depthAt(tri[2], tri[3]);
+          const tC = depthAt(tri[4], tri[5]);
+          const a0 = projectRay(L, tri[0], tri[1], tA);
+          const b0 = projectRay(L, tri[2], tri[3], tB);
+          const c0 = projectRay(L, tri[4], tri[5], tC);
+          const a1 = projectRay(L, tri[0], tri[1], tA + gauge);
+          const b1 = projectRay(L, tri[2], tri[3], tB + gauge);
+          const c1 = projectRay(L, tri[4], tri[5], tC + gauge);
+          pushTri3(buf, a0, b0, c0, 1.0);
+          pushTri3(buf, a1, c1, b1, 1.0);
+          pushQuad3(buf, a0, a1, b1, b0, 1.0);
+          pushQuad3(buf, b0, b1, c1, c0, 1.0);
+          pushQuad3(buf, c0, c1, a1, a0, 1.0);
+          for (const p of [a0, b0, c0]) {
+            if (p[1] < minY) minY = p[1];
+            sumX += p[0];
+            sumZ += p[2];
+            count++;
+          }
+        }
+      }
+      return count ? [sumX / count, minY, sumZ / count] : null;
+    }
+
     function extrudeBentPlate(buf, tris2D, L, tDepth, matId, seed) {
       const gauge = CFG.plateGauge;
       const ang = (seed * 2.399963) % (Math.PI * 2);
@@ -1001,14 +1037,46 @@
           });
         });
 
+        // Wide bent ribbons, built along this sculpture's design-lamp rays.
+        // Their aligned shadows sit outside the light pool; between snaps they
+        // sweep across the pool. They cast, unlike the earlier support strips.
+        const ribbonDepth = 0.112;
+        const ribbonSpecs = [
+          [-2.35, -0.15, 2.15, 0.95, 0.10],
+          [ 2.35, -0.10, 2.10, 1.00, -0.08],
+                    [-2.28, 0.20, 1.90, 0.85, 0.14],
+          [ 2.75, 0.25, 1.85, 0.88, -0.12]
+        ];
+        ribbonSpecs.forEach((spec, ri) => {
+          const [cx, y0, len, wid, lean] = spec;
+          const segs = 7;
+          const tris = [];
+          const ptsL = [], ptsR = [];
+          for (let k = 0; k <= segs; k++) {
+            const u = k / segs;
+            const y = y0 + len * u;
+            const x = cx + lean * Math.sin(u * Math.PI) + 0.08 * Math.sin(u * Math.PI * 2 + ri);
+            const hw = wid * 0.5 * (0.72 + 0.28 * Math.sin(u * Math.PI));
+            ptsL.push([x - hw, y]);
+            ptsR.push([x + hw, y]);
+          }
+          for (let k = 0; k < segs; k++) {
+            const a = ptsL[k], b = ptsR[k], c = ptsR[k + 1], d = ptsL[k + 1];
+            tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+            tris.push([a[0], a[1], c[0], c[1], d[0], d[1]]);
+          }
+          const anchor = extrudeDecorRibbon(casters, tris, L, ribbonDepth + (ri % 3) * 0.006, idx * 11 + ri);
+          if (anchor) anchors.push(anchor);
+        });
+
         // Bent metal ribbons that do not cast: broad folded sheets so the
         // sculpture reads as bent plate and wire, without adding letter shapes.
-        for (let ri = 0; ri < 5; ri++) {
+        for (let ri = 0; ri < 0; ri++) {
           const src = anchors[(ri * 3 + idx) % Math.max(1, anchors.length)];
           if (!src) continue;
           const side = (ri % 2 === 0) ? -1 : 1;
           const bend = 0.045 + (ri % 3) * 0.018;
-          const width = 0.028 + (ri % 2) * 0.012;
+          const width = 0.055 + (ri % 2) * 0.022;
           const top = [src[0] + side * 0.01, src[1] + 0.01, src[2]];
           const mid = [
             baseCenter[0] + side * (0.10 + ri * 0.012) + bend,
@@ -1753,9 +1821,12 @@
       const lightVP = mat4Mul(lightProj, lightView);
 
       const aspect = viewW / viewH;
-      const camPos = [0, 0.62, 8.35];
-      const camTarget = [0, -0.02, -2.5];
-      const camProj = mat4Perspective(58 * Math.PI / 180, aspect, 0.15, 50.0);
+      const snapEdge = 2 * CFG.railSpan;
+      const over = Math.max(0, Math.abs(lp[0]) - snapEdge) / (0.4 * CFG.railSpan);
+      const follow = 0.78 + Math.min(1, over) * 0.14;
+      const camPos = [lp[0] * follow, 0.42, 4.85];
+      const camTarget = [lp[0] * (0.34 + Math.min(1, over) * 0.10), 0.12, -2.5];
+      const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
 
