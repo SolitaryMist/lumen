@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Heliotrope</title>
+  <meta name="description" content="Twelve darkroom prints that turn toward a moving warm light and bloom open where it rests. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Heliotrope — Lumen 031">
+  <meta property="og:description" content="Twelve darkroom prints that turn toward a moving warm light and bloom open where it rests.">
+  <meta property="og:type" content="website">
+
+  <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("geist.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #0B0B0C;
+      --floor: #0E0E10;
+      --text: #ECE8E1;
+      --text-2: #9A968E;
+      --text-3: #5E5C58;
+      --warm-light: #FFF1DC;
+      --amber: #FFB547;
+      --hairline: rgba(255, 255, 255, 0.08);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      font-family: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 3% film grain over obsidian ground */
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+      background-size: 180px 180px;
+      mix-blend-mode: screen;
+    }
+
+    .site-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 0;
+      pointer-events: none;
+    }
+    .piece-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+    }
+    .piece-mark .no {
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .piece-mark .name {
+      color: #C9C6C0;
+      font-weight: 500;
+    }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      pointer-events: auto;
+    }
+    .links a {
+      color: #8A8782;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible {
+      color: var(--text);
+    }
+    .links a:focus-visible {
+      outline: 2px solid rgba(236, 232, 225, 0.55);
+      outline-offset: 4px;
+      border-radius: 6px;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(110% 85% at 50% 44%, #111113 0%, #0B0B0C 64%, #080809 100%);
+    }
+
+    .phone {
+      position: relative;
+      width: min(390px, calc((100vh - 88px) * 390 / 844));
+      height: min(844px, calc(100vh - 88px));
+      border-radius: 44px;
+      background: var(--bg);
+      border: 1px solid var(--hairline);
+      box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.05) inset,
+        0 40px 100px -30px rgba(0, 0, 0, 0.9),
+        0 12px 32px -12px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      touch-action: none;
+      outline: none;
+    }
+    .phone:focus-visible {
+      box-shadow:
+        0 0 0 2px rgba(255, 241, 220, 0.4),
+        0 40px 100px -30px rgba(0, 0, 0, 0.9);
+    }
+
+    #gl {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 24px 24px 0;
+      pointer-events: none;
+    }
+    .hud-title {
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: rgba(236, 232, 225, 0.86);
+    }
+    .hud-sub {
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      color: rgba(154, 150, 142, 0.72);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-bottom {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      z-index: 10;
+      padding: 0 24px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+    }
+    .hud-place {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+      color: rgba(236, 232, 225, 0.9);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    .hud-place.on {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .hud-meta {
+      font-size: 12px;
+      color: rgba(154, 150, 142, 0.76);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    .hud-meta.on {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .hud-hint {
+      position: absolute;
+      bottom: 24px;
+      left: 0; right: 0;
+      text-align: center;
+      font-size: 12px;
+      color: rgba(154, 150, 142, 0.56);
+      letter-spacing: 0.01em;
+      transition: opacity 0.35s ease;
+    }
+    .hud-hint.hidden {
+      opacity: 0;
+    }
+    .hud-bottom.has-caption .hud-hint,
+    .hud-bottom.card-open .hud-hint {
+      opacity: 0;
+    }
+    .hud-bottom.card-open .hud-place,
+    .hud-bottom.card-open .hud-meta,
+    .hud-bottom.card-open .hud-hint {
+      opacity: 0;
+      visibility: hidden;
+      transition: none;
+    }
+
+    .fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      padding: 32px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-2);
+    }
+    body.no-gl .fallback { display: grid; }
+
+    @media (max-width: 519px) {
+      .site-bar { display: none; }
+      .phone {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        border: 0;
+        box-shadow: none;
+      }
+      .hud-top {
+        padding-top: max(18px, env(safe-area-inset-top));
+      }
+      .hud-bottom {
+        padding-bottom: max(22px, env(safe-area-inset-bottom));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="site-bar">
+    <div class="piece-mark">
+      <span class="no">031</span>
+      <span class="name">Heliotrope</span>
+    </div>
+    <nav class="links" aria-label="Piece navigation">
+      <a href="/">All</a>
+      <a href="https://github.com/SolitaryMist/lumen/tree/main/pieces/031-heliotrope" target="_blank" rel="noopener">Code</a>
+    </nav>
+  </header>
+
+  <main id="app">
+    <section class="phone" id="stage" tabindex="0" aria-label="Heliotrope darkroom memories field. Use arrow keys to move the light between twelve prints, and space to open or close.">
+      <canvas id="gl"></canvas>
+
+      <div class="hud-top">
+        <span class="hud-title">Memories</span>
+        <span class="hud-sub" id="hudCount">Night · 12</span>
+      </div>
+
+      <div class="hud-bottom" id="hudBottom">
+        <div class="hud-place" id="hudPlace"></div>
+        <div class="hud-meta" id="hudMeta"></div>
+        <div class="hud-hint" id="hudHint">Move the light · rest to open</div>
+      </div>
+
+      <div class="fallback">WebGL2 is required to view Heliotrope.</div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    "use strict";
+
+    /* ── Central parameters ────────────────────────────────────────────── */
+    const PARAMS = {
+      cardW: 0.72,
+      cardH: 0.86,
+      slabDepth: 0.036,
+      stemRadius: 0.017,
+      lightY: 2.25,
+      lightColor: [1.0, 0.945, 0.863],     // Warm white #FFF1DC
+      amberHex: "#FFB547",                 // Single amber element: favorite dot on open card
+      stiffnessNear: 220,
+      stiffnessFar: 60,
+      dampingRatio: 0.7,
+      rankDelaySec: 0.040,                 // 40ms * distance rank
+      dwellThresholdSec: 0.60,             // >= 600ms opens card
+      openRadius: 1.10,
+      leaveRadius: 1.45,
+      openSpringK: 155,
+      openSpringD: 21.5,
+      openHeroPos: [0.0, 0.96, 3.2],
+      openScale: 1.86,
+      restPitch: 0.34,
+      maxYaw: 0.72,
+      maxPitchUp: 0.46,
+      maxPitchDown: -0.52,
+      shadowSizeDesktop: 1024,
+      shadowSizeMobile: 512,
+      dprCap: 2,
+      haloDiameterPx: 120,
+      ambientFloor: 0.12,                  // dim fill for distant and backlit cards
+      lightAttenK: 0.13,
+      historyLen: 64,
+    };
+
+    const PHOTO_FILES = {
+      cliff: "assets/cliff.jpg",
+      lake: "assets/lake.jpg",
+      dunes: "assets/dunes.jpg",
+      falls: "assets/falls.jpg",
+      rooftops: "assets/rooftops.jpg",
+    };
+
+    // Three depth layers: back, middle and front, with four staggered prints each.
+    const CARDS_DATA = [
+      { x: -1.269, z: -2.1, stemH: 3.338, scale: 0.94, layer: 0, photo: "cliff",    crop: [0.00, 0.08, 1.00, 0.82], grade: "warm",   place: "Coastal Cliffs", date: "Nov 18, 2026", note: "35mm · f/2.0 · 18:12", fav: true  },
+      { x: -0.424, z: -1.9, stemH: 2.635, scale: 0.94, layer: 0, photo: "lake",     crop: [0.00, 0.10, 1.00, 0.80], grade: "slate",  place: "Alpine Lake",    date: "Nov 04, 2026", note: "50mm · f/2.8 · 17:45", fav: false },
+      { x: 0.422, z: -2.08, stemH: 3.341, scale: 0.94, layer: 0, photo: "dunes",    crop: [0.00, 0.12, 1.00, 0.78], grade: "dusk",   place: "Sand Dunes",     date: "Oct 29, 2026", note: "28mm · f/4.0 · 18:30", fav: true  },
+      { x: 1.276, z: -1.94, stemH: 2.627, scale: 0.94, layer: 0, photo: "falls",    crop: [0.00, 0.10, 1.00, 0.80], grade: "mist",   place: "Hidden Falls",   date: "Oct 21, 2026", note: "35mm · f/2.4 · 16:50", fav: false },
+      { x: -1.15, z: -0.1, stemH: 1.927, scale: 0.87, layer: 1, photo: "rooftops", crop: [0.00, 0.10, 1.00, 0.80], grade: "night",  place: "Lisbon",         date: "Oct 14, 2026", note: "40mm · f/1.8 · 21:40", fav: true  },
+      { x: -0.386, z: 0.1, stemH: 1.3, scale: 0.87, layer: 1, photo: "cliff",    crop: [0.08, 0.34, 0.84, 0.60], grade: "silver", place: "Basalt Cove",    date: "Oct 03, 2026", note: "50mm · f/2.0 · 19:05", fav: false },
+      { x: 0.385, z: -0.08, stemH: 1.932, scale: 0.87, layer: 1, photo: "dunes",    crop: [0.12, 0.38, 0.78, 0.56], grade: "noir",   place: "Dusk Basin",     date: "Sep 26, 2026", note: "35mm · f/2.8 · 18:55", fav: false },
+      { x: 1.155, z: 0.06, stemH: 1.287, scale: 0.87, layer: 1, photo: "lake",     crop: [0.10, 0.36, 0.82, 0.58], grade: "warm",   place: "Still Water",    date: "Sep 19, 2026", note: "28mm · f/2.0 · 17:30", fav: true  },
+      { x: -1, z: 1.9, stemH: 0.935, scale: 0.785, layer: 2, photo: "rooftops", crop: [0.14, 0.28, 0.76, 0.56], grade: "slate",  place: "North Terrace",  date: "Sep 11, 2026", note: "50mm · f/1.8 · 22:10", fav: false },
+      { x: -0.335, z: 2.1, stemH: 0.402, scale: 0.785, layer: 2, photo: "falls",    crop: [0.10, 0.32, 0.80, 0.58], grade: "silver", place: "Mist Ridge",     date: "Aug 30, 2026", note: "35mm · f/2.8 · 16:15", fav: false },
+      { x: 0.335, z: 1.92, stemH: 0.944, scale: 0.785, layer: 2, photo: "cliff",    crop: [0.02, 0.22, 0.92, 0.74], grade: "dusk",   place: "Tidal Shelf",    date: "Aug 22, 2026", note: "40mm · f/2.0 · 19:20", fav: true  },
+      { x: 1.003, z: 2.06, stemH: 0.382, scale: 0.785, layer: 2, photo: "dunes",    crop: [0.04, 0.08, 0.88, 0.60], grade: "mist",   place: "Quiet Horizon",  date: "Aug 14, 2026", note: "50mm · f/4.0 · 18:40", fav: false },
+    ];
+
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const stage = document.getElementById("stage");
+    const canvas = document.getElementById("gl");
+    const hudPlace = document.getElementById("hudPlace");
+    const hudMeta = document.getElementById("hudMeta");
+    const hudBottom = document.getElementById("hudBottom");
+    const hudHint = document.getElementById("hudHint");
+
+    const gl = canvas.getContext("webgl2", {
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance",
+    });
+    if (!gl) {
+      document.body.classList.add("no-gl");
+      return;
+    }
+
+    /* ── Minimal Mat4 / Vec3 math ──────────────────────────────────────── */
+    function m4Identity() {
+      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+    }
+    function m4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        const b0 = b[c*4], b1 = b[c*4+1], b2 = b[c*4+2], b3 = b[c*4+3];
+        o[c*4]   = a[0]*b0 + a[4]*b1 + a[8]*b2  + a[12]*b3;
+        o[c*4+1] = a[1]*b0 + a[5]*b1 + a[9]*b2  + a[13]*b3;
+        o[c*4+2] = a[2]*b0 + a[6]*b1 + a[10]*b2 + a[14]*b3;
+        o[c*4+3] = a[3]*b0 + a[7]*b1 + a[11]*b2 + a[15]*b3;
+      }
+      return o;
+    }
+    function m4Perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad * 0.5);
+      const nf = 1.0 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0,
+      ]);
+    }
+    function m4LookAt(eye, target, up) {
+      let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      let rl = 1 / Math.hypot(zx, zy, zz);
+      zx *= rl; zy *= rl; zz *= rl;
+      let xx = up[1]*zz - up[2]*zy;
+      let xy = up[2]*zx - up[0]*zz;
+      let xz = up[0]*zy - up[1]*zx;
+      rl = 1 / Math.hypot(xx, xy, xz);
+      xx *= rl; xy *= rl; xz *= rl;
+      const yx = zy*xz - zz*xy;
+      const yy = zz*xx - zx*xz;
+      const yz = zx*xy - zy*xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*eye[0] + xy*eye[1] + xz*eye[2]),
+        -(yx*eye[0] + yy*eye[1] + yz*eye[2]),
+        -(zx*eye[0] + zy*eye[1] + zz*eye[2]),
+        1,
+      ]);
+    }
+    function m4Invert(m) {
+      const inv = new Float32Array(16);
+      const a00=m[0],a01=m[1],a02=m[2],a03=m[3], a10=m[4],a11=m[5],a12=m[6],a13=m[7];
+      const a20=m[8],a21=m[9],a22=m[10],a23=m[11], a30=m[12],a31=m[13],a32=m[14],a33=m[15];
+      const b00=a00*a11-a01*a10, b01=a00*a12-a02*a10, b02=a00*a13-a03*a10;
+      const b03=a01*a12-a02*a11, b04=a01*a13-a03*a11, b05=a02*a13-a03*a12;
+      const b06=a20*a31-a21*a30, b07=a20*a32-a22*a30, b08=a20*a33-a23*a30;
+      const b09=a21*a32-a22*a31, b10=a21*a33-a23*a31, b11=a22*a33-a23*a32;
+      let det = b00*b11 - b01*b10 + b02*b09 + b03*b08 - b04*b07 + b05*b06;
+      if (!det) return m4Identity();
+      det = 1 / det;
+      inv[0]=(a11*b11-a12*b10+a13*b09)*det; inv[1]=(a02*b10-a01*b11-a03*b09)*det;
+      inv[2]=(a31*b05-a32*b04+a33*b03)*det; inv[3]=(a22*b04-a21*b05-a23*b03)*det;
+      inv[4]=(a12*b08-a10*b11-a13*b07)*det; inv[5]=(a00*b11-a02*b08+a03*b07)*det;
+      inv[6]=(a32*b02-a30*b05-a33*b01)*det; inv[7]=(a20*b05-a22*b02+a23*b01)*det;
+      inv[8]=(a10*b10-a11*b08+a13*b06)*det; inv[9]=(a01*b08-a00*b10-a03*b06)*det;
+      inv[10]=(a30*b04-a31*b02+a33*b00)*det; inv[11]=(a21*b02-a20*b04-a23*b00)*det;
+      inv[12]=(a11*b07-a10*b09-a12*b06)*det; inv[13]=(a00*b09-a01*b07+a02*b06)*det;
+      inv[14]=(a31*b01-a30*b03-a32*b00)*det; inv[15]=(a20*b03-a21*b01+a22*b00)*det;
+      return inv;
+    }
+    function m4CardTransform(px, py, pz, yaw, pitch, scale) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      return new Float32Array([
+        cy * scale,        0,          -sy * scale,        0,
+        sy * sp * scale,   cp * scale,  cy * sp * scale,   0,
+        sy * cp * scale,  -sp * scale,  cy * cp * scale,   0,
+        px,                py,          pz,                1,
+      ]);
+    }
+    function m4StemTransform(bx, bz, tx, ty, tz) {
+      const dx = tx - bx, dy = ty, dz = tz - bz;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const ux = dx / len, uy = dy / len, uz = dz / len;
+      let rx = uy, ry = -ux, rz = 0;
+      const rl = Math.hypot(rx, ry, rz) || 1;
+      rx /= rl; ry /= rl;
+      const fx = uy * rz - uz * ry;
+      const fy = uz * rx - ux * rz;
+      const fz = ux * ry - uy * rx;
+      return new Float32Array([
+        rx, ry, rz, 0,
+        dx, dy, dz, 0,
+        fx, fy, fz, 0,
+        bx, 0,  bz, 1,
+      ]);
+    }
+
+    /* ── Shaders ───────────────────────────────────────────────────────── */
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+    function createProgram(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p));
+      }
+      return p;
+    }
+
+    const shadowProg = createProgram(
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location=0) in vec3 aPos;",
+        "uniform mat4 uLightVP;",
+        "uniform mat4 uModel;",
+        "void main() {",
+        "  gl_Position = uLightVP * uModel * vec4(aPos, 1.0);",
+        "}",
+      ].join("\n"),
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "void main() {}",
+      ].join("\n")
+    );
+
+    const cardProg = createProgram(
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location=0) in vec3 aPos;",
+        "layout(location=1) in vec3 aNorm;",
+        "layout(location=2) in vec2 aUv;",
+        "layout(location=3) in float aFace;",
+        "uniform mat4 uVP;",
+        "uniform mat4 uLightVP;",
+        "uniform mat4 uModel;",
+        "out vec3 vWorldPos;",
+        "out vec3 vNorm;",
+        "out vec2 vUv;",
+        "out float vFace;",
+        "out vec4 vShadowCoord;",
+        "void main() {",
+        "  vec4 wp = uModel * vec4(aPos, 1.0);",
+        "  vWorldPos = wp.xyz;",
+        "  vNorm = normalize(mat3(uModel) * aNorm);",
+        "  vUv = aUv;",
+        "  vFace = aFace;",
+        "  vShadowCoord = uLightVP * (wp + vec4(vNorm * 0.02, 0.0));",
+        "  gl_Position = uVP * wp;",
+        "}",
+      ].join("\n"),
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 vWorldPos;",
+        "in vec3 vNorm;",
+        "in vec2 vUv;",
+        "in float vFace;",
+        "in vec4 vShadowCoord;",
+        "uniform sampler2D uFrontTex;",
+        "uniform sampler2D uBackTex;",
+        "precision highp sampler2DShadow;",
+        "uniform sampler2DShadow uShadowMap;",
+        "uniform vec3 uLightPos;",
+        "uniform vec3 uLightColor;",
+        "uniform vec3 uCamPos;",
+        "uniform float uAmbient;",
+        "uniform float uAttenK;",
+        "uniform float uOpenBoost;",
+        "uniform float uTexelSize;",
+        "uniform int uIsStem;",
+        "uniform vec3 uHalo;",
+        "uniform float uFrontRow;",
+        "out vec4 fragColor;",
+        "float sampleShadow(vec4 sc) {",
+        "  vec3 p = sc.xyz / sc.w;",
+        "  p = p * 0.5 + 0.5;",
+        "  if (p.x < 0.02 || p.x > 0.98 || p.y < 0.02 || p.y > 0.98 || p.z > 0.995) return 1.0;",
+        "  float sum = 0.0;",
+        "  for (int x = -1; x <= 1; x++) {",
+        "    for (int y = -1; y <= 1; y++) {",
+        "      vec2 off = vec2(float(x), float(y)) * uTexelSize * 1.65;",
+        "      sum += texture(uShadowMap, vec3(p.xy + off, p.z - 0.0022));",
+        "    }",
+        "  }",
+        "  return sum / 9.0;",
+        "}",
+        "void main() {",
+        "  vec3 N = normalize(vNorm);",
+        "  vec3 Lvec = uLightPos - vWorldPos;",
+        "  float dist = length(Lvec);",
+        "  vec3 L = Lvec / max(dist, 0.0001);",
+        "  vec3 V = normalize(uCamPos - vWorldPos);",
+        "  vec3 H = normalize(L + V);",
+        "  float att = 1.0 / (1.0 + uAttenK * dist * dist);",
+        "  float sh = mix(0.28, 1.0, sampleShadow(vShadowCoord));",
+        "  vec3 baseCol;",
+        "  float specPow = 34.0;",
+        "  float specAmp = 0.34;",
+        "  if (uIsStem == 1) {",
+        "    baseCol = vec3(0.24, 0.23, 0.22);",
+        "    specPow = 38.0;",
+        "    specAmp = 0.65;",
+        "  } else if (vFace < 0.5) {",
+        "    baseCol = texture(uFrontTex, vUv).rgb;",
+        "  } else if (vFace < 1.5) {",
+        "    baseCol = texture(uBackTex, vUv).rgb;",
+        "    specPow = 24.0;",
+        "    specAmp = 0.16;",
+        "  } else {",
+        "    baseCol = vec3(0.19, 0.185, 0.175);",
+        "    specPow = 56.0;",
+        "    specAmp = 0.55;",
+        "  }",
+        "  float ndl = max(dot(N, L), 0.0);",
+        "  float facing = uIsStem == 1 ? 0.7 : smoothstep(-0.35, 0.65, dot(N, L));",
+        "  float direct = max(ndl, facing * 0.78);",
+        "  float spec = pow(max(dot(N, H), 0.0), specPow) * specAmp * smoothstep(0.0, 0.15, ndl);",
+        "  float haloDist = length(gl_FragCoord.xy - uHalo.xy) / max(uHalo.z, 1.0);",
+        "  float halo = 1.0 - smoothstep(0.0, 1.65, haloDist);",
+        "  halo *= halo;",
+        "  vec3 warm = vec3(1.0, 0.91, 0.78);",
+        "  float fill = uAmbient + 0.08;",
+        "  vec3 lit = baseCol * (vec3(fill) + warm * direct * att * sh * 2.05) + warm * (spec * att * sh * 0.65);",
+        "  if (uIsStem == 1) {",
+        "    lit = baseCol * (0.40 + 1.10 * att) * warm + warm * halo * (0.38 + 0.20 * max(N.y, 0.0));",
+        "  } else if (vFace > 1.5) {",
+        "    lit += warm * (0.06 + halo * 0.58);",
+        "  } else if (vFace < 0.5) {",
+        "    vec2 edgeDist = min(vUv, vec2(1.0) - vUv);",
+        "    float rimEdge = 1.0 - smoothstep(0.008, 0.038, min(edgeDist.x, edgeDist.y));",
+        "    lit += warm * rimEdge * halo * 0.52;",
+        "    lit += baseCol * warm * halo * 0.24;",
+        "  }",
+        "  if (uIsStem == 0 && vFace > 0.5 && vFace < 1.5 && uOpenBoost > 0.01) {",
+        "    lit = mix(lit, baseCol * 0.96, clamp(uOpenBoost * 1.15, 0.0, 1.0));",
+        "  }",
+        "  lit = lit / (vec3(1.0) + lit * 0.18);",
+        "  if (uIsStem == 0 && vFace > 0.5 && vFace < 1.5 && uOpenBoost > 0.01) {",
+        "    lit = mix(lit, min(baseCol, vec3(0.93)), clamp((uOpenBoost - 0.25) / 0.65, 0.0, 1.0));",
+        "  }",
+        "  if (uIsStem == 0 && vFace < 0.5 && uFrontRow > 0.5) {",
+        "    vec3 frontMin = vec3(0.158, 0.153, 0.151) + baseCol * 0.34;",
+        "    lit = max(lit, frontMin);",,
+        "  }",
+        "  lit = min(lit, vec3(0.945));",
+        "  fragColor = vec4(lit, 1.0);",
+        "}",
+      ].join("\n")
+    );
+
+    const floorProg = createProgram(
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location=0) in vec3 aPos;",
+        "uniform mat4 uVP;",
+        "uniform mat4 uLightVP;",
+        "out vec3 vWorldPos;",
+        "out vec4 vShadowCoord;",
+        "void main() {",
+        "  vec4 wp = vec4(aPos, 1.0);",
+        "  vWorldPos = wp.xyz;",
+        "  vShadowCoord = uLightVP * wp;",
+        "  gl_Position = uVP * wp;",
+        "}",
+      ].join("\n"),
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec3 vWorldPos;",
+        "in vec4 vShadowCoord;",
+        "precision highp sampler2DShadow;",
+        "uniform sampler2DShadow uShadowMap;",
+        "uniform vec3 uLightPos;",
+        "uniform vec3 uLightColor;",
+        "uniform vec3 uCamPos;",
+        "uniform float uTexelSize;",
+        "uniform vec2 uStems[12];",
+        "out vec4 fragColor;",
+        "float sampleFloorShadow(vec4 sc) {",
+        "  vec3 p = sc.xyz / sc.w;",
+        "  p = p * 0.5 + 0.5;",
+        "  float edge = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));",
+        "  if (edge <= 0.0 || p.z > 0.995) return 1.0;",
+        "  float sum = 0.0;",
+        "  for (int x = -1; x <= 1; x++) {",
+        "    for (int y = -1; y <= 1; y++) {",
+        "      vec2 off = vec2(float(x), float(y)) * uTexelSize * 2.4;",
+        "      sum += texture(uShadowMap, vec3(p.xy + off, p.z - 0.0018));",
+        "    }",
+        "  }",
+        "  return mix(1.0, sum / 9.0, smoothstep(0.0, 0.12, edge));",
+        "}",
+        "void main() {",
+        "  vec3 N = vec3(0.0, 1.0, 0.0);",
+        "  vec3 Lvec = uLightPos - vWorldPos;",
+        "  float dist = length(Lvec);",
+        "  vec3 L = Lvec / max(dist, 0.0001);",
+        "  vec3 V = normalize(uCamPos - vWorldPos);",
+        "  vec3 H = normalize(L + V);",
+        "  float att = 1.0 / (1.0 + 0.34 * dist * dist);",
+        "  float sh = mix(0.20, 1.0, sampleFloorShadow(vShadowCoord));",
+        "  float contact = 1.0;",
+        "  for (int i = 0; i < 12; i++) {",
+        "    vec2 toStem = uStems[i] - uLightPos.xz;",
+        "    vec2 shift = normalize(toStem + vec2(0.0001)) * 0.14;",
+        "    vec2 d = vWorldPos.xz - (uStems[i] + shift * 0.55);",
+        "    float r = length(d);",
+        "    contact *= smoothstep(0.06, 0.34, r) * 0.55 + 0.45;",
+        "  }",
+        "  vec3 floorCol = vec3(0.055, 0.054, 0.058);",
+        "  float ndl = max(dot(N, L), 0.0);",
+        "  float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.16 * att;",
+        "  float vig = smoothstep(9.0, 1.5, length(vWorldPos.xz));",
+        "  vec3 col = floorCol * (0.80 + ndl * att * 3.20 * sh * contact * uLightColor) + uLightColor * spec * sh * contact;",
+        "  col = mix(vec3(0.043, 0.043, 0.047), col, vig);",
+        "  fragColor = vec4(col, 1.0);",
+        "}",
+      ].join("\n")
+    );
+
+    const bulbProg = createProgram(
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "layout(location=0) in vec2 aQuad;",
+        "uniform mat4 uVP;",
+        "uniform vec3 uLightPos;",
+        "uniform vec3 uCamRight;",
+        "uniform vec3 uCamUp;",
+        "uniform float uSize;",
+        "out vec2 vUv;",
+        "void main() {",
+        "  vUv = aQuad;",
+        "  vec3 wp = uLightPos + (uCamRight * aQuad.x + uCamUp * aQuad.y) * uSize;",
+        "  gl_Position = uVP * vec4(wp, 1.0);",
+        "}"
+      ].join("\n"),
+      [
+        "#version 300 es",
+        "precision highp float;",
+        "in vec2 vUv;",
+        "uniform vec3 uLightColor;",
+        "uniform float uOpacity;",
+        "out vec4 fragColor;",
+        "void main() {",
+        "  float r = length(vUv);",
+        "  if (r > 1.0) discard;",
+        "  float core = 1.0 - smoothstep(0.075, 0.115, r);",
+        "  float halo = pow(max(1.0 - r, 0.0), 1.45);",
+        "  float alpha = max(core, halo * 0.40) * uOpacity;",
+        "  vec3 col = mix(vec3(242.0, 215.0, 176.0), vec3(242.0, 230.0, 209.0), core) / 255.0;",
+        "  fragColor = vec4(col, alpha);",
+        "}"
+      ].join("\n")
+    );
+
+    /* ── Geometry Builders ─────────────────────────────────────────────── */
+    function buildCardMesh(w, h, d) {
+      const hw = w * 0.5, hd = d * 0.5;
+      const y0 = 0, y1 = h;
+      const verts = [];
+      const pushQuad = (p0, p1, p2, p3, n, uv0, uv1, uv2, uv3, face) => {
+        const add = (p, uv) => verts.push(p[0],p[1],p[2], n[0],n[1],n[2], uv[0],uv[1], face);
+        add(p0, uv0); add(p1, uv1); add(p2, uv2);
+        add(p0, uv0); add(p2, uv2); add(p3, uv3);
+      };
+      pushQuad([-hw,y0,hd], [hw,y0,hd], [hw,y1,hd], [-hw,y1,hd], [0,0,1], [0,1],[1,1],[1,0],[0,0], 0);
+      pushQuad([hw,y0,-hd], [-hw,y0,-hd], [-hw,y1,-hd], [hw,y1,-hd], [0,0,-1], [0,1],[1,1],[1,0],[0,0], 1);
+      pushQuad([hw,y0,hd], [hw,y0,-hd], [hw,y1,-hd], [hw,y1,hd], [1,0,0], [0,1],[1,1],[1,0],[0,0], 2);
+      pushQuad([-hw,y0,-hd], [-hw,y0,hd], [-hw,y1,hd], [-hw,y1,-hd], [-1,0,0], [0,1],[1,1],[1,0],[0,0], 2);
+      pushQuad([-hw,y1,hd], [hw,y1,hd], [hw,y1,-hd], [-hw,y1,-hd], [0,1,0], [0,1],[1,1],[1,0],[0,0], 2);
+      pushQuad([-hw,y0,-hd], [hw,y0,-hd], [hw,y0,hd], [-hw,y0,hd], [0,-1,0], [0,1],[1,1],[1,0],[0,0], 2);
+
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      const stride = 9 * 4;
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 32);
+      gl.bindVertexArray(null);
+      return { vao, count: verts.length / 9 };
+    }
+
+    function buildStemMesh(radius) {
+      const segs = 8;
+      const verts = [];
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0);
+        const c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const rBot = radius * 1.25, rTop = radius * 0.85;
+        const p0 = [c0*rBot, 0, s0*rBot], p1 = [c1*rBot, 0, s1*rBot];
+        const p2 = [c1*rTop, 1, s1*rTop], p3 = [c0*rTop, 1, s0*rTop];
+        const add = (p, n) => verts.push(p[0],p[1],p[2], n[0],n[1],n[2], 0,0, 2);
+        add(p0, [c0,0,s0]); add(p1, [c1,0,s1]); add(p2, [c1,0,s1]);
+        add(p0, [c0,0,s0]); add(p2, [c1,0,s1]); add(p3, [c0,0,s0]);
+      }
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      const stride = 9 * 4;
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 32);
+      gl.bindVertexArray(null);
+      return { vao, count: verts.length / 9 };
+    }
+
+    function buildFloorMesh() {
+      const s = 12;
+      const verts = new Float32Array([
+        -s,0,-s,  -s,0,s,   s,0,s,
+        -s,0,-s,   s,0,s,   s,0,-s,
+      ]);
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      return { vao, count: 6 };
+    }
+
+    function buildBulbMesh() {
+      const verts = new Float32Array([-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1]);
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      return { vao, count: 6 };
+    }
+
+    const cardMesh = buildCardMesh(PARAMS.cardW, PARAMS.cardH, PARAMS.slabDepth);
+    const stemMesh = buildStemMesh(PARAMS.stemRadius);
+    const floorMesh = buildFloorMesh();
+    const bulbMesh = buildBulbMesh();
+
+    /* ── Shadow Framebuffer ────────────────────────────────────────────── */
+    const isNarrow = window.innerWidth < 520;
+    const shadowSize = isNarrow ? PARAMS.shadowSizeMobile : PARAMS.shadowSizeDesktop;
+    const shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, shadowSize, shadowSize, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+
+    const shadowFBO = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    /* ── Textures (Front Photos + Back Archival Prints) ────────────────── */
+    function makeTexFromCanvas(cv) {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    }
+
+    function createPlaceholderTex(color) {
+      const cv = document.createElement("canvas");
+      cv.width = 4; cv.height = 4;
+      const cx = cv.getContext("2d");
+      cx.fillStyle = color;
+      cx.fillRect(0, 0, 4, 4);
+      return makeTexFromCanvas(cv);
+    }
+
+    function drawCover(cx, img, sx, sy, sw, sh, dx, dy, dw, dh) {
+      const srcAspect = sw / sh, dstAspect = dw / dh;
+      if (srcAspect > dstAspect) {
+        const w = sh * dstAspect;
+        sx += (sw - w) * 0.5; sw = w;
+      } else {
+        const h = sw / dstAspect;
+        sy += (sh - h) * 0.5; sh = h;
+      }
+      cx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
+    function renderFrontCanvas(img, spec) {
+      const cv = document.createElement("canvas");
+      cv.width = 512; cv.height = 640;
+      const cx = cv.getContext("2d");
+      cx.fillStyle = "#141312";
+      cx.fillRect(0, 0, 512, 640);
+
+      const pad = 16;
+      const [u0, v0, uw, vh] = spec.crop;
+      const sx = u0 * img.naturalWidth;
+      const sy = v0 * img.naturalHeight;
+      const sw = uw * img.naturalWidth;
+      const sh = vh * img.naturalHeight;
+
+      cx.save();
+      if (spec.grade === "silver") cx.filter = "grayscale(0.82) contrast(1.08) brightness(0.95)";
+      else if (spec.grade === "slate") cx.filter = "saturate(0.76) contrast(1.06) brightness(0.96)";
+      else if (spec.grade === "noir") cx.filter = "grayscale(0.55) contrast(1.12) brightness(0.90)";
+      else if (spec.grade === "dusk") cx.filter = "saturate(0.86) contrast(1.05) brightness(0.95)";
+      else if (spec.grade === "mist") cx.filter = "saturate(0.74) contrast(1.04) brightness(0.98)";
+      else if (spec.grade === "night") cx.filter = "saturate(0.88) contrast(1.08) brightness(0.98)";
+      else cx.filter = "saturate(0.90) contrast(1.05) brightness(0.97)";
+
+      drawCover(cx, img, sx, sy, sw, sh, pad, pad, 512 - pad * 2, 640 - pad * 2);
+      cx.restore();
+
+      cx.strokeStyle = "rgba(255, 250, 242, 0.10)";
+      cx.lineWidth = 2;
+      cx.strokeRect(pad + 0.5, pad + 0.5, 512 - pad * 2 - 1, 640 - pad * 2 - 1);
+      return cv;
+    }
+
+    function renderBackCanvas(idx, spec, img) {
+      const cv = document.createElement("canvas");
+      cv.width = 512; cv.height = 640;
+      const cx = cv.getContext("2d");
+
+      const grad = cx.createLinearGradient(0, 0, 0, 640);
+      grad.addColorStop(0, "#E6DCCB");
+      grad.addColorStop(1, "#DDD2C0");
+      cx.fillStyle = grad;
+      cx.fillRect(0, 0, 512, 640);
+
+      cx.strokeStyle = "rgba(48, 40, 32, 0.20)";
+      cx.lineWidth = 2;
+      cx.strokeRect(20, 20, 472, 600);
+
+      cx.font = "500 28px Geist, -apple-system, sans-serif";
+      cx.fillStyle = "#40382F";
+      cx.fillText(String(idx + 1).padStart(2, "0") + " / 12", 46, 68);
+
+      // Single #FFB547 amber favorite dot on the open card
+      const dotX = 456, dotY = 60;
+      if (spec.fav) {
+        const g = cx.createRadialGradient(dotX, dotY, 2, dotX, dotY, 24);
+        g.addColorStop(0, "rgba(255, 181, 71, 0.20)");
+        g.addColorStop(0.55, "rgba(255, 181, 71, 0.12)");
+        g.addColorStop(1, "rgba(255, 181, 71, 0.0)");
+        cx.fillStyle = g;
+        cx.beginPath();
+        cx.arc(dotX, dotY, 24, 0, Math.PI * 2);
+        cx.fill();
+
+        cx.fillStyle = PARAMS.amberHex;
+        cx.beginPath();
+        cx.arc(dotX, dotY, 8.5, 0, Math.PI * 2);
+        cx.fill();
+      } else {
+        cx.strokeStyle = "#40382F";
+        cx.lineWidth = 2;
+        cx.beginPath();
+        cx.arc(dotX, dotY, 8, 0, Math.PI * 2);
+        cx.stroke();
+      }
+
+      if (img) {
+        const [u0, v0, uw, vh] = spec.crop;
+        cx.save();
+        cx.beginPath();
+        cx.roundRect(46, 120, 420, 176, 10);
+        cx.clip();
+        cx.filter = "saturate(0.80) brightness(0.95) contrast(1.06)";
+        drawCover(cx,
+          img,
+          u0 * img.naturalWidth,
+          (v0 + vh * 0.22) * img.naturalHeight,
+          uw * img.naturalWidth,
+          vh * 0.42 * img.naturalHeight,
+          46, 120, 420, 176
+        );
+        cx.restore();
+        cx.strokeStyle = "rgba(48, 40, 32, 0.22)";
+        cx.lineWidth = 1.5;
+        cx.beginPath();
+        cx.roundRect(46, 120, 420, 176, 10);
+        cx.stroke();
+      }
+
+      cx.font = "600 52px Geist, -apple-system, sans-serif";
+      cx.fillStyle = "#211D19";
+      cx.fillText(spec.place, 46, 386, 420);
+
+      cx.font = "500 36px Geist, -apple-system, sans-serif";
+      cx.fillStyle = "#302A24";
+      cx.fillText(spec.date, 46, 440);
+
+      cx.fillStyle = "rgba(48, 40, 32, 0.25)";
+      cx.fillRect(46, 480, 420, 1.5);
+
+      cx.font = "500 28px Geist, -apple-system, sans-serif";
+      cx.fillStyle = "#3D352D";
+      cx.fillText(spec.note, 46, 526);
+
+      cx.font = "500 23px Geist, -apple-system, sans-serif";
+      cx.fillStyle = "#4A4036";
+      cx.fillText("MEMORIES · NIGHT ARCHIVE", 46, 582);
+
+      return cv;
+    }
+
+    /* ── Card State ────────────────────────────────────────────────────── */
+    const cards = CARDS_DATA.map((d, i) => ({
+      idx: i,
+      data: d,
+      yaw: 0.60,
+      yawVel: 0,
+      awake: false,
+      pitch: PARAMS.restPitch,
+      pitchVel: 0,
+      open: 0,
+      openVel: 0,
+      antic: 0,
+      frontTex: createPlaceholderTex("#1A1918"),
+      backTex: createPlaceholderTex("#171615"),
+      rank: i,
+      dist: 4,
+    }));
+
+    const loadedImages = {};
+    let imagesReady = false;
+
+    function loadAllPhotos() {
+      const entries = Object.entries(PHOTO_FILES);
+      let done = 0;
+      const finish = () => {
+        done++;
+        if (done === entries.length) {
+          cards.forEach((c, i) => {
+            const img = loadedImages[c.data.photo];
+            if (img) {
+              gl.deleteTexture(c.frontTex);
+              gl.deleteTexture(c.backTex);
+              c.frontTex = makeTexFromCanvas(renderFrontCanvas(img, c.data));
+              c.backTex = makeTexFromCanvas(renderBackCanvas(i, c.data, img));
+            }
+          });
+          imagesReady = true;
+          document.body.classList.add("ready");
+        }
+      };
+      for (const [key, url] of entries) {
+        const img = new Image();
+        img.decoding = "async";
+        img.onload = () => { loadedImages[key] = img; finish(); };
+        img.onerror = () => finish();
+        img.src = url;
+      }
+    }
+    if (document.fonts && document.fonts.load) {
+      Promise.race([document.fonts.load("500 28px Geist"), new Promise((resolve) => setTimeout(resolve, 1200))])
+        .catch(() => {}).finally(loadAllPhotos);
+    } else {
+      loadAllPhotos();
+    }
+
+    /* ── Light State & History Ring Buffer (for 40ms * rank delay) ─────── */
+    const light = {
+      x: reducedMotion ? -1.10 : -1.30,
+      y: PARAMS.lightY,
+      z: reducedMotion ? 0.28 : 0.0,
+      tx: reducedMotion ? -1.10 : -1.30,
+      tz: reducedMotion ? 0.28 : 0.0,
+      vx: 0,
+      vz: 0,
+      gyroX: 0,
+      gyroZ: 0,
+    };
+
+    function fieldHeight(z, x = light.x) {
+      let sum = 0, total = 0;
+      for (const d of CARDS_DATA) {
+        const dx = (d.x - x) * 0.65, dz = d.z - z;
+        const w = 1 / Math.pow(dx * dx + dz * dz + 0.16, 2);
+        sum += (d.stemH + PARAMS.cardH * d.scale * 0.5) * w;
+        total += w;
+      }
+      return sum / total;
+    }
+    // Smooth height across the three depth layers, independent of individual stem offsets.
+    function layerHeight(z) {
+      const back = 3.389, mid = 1.986, front = 1.003;
+      if (z < 0) return mid + (back - mid) * Math.min(1, -z / 2);
+      return mid + (front - mid) * Math.min(1, z / 2);
+    }
+    function emitter() {
+      return [light.x, layerHeight(light.z) + 0.45, light.z + 1.45];
+    }
+
+    const history = [];
+    for (let i = 0; i < PARAMS.historyLen; i++) {
+      history.push({ x: light.x, y: light.y, z: light.z, t: -i * (1 / 60) });
+    }
+    let simTime = 0;
+    let userActive = false;
+    let pointerDown = false;
+    let manualControl = false;
+    let dwellIdx = -1;
+    let dwellTime = 0;
+    let openIdx = reducedMotion ? 4 : -1;
+    let keyboardIdx = 4;
+
+    function pushHistory(x, y, z, t) {
+      history.unshift({ x, y, z, t });
+      if (history.length > PARAMS.historyLen) history.pop();
+    }
+    function sampleHistory(delaySec) {
+      if (delaySec <= 0.001 || reducedMotion) return { x: light.x, y: light.y, z: light.z };
+      const targetT = simTime - delaySec;
+      for (let i = 0; i < history.length - 1; i++) {
+        const a = history[i], b = history[i + 1];
+        if (targetT >= b.t) {
+          const span = Math.max(a.t - b.t, 0.0001);
+          const f = Math.max(0, Math.min(1, (targetT - b.t) / span));
+          return {
+            x: b.x + (a.x - b.x) * f,
+            y: b.y + (a.y - b.y) * f,
+            z: b.z + (a.z - b.z) * f,
+          };
+        }
+      }
+      const last = history[history.length - 1];
+      return { x: last.x, y: last.y, z: last.z };
+    }
+
+    /* ── Camera & Ray-Plane Projection ─────────────────────────────────── */
+    const CAM_POS = [0, 5.4987, 11.577];
+    const CAM_TARGET = [0, 1.65, 0.0];
+    const CAM_UP = [0, 1, 0];
+    const CAM_FOV = (32 * Math.PI) / 180;
+
+    let vpMat = m4Identity();
+    let invVpMat = m4Identity();
+    let camRight = [1, 0, 0];
+    let camUpVec = [0, 1, 0];
+
+    function updateCamera() {
+      const aspect = canvas.width / Math.max(canvas.height, 1);
+      const proj = m4Perspective(CAM_FOV, aspect, 0.2, 30.0);
+      const view = m4LookAt(CAM_POS, CAM_TARGET, CAM_UP);
+      vpMat = m4Mul(proj, view);
+      invVpMat = m4Invert(vpMat);
+      camRight = [view[0], view[4], view[8]];
+      camUpVec = [view[1], view[5], view[9]];
+    }
+
+    function projectPoint(x, y, z) {
+      const m = vpMat;
+      const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+      return [
+        ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) * 0.5,
+        (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) * 0.5,
+      ];
+    }
+
+    // Map the pointer across the projected field, so pointing at a print lights that print.
+    function screenToLightPlane(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const px = (clientX - rect.left) / Math.max(rect.width, 1);
+      const py = (clientY - rect.top) / Math.max(rect.height, 1);
+      const aspect = rect.height / Math.max(rect.width, 1);
+      let sx = 0, sz = 0, total = 0;
+      for (const c of cards) {
+        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * c.data.scale * 0.5, c.data.z);
+        const dx = px - q[0], dy = (py - q[1]) * aspect;
+        const d2 = dx * dx + dy * dy;
+        const w = 1 / Math.pow(d2 + 0.0008, 2.0);
+        sx += c.data.x * w;
+        sz += (c.data.z + 0.20) * w;
+        total += w;
+      }
+      return { x: sx / total, z: sz / total };
+    }
+
+    /* ── Input Handlers (Pointer, Gyro, Keyboard) ──────────────────────── */
+    function setUserLightFromClient(cx, cy) {
+      userActive = true;
+      hudHint.classList.add("hidden");
+      const pt = screenToLightPlane(cx, cy);
+      light.tx = pt.x;
+      light.tz = pt.z;
+    }
+
+    let downX = 0, downY = 0, favoritePress = -1;
+
+    function onFavoriteDot(e) {
+      if (openIdx < 0 || cards[openIdx].open < 0.85) return false;
+      const m = getCardMatrices(cards[openIdx]).cardMat;
+      const lx = (456 / 512 - 0.5) * -PARAMS.cardW;
+      const ly = (1 - 60 / 640) * PARAMS.cardH;
+      const lz = -PARAMS.slabDepth * 0.5;
+      const q = projectPoint(
+        m[0]*lx + m[4]*ly + m[8]*lz + m[12],
+        m[1]*lx + m[5]*ly + m[9]*lz + m[13],
+        m[2]*lx + m[6]*ly + m[10]*lz + m[14]
+      );
+      const rect = canvas.getBoundingClientRect();
+      return Math.hypot(e.clientX - rect.left - q[0]*rect.width, e.clientY - rect.top - q[1]*rect.height) < 24;
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      pointerDown = true;
+      downX = e.clientX; downY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+      favoritePress = onFavoriteDot(e) ? openIdx : -1;
+      if (favoritePress >= 0) return;
+      setUserLightFromClient(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" || pointerDown) {
+        if (favoritePress < 0) setUserLightFromClient(e.clientX, e.clientY);
+      }
+    });
+
+    canvas.addEventListener("pointerup", (e) => {
+      pointerDown = false;
+      if (favoritePress >= 0) {
+        const fi = favoritePress;
+        favoritePress = -1;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) < 12) {
+          const oc = cards[fi];
+          oc.data.fav = !oc.data.fav;
+          gl.deleteTexture(oc.backTex);
+          oc.backTex = makeTexFromCanvas(renderBackCanvas(fi, oc.data, loadedImages[oc.data.photo]));
+        }
+        return;
+      }
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+      let best = -1, bestD = 1.25;
+      for (let i = 0; i < cards.length; i++) {
+        const d = Math.hypot(light.tx - cards[i].data.x, light.tz - cards[i].data.z);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      if (best >= 0) {
+        light.tx = cards[best].data.x;
+        light.tz = cards[best].data.z + 0.20;
+      }
+    });
+
+    canvas.addEventListener("pointercancel", () => { pointerDown = false; favoritePress = -1; });
+
+    if (window.DeviceOrientationEvent && !reducedMotion) {
+      window.addEventListener("deviceorientation", (e) => {
+        if (e.gamma == null || e.beta == null) return;
+        light.gyroX = Math.max(-0.55, Math.min(0.55, (e.gamma / 45) * 0.55));
+        light.gyroZ = Math.max(-0.45, Math.min(0.45, ((e.beta - 45) / 45) * 0.45));
+      }, { passive: true });
+    }
+
+    stage.addEventListener("keydown", (e) => {
+      const col = keyboardIdx % 4;
+      const row = Math.floor(keyboardIdx / 4);
+      let next = keyboardIdx;
+      if (e.key === "ArrowRight") next = row * 4 + Math.min(3, col + 1);
+      else if (e.key === "ArrowLeft") next = row * 4 + Math.max(0, col - 1);
+      else if (e.key === "ArrowDown") next = Math.min(2, row + 1) * 4 + col;
+      else if (e.key === "ArrowUp") next = Math.max(0, row - 1) * 4 + col;
+      else if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        userActive = true;
+        hudHint.classList.add("hidden");
+        openIdx = (openIdx === keyboardIdx) ? -1 : keyboardIdx;
+        dwellIdx = keyboardIdx;
+        dwellTime = openIdx >= 0 ? PARAMS.dwellThresholdSec : 0;
+        return;
+      } else {
+        return;
+      }
+      e.preventDefault();
+      userActive = true;
+      hudHint.classList.add("hidden");
+      keyboardIdx = next;
+      light.tx = cards[next].data.x;
+      light.tz = cards[next].data.z + 0.20;
+      dwellIdx = next;
+      dwellTime = 0;
+      if (openIdx >= 0 && openIdx !== next) openIdx = -1;
+    });
+
+    /* ── Eased First-Second Auto-Sweep (until user moves light) ────────── */
+    function easeInOutCubic(u) {
+      return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    }
+
+    function autoSweepTarget(t) {
+      const target = cards[4].data;
+      const endX = target.x, endZ = target.z + 0.20;
+      if (t < 1.20) {
+        const u = Math.max(0, t / 1.20);
+        const eased = 0.45 * u + 0.55 * u * u * (3 - 2 * u);
+        return { x: -1.30 + eased * 2.60, z: 0.0 };
+      }
+      if (t < 1.95) {
+        const u = easeInOutCubic((t - 1.20) / 0.75);
+        return { x: 1.30 + (endX - 1.30) * u, z: endZ * u };
+      }
+      if (t < 4.60) return { x: endX, z: endZ };
+      const t2 = t - 4.60;
+      if (t2 < 1.0) {
+        const u = easeInOutCubic(t2);
+        return { x: endX + (-1.20 - endX) * u, z: endZ + (1.20 - endZ) * u };
+      }
+      const phase = ((t2 - 1.0) % 7.0) / 7.0;
+      const tri = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
+      return {
+        x: -1.20 + easeInOutCubic(tri) * 2.40,
+        z: 1.20 - Math.sin(phase * Math.PI * 2) * 1.70,
+      };
+    }
+
+    /* ── Simulation Step ───────────────────────────────────────────────── */
+    let lastShownIdx = -2;
+
+    function step(dt) {
+      simTime += dt;
+
+      if (!userActive && !manualControl && !reducedMotion) {
+        const tgt = autoSweepTarget(simTime);
+        light.tx = tgt.x;
+        light.tz = tgt.z;
+      }
+
+      const gx = light.tx + (userActive ? light.gyroX : 0);
+      const gz = light.tz + (userActive ? light.gyroZ : 0);
+      const prevX = light.x, prevZ = light.z;
+
+      if (reducedMotion || manualControl || (!userActive && simTime < 1.25)) {
+        light.x = gx;
+        light.z = gz;
+      } else {
+        const follow = 1 - Math.exp(-14 * dt);
+        light.x += (gx - light.x) * follow;
+        light.z += (gz - light.z) * follow;
+      }
+      light.vx = (light.x - prevX) / Math.max(dt, 0.001);
+      light.vz = (light.z - prevZ) / Math.max(dt, 0.001);
+      const lightSpeed = Math.hypot(light.vx, light.vz);
+
+      pushHistory(light.x, light.y, light.z, simTime);
+
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        c.dist = Math.hypot(light.x - c.data.x, light.z - c.data.z);
+      }
+      const order = cards.slice().sort((a, b) => a.dist - b.dist);
+      order.forEach((c, r) => { c.rank = r; });
+
+      const nearest = order[0];
+      const introSweep = !userActive && !reducedMotion && simTime < 1.95;
+      if (!introSweep && nearest.dist < PARAMS.openRadius && lightSpeed < 1.85) {
+        if (dwellIdx === nearest.idx) {
+          dwellTime += dt;
+        } else {
+          dwellIdx = nearest.idx;
+          dwellTime = 0;
+        }
+        if (dwellTime >= PARAMS.dwellThresholdSec) {
+          openIdx = nearest.idx;
+        }
+      } else {
+        dwellTime = Math.max(0, dwellTime - dt * 2.5);
+        if (dwellTime <= 0.01) dwellIdx = -1;
+      }
+
+      if (openIdx >= 0 && cards[openIdx].dist > PARAMS.leaveRadius) {
+        openIdx = -1;
+      }
+
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        const isOpen = (openIdx === i);
+
+        const intro = !userActive && !reducedMotion && simTime < 1.35;
+        const delayedL = sampleHistory(intro ? c.data.layer * 0.025 + (c.idx % 2) * 0.012 : c.rank * PARAMS.rankDelaySec);
+        const cardCenterY = c.data.stemH + PARAMS.cardH * c.data.scale * 0.5;
+        const dx = delayedL.x - c.data.x;
+        const dy = delayedL.y - cardCenterY;
+        const dz = delayedL.z - c.data.z;
+        const horiz = Math.hypot(dx, dz) || 0.001;
+        const d3 = Math.hypot(dx, dy, dz);
+
+        if (!c.awake) {
+          // In the opening pass, each column wakes as the light approaches it.
+          if (userActive || reducedMotion || simTime >= 1.20 || delayedL.x >= c.data.x - 0.48) c.awake = true;
+        }
+        const planar = Math.hypot(dx, dz);
+        const influence = Math.max(0, Math.min(1, 1 - (planar - 0.6) / 3.4));
+        // Bias the direction toward the viewer so every print keeps its face visible.
+        const toward = Math.atan2(dx * 1.25, 1.05 + Math.max(-0.35, dz) * 0.12);
+        const away = (c.data.x < 0 ? -1 : 1) * 0.30;
+        let targetYaw = away + (toward - away) * (0.45 + 0.55 * influence);
+        targetYaw = Math.max(-PARAMS.maxYaw, Math.min(PARAMS.maxYaw, targetYaw));
+
+        // Negative pitch lifts the face upward; positive pitch bends it downward.
+        // Prints below the light look up, while prints in the taller back layer bow toward it.
+        const lightHeight = layerHeight(delayedL.z) + 0.15;
+        const elevation = Math.atan2(lightHeight - cardCenterY, 1.60);
+        let targetPitch = -0.22 - elevation * 0.65;
+        if (influence < 0.35) targetPitch += (0.35 - influence) * 0.25;
+        if (!c.awake) {
+          targetYaw = 0.60;
+          targetPitch = PARAMS.restPitch;
+        }
+        targetPitch = Math.max(PARAMS.maxPitchDown, Math.min(PARAMS.maxPitchUp, targetPitch));
+
+        const openTarget = isOpen ? 1 : 0;
+        const finalYaw = isOpen ? Math.PI : targetYaw;
+        const finalPitch = isOpen ? 0.32 : targetPitch;
+
+        const anticTarget = (!isOpen && dwellIdx === i && dwellTime > 0.16)
+          ? Math.min(1, (dwellTime - 0.16) / (PARAMS.dwellThresholdSec - 0.16))
+          : 0;
+        c.antic += (anticTarget - c.antic) * Math.min(1, dt * 10);
+
+        if (reducedMotion) {
+          c.yaw = finalYaw;
+          c.pitch = finalPitch;
+          c.open = openTarget;
+          c.yawVel = 0; c.pitchVel = 0; c.openVel = 0;
+        } else {
+          const tDist = Math.max(0, Math.min(1, (c.dist - 0.7) / 4.2));
+          const k = isOpen
+            ? PARAMS.openSpringK
+            : (PARAMS.stiffnessNear + (PARAMS.stiffnessFar - PARAMS.stiffnessNear) * tDist);
+          const d = 2 * PARAMS.dampingRatio * Math.sqrt(k);
+
+          c.yawVel += ((finalYaw - c.yaw) * k - c.yawVel * d) * dt;
+          c.yaw += c.yawVel * dt;
+
+          c.pitchVel += ((finalPitch - c.pitch) * k - c.pitchVel * d) * dt;
+          c.pitch += c.pitchVel * dt;
+
+          c.openVel += ((openTarget - c.open) * PARAMS.openSpringK - c.openVel * PARAMS.openSpringD) * dt;
+          c.open += c.openVel * dt;
+          c.open = Math.max(0, Math.min(1.12, c.open));
+        }
+      }
+
+      const showIdx = openIdx >= 0 ? -1 : (nearest.dist < 1.15 ? nearest.idx : -1);
+      hudBottom.classList.toggle("card-open", openIdx >= 0);
+      if (showIdx !== lastShownIdx) {
+        lastShownIdx = showIdx;
+        if (showIdx >= 0) {
+          const d = cards[showIdx].data;
+          hudPlace.textContent = d.place;
+          hudMeta.textContent = d.date;
+          hudPlace.classList.add("on");
+          hudMeta.classList.add("on");
+          hudBottom.classList.add("has-caption");
+        } else {
+          hudPlace.classList.remove("on");
+          hudMeta.classList.remove("on");
+          hudBottom.classList.remove("has-caption");
+        }
+      }
+    }
+
+    /* ── Render ────────────────────────────────────────────────────────── */
+    const stemPositionsFlat = new Float32Array(24);
+    cards.forEach((c, i) => {
+      stemPositionsFlat[i * 2] = c.data.x * 0.72;
+      stemPositionsFlat[i * 2 + 1] = c.data.z;
+    });
+
+    function getCardMatrices(c) {
+      // Lean follows the delayed, spring-driven orientation of each head.
+      const leanX = Math.sin(c.yaw) * 0.065;
+      const leanZ = -Math.sin(c.pitch) * 0.06;
+
+      const o = Math.max(0, Math.min(1, c.open));
+      const baseScale = c.data.scale;
+      const scale = baseScale + c.open * (PARAMS.openScale - baseScale) + c.antic * 0.04;
+      const baseX = c.data.x + leanX;
+      const baseY = c.data.stemH + c.antic * 0.10;
+      const baseZ = c.data.z + leanZ;
+      let px = baseX + (PARAMS.openHeroPos[0] - baseX) * o;
+      let py = baseY + (PARAMS.openHeroPos[1] - baseY) * o;
+      let pz = baseZ + (PARAMS.openHeroPos[2] - baseZ) * o;
+
+      // Tilt closed prints around their centers so turning keeps each print in its own space.
+      const half = PARAMS.cardH * scale * 0.5 * (1 - o);
+      px -= Math.sin(c.yaw) * Math.sin(c.pitch) * half;
+      py += (1 - Math.cos(c.pitch)) * half;
+      pz -= Math.cos(c.yaw) * Math.sin(c.pitch) * half;
+
+      const cardMat = m4CardTransform(px, py, pz, c.yaw, c.pitch, scale);
+      const stemMat = m4StemTransform(c.data.x * 0.72, c.data.z, px, py + 0.03, pz);
+      return { cardMat, stemMat };
+    }
+
+    function render() {
+      const source = emitter();
+      const shadowEye = [source[0], source[1] + 1.15, source[2] + 0.10];
+      const shadowTarget = [light.x * 0.30, 0.0, light.z * 0.25];
+      const lightProj = m4Perspective((124 * Math.PI) / 180, 1.0, 0.45, 16.0);
+      const lightView = m4LookAt(shadowEye, shadowTarget, [0, 0, -1]);
+      const lightVP = m4Mul(lightProj, lightView);
+
+      const mats = cards.map(getCardMatrices);
+
+      /* Pass 1: Shadow Depth Map */
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+      gl.viewport(0, 0, shadowSize, shadowSize);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1.8, 3.0);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+
+      gl.useProgram(shadowProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, "uLightVP"), false, lightVP);
+      const uShModel = gl.getUniformLocation(shadowProg, "uModel");
+
+      gl.bindVertexArray(cardMesh.vao);
+      for (let i = 0; i < cards.length; i++) {
+        gl.uniformMatrix4fv(uShModel, false, mats[i].cardMat);
+        gl.drawArrays(gl.TRIANGLES, 0, cardMesh.count);
+      }
+      gl.bindVertexArray(stemMesh.vao);
+      for (let i = 0; i < cards.length; i++) {
+        gl.uniformMatrix4fv(uShModel, false, mats[i].stemMat);
+        gl.drawArrays(gl.TRIANGLES, 0, stemMesh.count);
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+
+      /* Pass 2: Main Darkroom Scene */
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0.043, 0.043, 0.047, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      gl.useProgram(floorProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(floorProg, "uVP"), false, vpMat);
+      gl.uniformMatrix4fv(gl.getUniformLocation(floorProg, "uLightVP"), false, lightVP);
+      gl.uniform3fv(gl.getUniformLocation(floorProg, "uLightPos"), source);
+      gl.uniform3fv(gl.getUniformLocation(floorProg, "uLightColor"), PARAMS.lightColor);
+      gl.uniform3fv(gl.getUniformLocation(floorProg, "uCamPos"), CAM_POS);
+      gl.uniform1f(gl.getUniformLocation(floorProg, "uTexelSize"), 1.0 / shadowSize);
+      gl.uniform2fv(gl.getUniformLocation(floorProg, "uStems"), stemPositionsFlat);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.uniform1i(gl.getUniformLocation(floorProg, "uShadowMap"), 2);
+
+      gl.bindVertexArray(floorMesh.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, floorMesh.count);
+
+      const opened = cards.reduce((m, c) => Math.max(m, Math.min(1, c.open)), 0);
+      const top = layerHeight(light.z) + 0.12;
+      const bulb = [
+        light.x * (1 - opened),
+        top * (1 - opened) + (PARAMS.openHeroPos[1] + PARAMS.cardH * PARAMS.openScale + 0.38) * opened,
+        (light.z + 0.12) * (1 - opened) + (PARAMS.openHeroPos[2] + 0.15) * opened,
+      ];
+      const bulbDepth = Math.hypot(CAM_POS[0] - bulb[0], CAM_POS[1] - bulb[1], CAM_POS[2] - bulb[2]);
+      const bulbScreen = projectPoint(bulb[0], bulb[1], bulb[2]);
+      const pxScale = canvas.width / Math.max(viewW, 1);
+      const haloRadius = PARAMS.haloDiameterPx * 0.5;
+      const haloData = [bulbScreen[0] * canvas.width, (1 - bulbScreen[1]) * canvas.height, haloRadius * pxScale];
+
+      gl.useProgram(cardProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(cardProg, "uVP"), false, vpMat);
+      gl.uniformMatrix4fv(gl.getUniformLocation(cardProg, "uLightVP"), false, lightVP);
+      gl.uniform3fv(gl.getUniformLocation(cardProg, "uLightPos"), source);
+      gl.uniform3fv(gl.getUniformLocation(cardProg, "uLightColor"), PARAMS.lightColor);
+      gl.uniform3fv(gl.getUniformLocation(cardProg, "uCamPos"), CAM_POS);
+      gl.uniform1f(gl.getUniformLocation(cardProg, "uAmbient"), PARAMS.ambientFloor);
+      gl.uniform1f(gl.getUniformLocation(cardProg, "uAttenK"), PARAMS.lightAttenK);
+      gl.uniform1f(gl.getUniformLocation(cardProg, "uTexelSize"), 1.0 / shadowSize);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.uniform1i(gl.getUniformLocation(cardProg, "uShadowMap"), 2);
+      gl.uniform1i(gl.getUniformLocation(cardProg, "uFrontTex"), 0);
+      gl.uniform1i(gl.getUniformLocation(cardProg, "uBackTex"), 1);
+
+      const uModel = gl.getUniformLocation(cardProg, "uModel");
+      const uIsStem = gl.getUniformLocation(cardProg, "uIsStem");
+      const uOpenBoost = gl.getUniformLocation(cardProg, "uOpenBoost");
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, cards[0].frontTex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cards[0].backTex);
+      gl.uniform3fv(gl.getUniformLocation(cardProg, "uHalo"), haloData);
+      gl.uniform1f(gl.getUniformLocation(cardProg, "uFrontRow"), 0);
+      gl.uniform1i(uIsStem, 1);
+      gl.uniform1f(uOpenBoost, 0);
+      gl.bindVertexArray(stemMesh.vao);
+      for (let i = 0; i < cards.length; i++) {
+        gl.uniformMatrix4fv(uModel, false, mats[i].stemMat);
+        gl.drawArrays(gl.TRIANGLES, 0, stemMesh.count);
+      }
+
+      gl.uniform1i(uIsStem, 0);
+      gl.bindVertexArray(cardMesh.vao);
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, c.frontTex);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, c.backTex);
+        gl.uniformMatrix4fv(uModel, false, mats[i].cardMat);
+        gl.uniform1f(uOpenBoost, Math.min(1, c.open));
+        gl.uniform1f(gl.getUniformLocation(cardProg, "uFrontRow"), c.data.layer === 2 ? 1 : 0);
+        gl.drawArrays(gl.TRIANGLES, 0, cardMesh.count);
+      }
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.disable(gl.DEPTH_TEST);
+
+      gl.useProgram(bulbProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(bulbProg, "uVP"), false, vpMat);
+      gl.uniform3fv(gl.getUniformLocation(bulbProg, "uLightPos"), bulb);
+      gl.uniform3fv(gl.getUniformLocation(bulbProg, "uCamRight"), camRight);
+      gl.uniform3fv(gl.getUniformLocation(bulbProg, "uCamUp"), camUpVec);
+      gl.uniform3fv(gl.getUniformLocation(bulbProg, "uLightColor"), PARAMS.lightColor);
+      const bulbWorldRadius = haloRadius * (2.0 * Math.tan(CAM_FOV * 0.5)) * bulbDepth / Math.max(viewH, 1);
+      gl.uniform1f(gl.getUniformLocation(bulbProg, "uSize"), bulbWorldRadius);
+      gl.uniform1f(gl.getUniformLocation(bulbProg, "uOpacity"), 1.0);
+
+      gl.bindVertexArray(bulbMesh.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, bulbMesh.count);
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    /* ── Resize & Main Loop ────────────────────────────────────────────── */
+    let viewW = 390, viewH = 844;
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      viewW = Math.max(1, rect.width);
+      viewH = Math.max(1, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, PARAMS.dprCap);
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        updateCamera();
+      }
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    let lastTs = performance.now();
+    function frame(ts) {
+      const elapsed = Math.min(0.10, Math.max(0.001, (ts - lastTs) / 1000));
+      lastTs = ts;
+      if (!manualControl && imagesReady) {
+        const n = Math.ceil(elapsed / (1 / 60));
+        for (let k = 0; k < n; k++) step(elapsed / n);
+        render();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    /* ── Deterministic QA Hook ─────────────────────────────────────────── */
+    window.__heliotrope = {
+      getState: () => ({
+        ready: imagesReady,
+        simTime,
+        light: { x: light.x, y: light.y, z: light.z },
+        openIdx,
+        dwellIdx,
+        dwellTime,
+        reducedMotion,
+        cards: cards.map((c) => ({
+          place: c.data.place,
+          yaw: +c.yaw.toFixed(3),
+          pitch: +c.pitch.toFixed(3),
+          open: +c.open.toFixed(3),
+          dist: +c.dist.toFixed(3),
+          rank: c.rank,
+        })),
+      }),
+      setTime: (t) => {
+        manualControl = true;
+        userActive = false;
+        simTime = 0;
+        openIdx = -1;
+        dwellIdx = -1;
+        dwellTime = 0;
+        light.x = -1.30; light.z = 0.0; light.tx = -1.30; light.tz = 0.0;
+        history.length = 0;
+        for (let i = 0; i < PARAMS.historyLen; i++) {
+          history.push({ x: light.x, y: light.y, z: light.z, t: -i / 60 });
+        }
+        cards.forEach((c) => { c.yaw = 0.60; c.awake = false; c.yawVel = 0; c.pitch = PARAMS.restPitch; c.pitchVel = 0; c.open = 0; c.openVel = 0; c.antic = 0; });
+        const steps = Math.max(1, Math.round(t * 60));
+        for (let k = 0; k < steps; k++) {
+          const tgt = autoSweepTarget(k / 60);
+          light.tx = tgt.x; light.tz = tgt.z;
+          step(1 / 60);
+        }
+        render();
+      },
+      project: (i) => {
+        const c = cards[i];
+        const q = projectPoint(c.data.x, c.data.stemH + PARAMS.cardH * c.data.scale * 0.5, c.data.z);
+        const r = canvas.getBoundingClientRect();
+        return [r.left + q[0] * r.width, r.top + q[1] * r.height];
+      },
+      setLight: (x, z, dwellSec = 0) => {
+        manualControl = true;
+        userActive = true;
+        hudHint.classList.add("hidden");
+        light.tx = x; light.tz = z;
+        const steps = Math.max(30, Math.round((0.8 + dwellSec) * 60));
+        for (let k = 0; k < steps; k++) step(1 / 60);
+        render();
+      },
+    };
+  })();
+  </script>
+
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
