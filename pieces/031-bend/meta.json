@@ -1,0 +1,16 @@
+{
+  "id": "031-bend",
+  "number": "031",
+  "title": "Bend",
+  "subtitle": "A pass carousel whose card stock curves with velocity and springs back flat.",
+  "subtitle_zh": "随滑动速度弯成弧面、停下后弹回平整的票券卡片轮播。",
+  "date": "2026-12-31",
+  "tags": [
+    "carousel",
+    "webgl",
+    "mesh",
+    "card-stock",
+    "spring",
+    "wallet"
+  ]
+}
