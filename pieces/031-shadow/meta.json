@@ -1,0 +1,15 @@
+{
+  "id": "031-shadow",
+  "number": "031",
+  "title": "Shadow",
+  "subtitle": "Perforated sculptures whose shadows resolve into artist names only at the right lamp angle.",
+  "subtitle_zh": "只有台灯转到正确角度，镂空雕塑的影子才会拼成艺人名字。",
+  "date": "2026-12-31",
+  "tags": [
+    "light",
+    "shadow",
+    "anamorphic",
+    "webgl",
+    "music"
+  ]
+}

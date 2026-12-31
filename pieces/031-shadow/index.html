@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shadow</title>
+  <meta name="description" content="Perforated sculptures whose shadows resolve into artist names only at the right lamp angle. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Shadow — Lumen 031">
+  <meta property="og:description" content="Perforated sculptures whose shadows resolve into artist names only at the right lamp angle.">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Shadow — Lumen 031">
+  <meta name="twitter:description" content="Perforated sculptures whose shadows resolve into artist names only at the right lamp angle.">
+
+  <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("geist.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #0B0B0C;
+      --surface: #121110;
+      --wall: #1A1816;
+      --text: #ECE8E1;
+      --text-2: #9A968E;
+      --text-3: #5E5C58;
+      --amber: #FFB547;
+      --warm: #FFE9C7;
+      --hairline: rgba(255, 255, 255, 0.08);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      font-family: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+
+    /* 3% film grain over obsidian ground */
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+      background-size: 180px 180px;
+      mix-blend-mode: screen;
+    }
+
+    .site-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 0;
+      pointer-events: none;
+    }
+    .piece-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+    }
+    .piece-mark .no { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 500; }
+    .piece-mark .name { color: #C9C6C0; font-weight: 500; }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      pointer-events: auto;
+    }
+    .links a {
+      color: #8A8782;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible { color: var(--text); }
+    .links a:focus-visible, .dot-btn:focus-visible, .play-btn:focus-visible {
+      outline: 2px solid rgba(236, 232, 225, 0.55);
+      outline-offset: 4px;
+      border-radius: 999px;
+    }
+
+    #app {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(620px 520px at 50% 48%, rgba(255, 233, 199, 0.032) 0%, transparent 70%),
+        var(--bg);
+    }
+
+    .phone-frame {
+      position: relative;
+      width: min(390px, calc(100vw - 32px));
+      height: min(844px, calc(100dvh - 64px));
+      border-radius: 42px;
+      overflow: hidden;
+      background: var(--wall);
+      border: 1px solid var(--hairline);
+      box-shadow:
+        0 32px 90px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      touch-action: none;
+    }
+
+    @media (max-width: 480px) {
+      .site-bar { display: none; }
+      .phone-frame {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        border: 0;
+        box-shadow: none;
+      }
+    }
+
+    #gl {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Top app chrome inside phone */
+    .app-head {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(20px, env(safe-area-inset-top)) 24px 0;
+      pointer-events: none;
+    }
+    .app-label {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(236, 232, 225, 0.56);
+    }
+    .app-count {
+      font-size: 12px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      color: rgba(236, 232, 225, 0.42);
+    }
+
+    /* Resolved artist info anchored at lower-right of the wall shadow */
+    .shadow-meta {
+      position: absolute;
+      right: 26px;
+      top: 51%;
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .shadow-meta.is-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+      pointer-events: auto;
+    }
+    .track-count {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: rgba(26, 24, 22, 0.82);
+      text-shadow: 0 1px 10px rgba(255, 233, 199, 0.4);
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-sep {
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      background: rgba(26, 24, 22, 0.45);
+    }
+    .play-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px 5px 8px;
+      border-radius: 999px;
+      background: rgba(18, 17, 16, 0.78);
+      border: 1px solid rgba(255, 233, 199, 0.14);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: var(--text);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .play-btn:active { transform: scale(0.95); }
+    /* The single amber element in the entire piece */
+    .amber-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(255, 181, 71, 0.55);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+    .play-btn.is-playing .amber-dot {
+      animation: pulse-dot 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 10px rgba(255, 181, 71, 0.55); }
+      50% { transform: scale(1.26); box-shadow: 0 0 16px rgba(255, 181, 71, 0.85); }
+    }
+
+    /* Bottom controls over table foreground */
+    .bottom-ui {
+      position: absolute;
+      left: 0; right: 0;
+      bottom: 0;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 0 24px max(24px, env(safe-area-inset-bottom));
+      pointer-events: none;
+    }
+    .artist-caption {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: rgba(236, 232, 225, 0.72);
+      height: 16px;
+      transition: opacity 0.2s ease;
+    }
+    .dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .dot-btn {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+    }
+    .dot-pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(236, 232, 225, 0.22);
+      transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;
+    }
+    .dot-btn.is-active .dot-pip {
+      width: 18px;
+      background: rgba(236, 232, 225, 0.86);
+    }
+    .hint {
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      color: rgba(154, 150, 142, 0.62);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px; height: 1px;
+      margin: -1px; padding: 0; border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .shadow-meta, .dot-pip, .play-btn { transition: none; }
+      .play-btn.is-playing .amber-dot { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="site-bar">
+    <div class="piece-mark">
+      <span class="no">031</span>
+      <span class="name">Shadow</span>
+    </div>
+    <nav class="links" aria-label="Site navigation">
+      <a href="/">All pieces</a>
+    </nav>
+  </header>
+
+  <main id="app">
+    <section class="phone-frame" id="stage" aria-label="Shadow artist carousel">
+      <canvas id="gl" aria-hidden="true"></canvas>
+
+      <div class="app-head">
+        <span class="app-label">Artists</span>
+        <span class="app-count" id="counter">01 / 05</span>
+      </div>
+
+      <div class="shadow-meta" id="shadowMeta">
+        <span class="track-count" id="trackCount">14 tracks</span>
+        <span class="meta-sep" aria-hidden="true"></span>
+        <button class="play-btn" id="playBtn" type="button" aria-label="Play artist tracks">
+          <span class="amber-dot" aria-hidden="true"></span>
+          <span id="playLabel">Play</span>
+        </button>
+      </div>
+
+      <div class="bottom-ui">
+        <div class="artist-caption" id="artistCaption">Halden Grey</div>
+        <div class="dots" id="dots" role="tablist" aria-label="Select artist"></div>
+        <div class="hint" id="hint">Drag horizontally to orbit the lamp</div>
+      </div>
+
+      <div class="sr-only" aria-live="polite" id="liveRegion"></div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    // =========================================================================
+    // 1. DESIGN & PHYSICS CONSTANTS
+    // =========================================================================
+    const ARTISTS = [
+      { id: "halden",  lines: ["HALDEN", "GREY"],    name: "Halden Grey",  tracks: 14, portrait: 0, chord: [220, 277.18, 329.63] },
+      { id: "mira",    lines: ["MIRA", "SOLENNE"],   name: "Mira Solenne", tracks: 9,  portrait: 1, chord: [246.94, 293.66, 369.99] },
+      { id: "juno",    lines: ["JUNO", "ARDENT"],    name: "Juno Ardent",  tracks: 12, portrait: 2, chord: [196, 246.94, 293.66] },
+      { id: "orrin",   lines: ["ORRIN", "VALE"],     name: "Orrin Vale",   tracks: 7,  portrait: 3, chord: [174.61, 220, 261.63] },
+      { id: "kite",    lines: ["KITE &", "LUMEN"],   name: "Kite & Lumen", tracks: 11, portrait: 4, chord: [261.63, 329.63, 392] }
+    ];
+
+    const CFG = {
+      wallZ: -3.0,
+      tableY: -1.26,
+      targetY: 0.96,
+      lampY: -0.82,
+      arcRadius: 4.45,
+      stepAngleDeg: 16.5,
+      springK: 260,
+      springC: 26,
+      detentMs: 120,
+      shadowMapSize: 2048,
+      maxDpr: 2,
+      plateGauge: 0.0075
+    };
+
+    const STEP_RAD = CFG.stepAngleDeg * Math.PI / 180;
+    const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function lampPosForPos(pos) {
+      const theta = (pos - 2) * STEP_RAD;
+      return [
+        CFG.arcRadius * Math.sin(theta),
+        CFG.lampY,
+        CFG.wallZ + CFG.arcRadius * Math.cos(theta)
+      ];
+    }
+
+    // =========================================================================
+    // 2. LINEAR ALGEBRA HELPERS
+    // =========================================================================
+    const v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const v3cross = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
+    const v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const v3norm = (a) => {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    };
+
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function mat4LookAt(eye, center, up) {
+      const z = v3norm(v3sub(eye, center));
+      const x = v3norm(v3cross(up, z));
+      const y = v3cross(z, x);
+      return new Float32Array([
+        x[0], y[0], z[0], 0,
+        x[1], y[1], z[1], 0,
+        x[2], y[2], z[2], 0,
+        -v3dot(x, eye), -v3dot(y, eye), -v3dot(z, eye), 1
+      ]);
+    }
+
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c * 4 + r] =
+            a[0 * 4 + r] * b[c * 4 + 0] +
+            a[1 * 4 + r] * b[c * 4 + 1] +
+            a[2 * 4 + r] * b[c * 4 + 2] +
+            a[3 * 4 + r] * b[c * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // 3. 2D VECTOR LETTERFORMS & PORTRAIT SILHOUETTES (HIGH LEGIBILITY)
+    // =========================================================================
+    function pushRect(tris, x0, y0, x1, y1) {
+      tris.push([x0, y0, x1, y0, x1, y1], [x0, y0, x1, y1, x0, y1]);
+    }
+
+    function pushQuad(tris, ax, ay, bx, by, cx, cy, dx, dy) {
+      tris.push([ax, ay, bx, by, cx, cy], [ax, ay, cx, cy, dx, dy]);
+    }
+
+    function pushStroke(tris, x0, y0, x1, y1, w) {
+      const dx = x1 - x0, dy = y1 - y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / len) * (w * 0.5);
+      const ny = (dx / len) * (w * 0.5);
+      pushQuad(tris,
+        x0 - nx, y0 - ny,
+        x0 + nx, y0 + ny,
+        x1 + nx, y1 + ny,
+        x1 - nx, y1 - ny
+      );
+    }
+
+    function pushArc(tris, cx, cy, rxIn, ryIn, rxOut, ryOut, a0, a1, segs) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = a0 + (a1 - a0) * (i / segs);
+        const t1 = a0 + (a1 - a0) * ((i + 1) / segs);
+        const c0 = Math.cos(t0), s0 = Math.sin(t0);
+        const c1 = Math.cos(t1), s1 = Math.sin(t1);
+        pushQuad(tris,
+          cx + c0 * rxIn,  cy + s0 * ryIn,
+          cx + c0 * rxOut, cy + s0 * ryOut,
+          cx + c1 * rxOut, cy + s1 * ryOut,
+          cx + c1 * rxIn,  cy + s1 * ryIn
+        );
+      }
+    }
+
+    function pushEllipse(tris, cx, cy, rx, ry, segs) {
+      for (let i = 0; i < segs; i++) {
+        const t0 = (i / segs) * Math.PI * 2;
+        const t1 = ((i + 1) / segs) * Math.PI * 2;
+        tris.push([
+          cx, cy,
+          cx + Math.cos(t0) * rx, cy + Math.sin(t0) * ry,
+          cx + Math.cos(t1) * rx, cy + Math.sin(t1) * ry
+        ]);
+      }
+    }
+
+    function pushPoly(tris, cx, cy, pts) {
+      for (let i = 0; i < pts.length; i++) {
+        const p0 = pts[i];
+        const p1 = pts[(i + 1) % pts.length];
+        tris.push([cx, cy, p0[0], p0[1], p1[0], p1[1]]);
+      }
+    }
+
+    const GLYPH_WIDTH = {
+      A: 0.78, D: 0.74, E: 0.64, G: 0.78, H: 0.74, I: 0.24,
+      J: 0.56, K: 0.72, L: 0.60, M: 0.88, N: 0.76, O: 0.80,
+      R: 0.72, S: 0.68, T: 0.72, U: 0.74, V: 0.78, Y: 0.76,
+      "&": 0.76, " ": 0.34
+    };
+
+    function buildGlyphTris(ch) {
+      const tris = [];
+      const w = GLYPH_WIDTH[ch] || 0.7;
+      const s = 0.165;
+      const hs = s * 0.5;
+      switch (ch) {
+        case "H":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, w - s, 0, w, 1);
+          pushRect(tris, s * 0.5, 0.44, w - s * 0.5, 0.44 + s * 0.88);
+          break;
+        case "A":
+          pushQuad(tris, 0, 0, s * 1.05, 0, w * 0.5 + s * 0.42, 1, w * 0.5 - s * 0.52, 1);
+          pushQuad(tris, w - s * 1.05, 0, w, 0, w * 0.5 + s * 0.52, 1, w * 0.5 - s * 0.42, 1);
+          pushRect(tris, w * 0.18, 0.28, w * 0.82, 0.28 + s * 0.85);
+          break;
+        case "L":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, 0, 0, w, s * 0.92);
+          break;
+        case "D":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, 0, 1 - s * 0.9, w * 0.42, 1);
+          pushRect(tris, 0, 0, w * 0.42, s * 0.9);
+          pushArc(tris, w * 0.38, 0.5, w * 0.62 - s, 0.5 - s * 0.9, w * 0.62, 0.5, -Math.PI * 0.5, Math.PI * 0.5, 16);
+          break;
+        case "E":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, 0, 1 - s * 0.9, w, 1);
+          pushRect(tris, 0, 0.45, w * 0.86, 0.45 + s * 0.85);
+          pushRect(tris, 0, 0, w, s * 0.9);
+          break;
+        case "N":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, w - s, 0, w, 1);
+          pushQuad(tris, 0, 1, s * 1.08, 1, w, 0, w - s * 1.08, 0);
+          break;
+        case "G":
+          pushArc(tris, w * 0.5, 0.5, w * 0.5 - s, 0.5 - s * 0.92, w * 0.5, 0.5, 0.52, Math.PI * 2 - 0.14, 22);
+          pushRect(tris, w * 0.52, 0.42, w, 0.42 + s * 0.88);
+          pushRect(tris, w - s, 0.08, w, 0.42 + s * 0.88);
+          break;
+        case "R":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, 0, 1 - s * 0.9, w * 0.46, 1);
+          pushRect(tris, 0, 0.46, w * 0.46, 0.46 + s * 0.88);
+          pushArc(tris, w * 0.44, 0.73, w * 0.50 - s, 0.27 - s * 0.88, w * 0.50, 0.27, -Math.PI * 0.5, Math.PI * 0.5, 14);
+          pushQuad(tris, w * 0.42, 0.52, w * 0.42 + s * 1.12, 0.52, w, 0, w - s * 1.12, 0);
+          break;
+        case "Y":
+          pushQuad(tris, 0, 1, s * 1.1, 1, w * 0.5 + hs, 0.46, w * 0.5 - hs, 0.46);
+          pushQuad(tris, w - s * 1.1, 1, w, 1, w * 0.5 + hs, 0.46, w * 0.5 - hs, 0.46);
+          pushRect(tris, w * 0.5 - hs, 0, w * 0.5 + hs, 0.50);
+          break;
+        case "M":
+          pushRect(tris, 0, 0, s, 1);
+          pushRect(tris, w - s, 0, w, 1);
+          pushQuad(tris, 0, 1, s * 1.05, 1, w * 0.5 + hs * 0.8, 0.26, w * 0.5 - hs * 0.8, 0.26);
+          pushQuad(tris, w - s * 1.05, 1, w, 1, w * 0.5 + hs * 0.8, 0.26, w * 0.5 - hs * 0.8, 0.26);
+          break;
+        case "I":
+          pushRect(tris, (w - s) * 0.5, 0, (w + s) * 0.5, 1);
+          break;
+        case "S":
+          pushArc(tris, w * 0.5, 0.72, w * 0.46 - s * 0.92, 0.28 - s * 0.82, w * 0.46, 0.28, 0.28, Math.PI * 1.5, 14);
+          pushArc(tris, w * 0.5, 0.28, w * 0.48 - s * 0.92, 0.28 - s * 0.82, w * 0.48, 0.28, -Math.PI * 0.88, Math.PI * 0.5, 14);
+          break;
+        case "O":
+          pushArc(tris, w * 0.5, 0.5, w * 0.5 - s, 0.5 - s * 0.92, w * 0.5, 0.5, 0, Math.PI * 2, 24);
+          break;
+        case "J":
+          pushRect(tris, w - s, 0.30, w, 1);
+          pushArc(tris, w * 0.5, 0.30, w * 0.5 - s, 0.30 - s * 0.9, w * 0.5, 0.30, Math.PI, Math.PI * 2, 14);
+          break;
+        case "U":
+          pushRect(tris, 0, 0.34, s, 1);
+          pushRect(tris, w - s, 0.34, w, 1);
+          pushArc(tris, w * 0.5, 0.34, w * 0.5 - s, 0.34 - s * 0.92, w * 0.5, 0.34, Math.PI, Math.PI * 2, 16);
+          break;
+        case "T":
+          pushRect(tris, 0, 1 - s * 0.92, w, 1);
+          pushRect(tris, w * 0.5 - hs, 0, w * 0.5 + hs, 1);
+          break;
+        case "V":
+          pushQuad(tris, 0, 1, s * 1.08, 1, w * 0.5 + s * 0.48, 0, w * 0.5 - s * 0.48, 0);
+          pushQuad(tris, w - s * 1.08, 1, w, 1, w * 0.5 + s * 0.48, 0, w * 0.5 - s * 0.48, 0);
+          break;
+        case "K":
+          pushRect(tris, 0, 0, s, 1);
+          pushQuad(tris, s * 0.65, 0.44, s * 0.65, 0.62, w, 1, w - s * 1.15, 1);
+          pushQuad(tris, w * 0.32, 0.52, w * 0.32 + s * 1.08, 0.52, w, 0, w - s * 1.12, 0);
+          break;
+        case "&":
+          pushArc(tris, w * 0.40, 0.74, 0.10, 0.10, 0.23, 0.24, 0, Math.PI * 2, 16);
+          pushArc(tris, w * 0.38, 0.29, 0.14, 0.14, 0.29, 0.29, 0.55, Math.PI * 2 - 0.35, 18);
+          pushStroke(tris, w * 0.26, 0.60, w * 0.90, 0.05, s * 0.88);
+          pushStroke(tris, w * 0.58, 0.08, w * 0.92, 0.44, s * 0.78);
+          break;
+      }
+      return { tris, width: w };
+    }
+
+    // Build circular portrait medallion split into 2 depth-staggered halves + stylized head silhouette
+    function buildPortraitPieces(variant, cx, cy, R) {
+      const leftTris = [];
+      const rightTris = [];
+      const bustTris = [];
+
+      const rIn = R * 0.86;
+      pushArc(leftTris,  cx, cy, rIn, rIn, R, R, Math.PI * 0.5, Math.PI * 1.5, 18);
+      pushArc(rightTris, cx, cy, rIn, rIn, R, R, -Math.PI * 0.5, Math.PI * 0.5, 18);
+
+      if (variant === 0) {
+        pushEllipse(bustTris, cx - R * 0.02, cy + R * 0.16, R * 0.24, R * 0.28, 16);
+        pushRect(bustTris, cx - R * 0.09, cy - R * 0.24, cx + R * 0.07, cy - R * 0.04);
+        pushPoly(bustTris, cx, cy - R * 0.52, [
+          [cx - R * 0.56, cy - R * 0.72],
+          [cx - R * 0.44, cy - R * 0.28],
+          [cx - R * 0.12, cy - R * 0.20],
+          [cx + R * 0.14, cy - R * 0.20],
+          [cx + R * 0.46, cy - R * 0.30],
+          [cx + R * 0.56, cy - R * 0.72]
+        ]);
+      } else if (variant === 1) {
+        pushEllipse(bustTris, cx, cy + R * 0.18, R * 0.25, R * 0.28, 16);
+        pushEllipse(bustTris, cx - R * 0.18, cy + R * 0.06, R * 0.18, R * 0.34, 14);
+        pushEllipse(bustTris, cx + R * 0.18, cy + R * 0.04, R * 0.16, R * 0.30, 14);
+        pushPoly(bustTris, cx, cy - R * 0.54, [
+          [cx - R * 0.50, cy - R * 0.74],
+          [cx - R * 0.36, cy - R * 0.30],
+          [cx + R * 0.36, cy - R * 0.30],
+          [cx + R * 0.50, cy - R * 0.74]
+        ]);
+      } else if (variant === 2) {
+        pushEllipse(bustTris, cx, cy + R * 0.12, R * 0.23, R * 0.25, 16);
+        pushRect(bustTris, cx - R * 0.52, cy + R * 0.26, cx + R * 0.52, cy + R * 0.36);
+        pushPoly(bustTris, cx, cy + R * 0.48, [
+          [cx - R * 0.26, cy + R * 0.34],
+          [cx - R * 0.18, cy + R * 0.62],
+          [cx + R * 0.18, cy + R * 0.62],
+          [cx + R * 0.26, cy + R * 0.34]
+        ]);
+        pushPoly(bustTris, cx, cy - R * 0.52, [
+          [cx - R * 0.54, cy - R * 0.74],
+          [cx - R * 0.40, cy - R * 0.24],
+          [cx + R * 0.40, cy - R * 0.24],
+          [cx + R * 0.54, cy - R * 0.74]
+        ]);
+      } else if (variant === 3) {
+        pushEllipse(bustTris, cx + R * 0.02, cy + R * 0.20, R * 0.22, R * 0.27, 16);
+        pushRect(bustTris, cx - R * 0.14, cy - R * 0.26, cx + R * 0.14, cy - R * 0.02);
+        pushPoly(bustTris, cx, cy - R * 0.54, [
+          [cx - R * 0.58, cy - R * 0.74],
+          [cx - R * 0.46, cy - R * 0.28],
+          [cx - R * 0.14, cy - R * 0.22],
+          [cx + R * 0.14, cy - R * 0.22],
+          [cx + R * 0.46, cy - R * 0.28],
+          [cx + R * 0.58, cy - R * 0.74]
+        ]);
+      } else {
+        pushEllipse(bustTris, cx - R * 0.22, cy + R * 0.16, R * 0.19, R * 0.22, 14);
+        pushEllipse(bustTris, cx + R * 0.22, cy + R * 0.10, R * 0.19, R * 0.22, 14);
+        pushPoly(bustTris, cx - R * 0.20, cy - R * 0.52, [
+          [cx - R * 0.58, cy - R * 0.74],
+          [cx - R * 0.46, cy - R * 0.24],
+          [cx + R * 0.06, cy - R * 0.24],
+          [cx + R * 0.14, cy - R * 0.74]
+        ]);
+        pushPoly(bustTris, cx + R * 0.20, cy - R * 0.52, [
+          [cx - R * 0.12, cy - R * 0.74],
+          [cx - R * 0.02, cy - R * 0.28],
+          [cx + R * 0.48, cy - R * 0.28],
+          [cx + R * 0.58, cy - R * 0.74]
+        ]);
+      }
+
+      return [leftTris, rightTris, bustTris];
+    }
+
+    // =========================================================================
+    // 4. ANAMORPHIC 3D SCULPTURE MESH BUILDER (EXACT RAY PROJECTION)
+    // =========================================================================
+    function createMeshBuf() {
+      return { pos: [], norm: [], mat: [] };
+    }
+
+    function pushTri3(buf, a, b, c, matId) {
+      const n = v3norm(v3cross(v3sub(b, a), v3sub(c, a)));
+      buf.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      buf.norm.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2]);
+      buf.mat.push(matId, matId, matId);
+    }
+
+    function pushQuad3(buf, a, b, c, d, matId) {
+      pushTri3(buf, a, b, c, matId);
+      pushTri3(buf, a, c, d, matId);
+    }
+
+    function pushCylinder(buf, p0, p1, r0, r1, segs, matId, capEnds) {
+      const axis = v3sub(p1, p0);
+      const dir = v3norm(axis);
+      const ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const u = v3norm(v3cross(ref, dir));
+      const v = v3cross(dir, u);
+      const ring = (center, r, ang) => {
+        const c = Math.cos(ang) * r, s = Math.sin(ang) * r;
+        return [
+          center[0] + u[0] * c + v[0] * s,
+          center[1] + u[1] * c + v[1] * s,
+          center[2] + u[2] * c + v[2] * s
+        ];
+      };
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const b0 = ring(p0, r0, a0);
+        const b1 = ring(p0, r0, a1);
+        const t0 = ring(p1, r1, a0);
+        const t1 = ring(p1, r1, a1);
+        pushQuad3(buf, b0, b1, t1, t0, matId);
+        if (capEnds) {
+          pushTri3(buf, p0, b1, b0, matId);
+          pushTri3(buf, p1, t0, t1, matId);
+        }
+      }
+    }
+
+    function projectRay(L, wx, wy, t) {
+      return [
+        L[0] + t * (wx - L[0]),
+        L[1] + t * (wy - L[1]),
+        L[2] + t * (CFG.wallZ - L[2])
+      ];
+    }
+
+    function extrudeAnamorphicPlate(buf, tris2D, L, tDepth, matId) {
+      const t0 = tDepth;
+      const t1 = tDepth + CFG.plateGauge;
+      let minY = Infinity, sumX = 0, sumZ = 0, count = 0;
+
+      for (const tri of tris2D) {
+        const a0 = projectRay(L, tri[0], tri[1], t0);
+        const b0 = projectRay(L, tri[2], tri[3], t0);
+        const c0 = projectRay(L, tri[4], tri[5], t0);
+
+        const a1 = projectRay(L, tri[0], tri[1], t1);
+        const b1 = projectRay(L, tri[2], tri[3], t1);
+        const c1 = projectRay(L, tri[4], tri[5], t1);
+
+        pushTri3(buf, a0, b0, c0, matId);
+        pushTri3(buf, a1, c1, b1, matId);
+
+        pushQuad3(buf, a0, a1, b1, b0, matId);
+        pushQuad3(buf, b0, b1, c1, c0, matId);
+        pushQuad3(buf, c0, c1, a1, a0, matId);
+
+        for (const p of [a0, b0, c0]) {
+          if (p[1] < minY) minY = p[1];
+          sumX += p[0];
+          sumZ += p[2];
+          count++;
+        }
+      }
+      return count ? [sumX / count, minY, sumZ / count] : null;
+    }
+
+    function buildAllSculptures() {
+      const casters = createMeshBuf();
+      const stems = createMeshBuf();
+      // 8 distinct depth layers so individual strokes shatter into abstract metal shards
+      const depthLayers = [0.172, 0.326, 0.214, 0.296, 0.186, 0.312, 0.244, 0.272];
+
+      ARTISTS.forEach((artist, idx) => {
+        const L = lampPosForPos(idx);
+        const baseCenter = projectRay(L, 0, CFG.targetY, 0.248);
+        const plinthTopY = CFG.tableY + 0.055;
+
+        pushCylinder(
+          casters,
+          [baseCenter[0], CFG.tableY, baseCenter[2]],
+          [baseCenter[0], plinthTopY, baseCenter[2]],
+          0.25, 0.225, 28, 1.0, true
+        );
+        pushCylinder(
+          stems,
+          [baseCenter[0], plinthTopY - 0.007, baseCenter[2]],
+          [baseCenter[0], plinthTopY + 0.002, baseCenter[2]],
+          0.228, 0.226, 28, 2.0, false
+        );
+
+        const anchors = [];
+
+        // Split portrait medallion into 3 widely separated depth planes
+        const portraitPieces = buildPortraitPieces(artist.portrait, 0, 1.38, 0.34);
+        const portraitDepths = [0.178, 0.322, 0.248];
+        portraitPieces.forEach((tris, pi) => {
+          const anchor = extrudeAnamorphicPlate(casters, tris, L, portraitDepths[(pi + idx) % 3], 1.0);
+          if (anchor) anchors.push(anchor);
+        });
+
+        // Split every letter's individual strokes across the 8 depth layers!
+        // This makes the 3D sculpture read as an abstract geometric metal construction
+        // rather than literal letters on sticks, while remaining 100% razor-legible at alignment.
+        const lineY = [0.64, 0.27];
+        const capH = 0.27;
+        const tracking = 0.11;
+        let strokeIdx = idx * 5;
+
+        artist.lines.forEach((line, li) => {
+          const chars = [...line];
+          let totalW = 0;
+          chars.forEach((ch, ci) => {
+            totalW += (GLYPH_WIDTH[ch] || 0.7) * capH;
+            if (ci < chars.length - 1) totalW += tracking * capH;
+          });
+          const scaleX = totalW > 2.04 ? 2.04 / totalW : 1.0;
+          let penX = -totalW * scaleX * 0.5;
+          const baseY = lineY[li];
+
+          chars.forEach((ch) => {
+            const g = buildGlyphTris(ch);
+            if (g.tris.length > 0) {
+              // Group into 2-triangle quads (straight strokes) or small arc chunks so each stroke gets its own depth
+              const chunkSize = g.tris.length > 10 ? 8 : 2;
+              for (let ti = 0; ti < g.tris.length; ti += chunkSize) {
+                const chunk = g.tris.slice(ti, ti + chunkSize).map(t => [
+                  penX + t[0] * capH * scaleX, baseY + t[1] * capH,
+                  penX + t[2] * capH * scaleX, baseY + t[3] * capH,
+                  penX + t[4] * capH * scaleX, baseY + t[5] * capH
+                ]);
+                const d = depthLayers[strokeIdx % depthLayers.length];
+                strokeIdx++;
+                const anchor = extrudeAnamorphicPlate(casters, chunk, L, d, 1.0);
+                if (anchor) anchors.push(anchor);
+              }
+            }
+            penX += ((GLYPH_WIDTH[ch] || 0.7) + tracking) * capH * scaleX;
+          });
+        });
+
+        // Selective delicate brass/steel wire supports down to plinth
+        const step = Math.max(1, Math.floor(anchors.length / 10));
+        for (let ai = 0; ai < anchors.length; ai += step) {
+          const a = anchors[ai];
+          const footX = baseCenter[0] + (a[0] - baseCenter[0]) * 0.58;
+          const footZ = baseCenter[2] + (a[2] - baseCenter[2]) * 0.58;
+          pushCylinder(stems, [footX, plinthTopY, footZ], [a[0], a[1] + 0.012, a[2]], 0.0032, 0.0028, 6, 2.0, false);
+        }
+      });
+
+      return { casters, stems };
+    }
+
+    function buildRoomAndRail() {
+      const room = createMeshBuf();
+      const rail = createMeshBuf();
+
+      pushQuad3(room,
+        [-9, CFG.tableY, CFG.wallZ],
+        [ 9, CFG.tableY, CFG.wallZ],
+        [ 9, 5.8, CFG.wallZ],
+        [-9, 5.8, CFG.wallZ],
+        3.0
+      );
+      pushQuad3(room,
+        [-9, CFG.tableY, 3.6],
+        [ 9, CFG.tableY, 3.6],
+        [ 9, CFG.tableY, CFG.wallZ],
+        [-9, CFG.tableY, CFG.wallZ],
+        4.0
+      );
+
+      const segs = 48;
+      const minPos = -0.38, maxPos = 4.38;
+      for (let i = 0; i < segs; i++) {
+        const p0 = lampPosForPos(minPos + (maxPos - minPos) * (i / segs));
+        const p1 = lampPosForPos(minPos + (maxPos - minPos) * ((i + 1) / segs));
+        p0[1] = CFG.tableY + 0.018;
+        p1[1] = CFG.tableY + 0.018;
+        pushCylinder(rail, p0, p1, 0.011, 0.011, 8, 2.0, false);
+      }
+      for (let i = 0; i < 5; i++) {
+        const p = lampPosForPos(i);
+        pushCylinder(rail,
+          [p[0], CFG.tableY, p[2]],
+          [p[0], CFG.tableY + 0.032, p[2]],
+          0.022, 0.018, 12, 2.0, true
+        );
+      }
+
+      return { room, rail };
+    }
+
+    function buildLampMesh(lampPos, targetPos) {
+      const buf = createMeshBuf();
+      const dir = v3norm(v3sub(targetPos, lampPos));
+      const back = [
+        lampPos[0] - dir[0] * 0.24,
+        lampPos[1] - dir[1] * 0.24,
+        lampPos[2] - dir[2] * 0.24
+      ];
+      const mouth = [
+        lampPos[0] + dir[0] * 0.05,
+        lampPos[1] + dir[1] * 0.05,
+        lampPos[2] + dir[2] * 0.05
+      ];
+      const bulbPos = [
+        lampPos[0] - dir[0] * 0.04,
+        lampPos[1] - dir[1] * 0.04,
+        lampPos[2] - dir[2] * 0.04
+      ];
+
+      pushCylinder(buf,
+        [lampPos[0], CFG.tableY, lampPos[2]],
+        [lampPos[0], CFG.tableY + 0.075, lampPos[2]],
+        0.075, 0.062, 18, 1.0, true
+      );
+      pushCylinder(buf,
+        [lampPos[0], CFG.tableY + 0.065, lampPos[2]],
+        back,
+        0.016, 0.013, 10, 2.0, false
+      );
+      pushCylinder(buf, back, mouth, 0.048, 0.135, 22, 1.0, false);
+      pushCylinder(buf,
+        [back[0] - dir[0] * 0.015, back[1] - dir[1] * 0.015, back[2] - dir[2] * 0.015],
+        back,
+        0.036, 0.048, 18, 2.0, true
+      );
+      pushCylinder(buf,
+        [bulbPos[0] - dir[0] * 0.025, bulbPos[1] - dir[1] * 0.025, bulbPos[2] - dir[2] * 0.025],
+        [bulbPos[0] + dir[0] * 0.025, bulbPos[1] + dir[1] * 0.025, bulbPos[2] + dir[2] * 0.025],
+        0.032, 0.044, 14, 5.0, true
+      );
+
+      return buf;
+    }
+
+    // =========================================================================
+    // 5. WEBGL2 ENGINE WITH REAL 2048x2048 PCSS SOFT SHADOWS
+    // =========================================================================
+    const canvas = document.getElementById("gl");
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+    if (!gl) {
+      document.getElementById("hint").textContent = "WebGL2 is required for this study.";
+      return;
+    }
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(sh) || "Shader compile error");
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(p) || "Program link error");
+      }
+      return p;
+    }
+
+    const shadowVS = [
+      "#version 300 es",
+      "precision highp float;",
+      "layout(location = 0) in vec3 aPos;",
+      "uniform mat4 uLightVP;",
+      "void main() {",
+      "  gl_Position = uLightVP * vec4(aPos, 1.0);",
+      "}"
+    ].join("\n");
+
+    const shadowFS = [
+      "#version 300 es",
+      "precision highp float;",
+      "void main() {}"
+    ].join("\n");
+
+    const mainVS = [
+      "#version 300 es",
+      "precision highp float;",
+      "layout(location = 0) in vec3 aPos;",
+      "layout(location = 1) in vec3 aNorm;",
+      "layout(location = 2) in float aMat;",
+      "uniform mat4 uVP;",
+      "uniform mat4 uLightVP;",
+      "out vec3 vWorldPos;",
+      "out vec3 vNorm;",
+      "out vec4 vLightSpace;",
+      "out float vMat;",
+      "void main() {",
+      "  vWorldPos = aPos;",
+      "  vNorm = aNorm;",
+      "  vMat = aMat;",
+      "  vLightSpace = uLightVP * vec4(aPos, 1.0);",
+      "  gl_Position = uVP * vec4(aPos, 1.0);",
+      "}"
+    ].join("\n");
+
+    const mainFS = [
+      "#version 300 es",
+      "precision highp float;",
+      "in vec3 vWorldPos;",
+      "in vec3 vNorm;",
+      "in vec4 vLightSpace;",
+      "in float vMat;",
+      "uniform sampler2D uShadowMap;",
+      "uniform vec3 uLampPos;",
+      "uniform vec3 uLampDir;",
+      "uniform vec3 uCamPos;",
+      "uniform float uAlignment;",
+      "out vec4 fragColor;",
+      "const vec2 POISSON[16] = vec2[16](",
+      "  vec2(-0.94201624, -0.39906216), vec2( 0.94558609, -0.76890725),",
+      "  vec2(-0.09418410, -0.92938870), vec2( 0.34495938,  0.29387760),",
+      "  vec2(-0.91588581,  0.45771432), vec2(-0.81544232, -0.87912464),",
+      "  vec2(-0.38277543,  0.27676845), vec2( 0.97484398,  0.75648379),",
+      "  vec2( 0.44323325, -0.97511554), vec2( 0.53742981, -0.47373420),",
+      "  vec2(-0.26496911, -0.41893023), vec2( 0.79197514,  0.19090188),",
+      "  vec2(-0.24188840,  0.99706507), vec2(-0.81409955,  0.91437590),",
+      "  vec2( 0.19984126,  0.78641367), vec2( 0.14383161, -0.14100790)",
+      ");",
+      "float hash21(vec2 p) {",
+      "  p = fract(p * vec2(123.34, 456.21));",
+      "  p += dot(p, p + 45.32);",
+      "  return fract(p.x * p.y);",
+      "}",
+      "float valueNoise(vec2 p) {",
+      "  vec2 i = floor(p);",
+      "  vec2 f = fract(p);",
+      "  f = f * f * (3.0 - 2.0 * f);",
+      "  float a = hash21(i);",
+      "  float b = hash21(i + vec2(1.0, 0.0));",
+      "  float c = hash21(i + vec2(0.0, 1.0));",
+      "  float d = hash21(i + vec2(1.0, 1.0));",
+      "  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);",
+      "}",
+      "float fbm(vec2 p) {",
+      "  float v = 0.0;",
+      "  float a = 0.5;",
+      "  for (int i = 0; i < 3; i++) {",
+      "    v += a * valueNoise(p);",
+      "    p *= 2.13;",
+      "    a *= 0.5;",
+      "  }",
+      "  return v;",
+      "}",
+      "float pcssShadow(vec4 lightSpace, float alignFactor) {",
+      "  vec3 proj = lightSpace.xyz / lightSpace.w;",
+      "  proj = proj * 0.5 + 0.5;",
+      "  if (proj.z > 0.999 || proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99) {",
+      "    return 1.0;",
+      "  }",
+      "  float currentDepth = proj.z - 0.00055;",
+      "  float rot = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;",
+      "  float cr = cos(rot), sr = sin(rot);",
+      "  mat2 rotM = mat2(cr, -sr, sr, cr);",
+      "  float searchRadius = mix(0.0075, 0.0038, alignFactor);",
+      "  float blockerSum = 0.0;",
+      "  float blockerCount = 0.0;",
+      "  for (int i = 0; i < 12; i++) {",
+      "    vec2 off = (rotM * POISSON[i]) * searchRadius;",
+      "    float d = texture(uShadowMap, proj.xy + off).r;",
+      "    if (d < currentDepth) {",
+      "      blockerSum += d;",
+      "      blockerCount += 1.0;",
+      "    }",
+      "  }",
+      "  if (blockerCount < 0.5) return 1.0;",
+      "  float avgBlocker = blockerSum / blockerCount;",
+      "  float ratio = clamp((currentDepth - avgBlocker) / max(avgBlocker, 0.05), 0.0, 1.0);",
+      "  float minR = mix(0.0024, 0.00052, alignFactor);",
+      "  float maxR = mix(0.0078, 0.00175, alignFactor);",
+      "  float filterRadius = mix(minR, maxR, smoothstep(0.02, 0.35, ratio));",
+      "  float lit = 0.0;",
+      "  for (int i = 0; i < 16; i++) {",
+      "    vec2 off = (rotM * POISSON[i]) * filterRadius;",
+      "    float d = texture(uShadowMap, proj.xy + off).r;",
+      "    lit += step(currentDepth, d);",
+      "  }",
+      "  return lit / 16.0;",
+      "}",
+      "void main() {",
+      "  vec3 N = normalize(vNorm);",
+      "  vec3 V = normalize(uCamPos - vWorldPos);",
+      "  vec3 toLight = uLampPos - vWorldPos;",
+      "  float dist = length(toLight);",
+      "  vec3 L = toLight / max(dist, 0.001);",
+      "  vec3 warmLight = vec3(1.0, 0.914, 0.780);",
+      "  float cosAng = dot(-L, normalize(uLampDir));",
+      "  float spot = smoothstep(cos(0.36), cos(0.20), cosAng);",
+      "  float atten = 1.0 / (1.0 + 0.025 * dist * dist);",
+      "  if (vMat > 4.5) {",
+      "    fragColor = vec4(warmLight * 1.15, 1.0);",
+      "    return;",
+      "  }",
+      "  if (vMat > 2.5 && vMat < 3.5) {",
+      "    // True linear equivalent of #1A1816 rough plaster",
+      "    vec3 plasterBase = vec3(0.011, 0.0095, 0.0085);",
+      "    float stucco = fbm(vWorldPos.xy * 8.5);",
+      "    float fine = valueNoise(vWorldPos.xy * 48.0);",
+      "    plasterBase *= 0.85 + 0.28 * stucco + 0.08 * fine;",
+      "    vec2 rel = vWorldPos.xy - vec2(0.0, 0.96);",
+      "    float ovalD = length(vec2(rel.x / 1.42, rel.y / 1.10));",
+      "    float softOval = 1.0 - smoothstep(0.62, 1.08, ovalD);",
+      "    float pool = spot * mix(0.45, 1.0, softOval);",
+      "    float shadow = pcssShadow(vLightSpace, uAlignment);",
+      "    float ndl = max(dot(N, L), 0.0);",
+      "    // Luminous warm plaster pool vs deep velvety shadow",
+      "    vec3 litWall = plasterBase + warmLight * (0.88 * pool * ndl * atten * (0.93 + 0.14 * stucco));",
+      "    vec3 shadowedWall = plasterBase * (1.0 + 2.2 * pool);",
+      "    vec3 col = mix(shadowedWall, litWall, mix(0.04, 1.0, shadow));",
+      "    float crease = smoothstep(" + CFG.tableY.toFixed(2) + ", " + (CFG.tableY + 0.28).toFixed(2) + ", vWorldPos.y);",
+      "    col *= mix(0.42, 1.0, crease);",
+      "    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));",
+      "    fragColor = vec4(col, 1.0);",
+      "    return;",
+      "  }",
+      "  if (vMat > 3.5 && vMat < 4.5) {",
+      "    // True linear equivalent of #121110 dark satin table with faint warm reflection",
+      "    vec3 tableBase = vec3(0.0055, 0.0050, 0.0046);",
+      "    float grain = valueNoise(vWorldPos.xz * 28.0);",
+      "    tableBase *= 0.90 + 0.16 * grain;",
+      "    vec3 H = normalize(L + V);",
+      "    float spec = pow(max(dot(N, H), 0.0), 54.0);",
+      "    float lampGlow = 1.0 / (1.0 + 1.15 * dist * dist);",
+      "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);",
+      "    vec3 col = tableBase + warmLight * (0.042 * lampGlow) + warmLight * (0.18 * spec * lampGlow) + vec3(0.012, 0.011, 0.010) * fres;",
+      "    float wallEdge = smoothstep(-3.0, -2.45, vWorldPos.z);",
+      "    col *= mix(0.45, 1.0, wallEdge);",
+      "    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));",
+      "    fragColor = vec4(col, 1.0);",
+      "    return;",
+      "  }",
+      "  bool isBrass = (vMat > 1.5 && vMat < 2.5);",
+      "  vec3 baseCol = isBrass ? vec3(0.085, 0.068, 0.048) : vec3(0.018, 0.017, 0.016);",
+      "  vec3 Nf = gl_FrontFacing ? N : -N;",
+      "  float ndl = max(dot(Nf, L), 0.0);",
+      "  vec3 H = normalize(L + V);",
+      "  float spec = pow(max(dot(Nf, H), 0.0), isBrass ? 56.0 : 32.0);",
+      "  float rim = pow(1.0 - max(dot(Nf, V), 0.0), 2.4);",
+      "  float prox = 1.0 / (1.0 + 0.42 * dist * dist);",
+      "  vec3 col = baseCol * (0.55 + 1.1 * ndl * prox) + warmLight * (spec * (isBrass ? 0.58 : 0.36) * prox) + warmLight * (rim * (0.18 + 0.28 * spot) * prox);",
+      "  col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));",
+      "  fragColor = vec4(col, 1.0);",
+      "}"
+    ].join("\n");
+
+    const beamVS = [
+      "#version 300 es",
+      "precision highp float;",
+      "layout(location = 0) in vec3 aPos;",
+      "layout(location = 1) in vec3 aNorm;",
+      "layout(location = 2) in float aFade;",
+      "uniform mat4 uVP;",
+      "out vec3 vWorldPos;",
+      "out vec3 vNorm;",
+      "out float vFade;",
+      "void main() {",
+      "  vWorldPos = aPos;",
+      "  vNorm = aNorm;",
+      "  vFade = aFade;",
+      "  gl_Position = uVP * vec4(aPos, 1.0);",
+      "}"
+    ].join("\n");
+
+    const beamFS = [
+      "#version 300 es",
+      "precision highp float;",
+      "in vec3 vWorldPos;",
+      "in vec3 vNorm;",
+      "in float vFade;",
+      "uniform vec3 uCamPos;",
+      "out vec4 fragColor;",
+      "void main() {",
+      "  vec3 V = normalize(uCamPos - vWorldPos);",
+      "  float edge = pow(abs(dot(normalize(vNorm), V)), 1.6);",
+      "  float alpha = edge * vFade * 0.055;",
+      "  fragColor = vec4(1.0, 0.914, 0.780, alpha);",
+      "}"
+    ].join("\n");
+
+    const shadowProg = createProgram(shadowVS, shadowFS);
+    const mainProg = createProgram(mainVS, mainFS);
+    const beamProg = createProgram(beamVS, beamFS);
+
+    function uploadMesh(buf, usage) {
+      const u = usage || gl.STATIC_DRAW;
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+
+      const posBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.pos), u);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+      const normBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.norm), u);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+      const matBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, matBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.mat), u);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+
+      gl.bindVertexArray(null);
+      return { vao, posBuf, normBuf, matBuf, count: buf.pos.length / 3 };
+    }
+
+    function updateDynamicMesh(mesh, buf) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.pos), gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.norm), gl.DYNAMIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.matBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf.mat), gl.DYNAMIC_DRAW);
+      mesh.count = buf.pos.length / 3;
+    }
+
+    function buildBeamMesh(lampPos, targetPos) {
+      const buf = createMeshBuf();
+      const dir = v3norm(v3sub(targetPos, lampPos));
+      const ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const u = v3norm(v3cross(ref, dir));
+      const v = v3cross(dir, u);
+      const start = [lampPos[0] + dir[0] * 0.06, lampPos[1] + dir[1] * 0.06, lampPos[2] + dir[2] * 0.06];
+      const end = [lampPos[0] + dir[0] * 3.1, lampPos[1] + dir[1] * 3.1, lampPos[2] + dir[2] * 3.1];
+      const segs = 24;
+      const r0 = 0.125, r1 = 1.02;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const pt = (c, r, a) => [
+          c[0] + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * r,
+          c[1] + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * r,
+          c[2] + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * r
+        ];
+        const p0 = pt(start, r0, a0), p1 = pt(start, r0, a1);
+        const q0 = pt(end, r1, a0),   q1 = pt(end, r1, a1);
+        const n0 = v3norm(v3cross(v3sub(p1, p0), v3sub(q0, p0)));
+        buf.pos.push(...p0, ...p1, ...q1, ...p0, ...q1, ...q0);
+        buf.norm.push(...n0, ...n0, ...n0, ...n0, ...n0, ...n0);
+        buf.mat.push(1.0, 1.0, 0.0, 1.0, 0.0, 0.0);
+      }
+      return buf;
+    }
+
+    const { casters, stems } = buildAllSculptures();
+    const { room, rail } = buildRoomAndRail();
+
+    const casterMesh = uploadMesh(casters);
+    const stemMesh = uploadMesh(stems);
+    const roomMesh = uploadMesh(room);
+    const railMesh = uploadMesh(rail);
+
+    const targetWall = [0.0, CFG.targetY, CFG.wallZ];
+    const lampMesh = uploadMesh(buildLampMesh(lampPosForPos(0), targetWall), gl.DYNAMIC_DRAW);
+    const beamMesh = uploadMesh(buildBeamMesh(lampPosForPos(0), targetWall), gl.DYNAMIC_DRAW);
+
+    const shadowTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.texImage2D(
+      gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24,
+      CFG.shadowMapSize, CFG.shadowMapSize, 0,
+      gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const shadowFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    const uShadowLightVP = gl.getUniformLocation(shadowProg, "uLightVP");
+    const uMainVP = gl.getUniformLocation(mainProg, "uVP");
+    const uMainLightVP = gl.getUniformLocation(mainProg, "uLightVP");
+    const uMainShadowMap = gl.getUniformLocation(mainProg, "uShadowMap");
+    const uMainLampPos = gl.getUniformLocation(mainProg, "uLampPos");
+    const uMainLampDir = gl.getUniformLocation(mainProg, "uLampDir");
+    const uMainCamPos = gl.getUniformLocation(mainProg, "uCamPos");
+    const uMainAlign = gl.getUniformLocation(mainProg, "uAlignment");
+    const uBeamVP = gl.getUniformLocation(beamProg, "uVP");
+    const uBeamCamPos = gl.getUniformLocation(beamProg, "uCamPos");
+
+    // =========================================================================
+    // 6. UI, INTERACTION, 120ms DETENT & 260/26 SPRING SNAP
+    // =========================================================================
+    const stageEl = document.getElementById("stage");
+    const counterEl = document.getElementById("counter");
+    const shadowMetaEl = document.getElementById("shadowMeta");
+    const trackCountEl = document.getElementById("trackCount");
+    const artistCaptionEl = document.getElementById("artistCaption");
+    const dotsEl = document.getElementById("dots");
+    const playBtn = document.getElementById("playBtn");
+    const playLabel = document.getElementById("playLabel");
+    const liveRegion = document.getElementById("liveRegion");
+
+    const dotButtons = ARTISTS.map((a, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dot-btn" + (i === 0 ? " is-active" : "");
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-label", a.name);
+      btn.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      btn.innerHTML = '<span class="dot-pip" aria-hidden="true"></span>';
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        snapTo(i);
+      });
+      dotsEl.appendChild(btn);
+      return btn;
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const paramPos = params.has("pos") ? parseFloat(params.get("pos")) : null;
+    const paramIdx = params.has("idx") ? parseInt(params.get("idx"), 10) : null;
+
+    let lampPosVal = 0;
+    let lampVel = 0;
+    let targetIdx = 0;
+    let dragging = false;
+    let dragStartX = 0;
+    let dragStartPos = 0;
+    let lastPtrX = 0;
+    let lastPtrT = 0;
+    let dragVel = 0;
+    let detentLockUntil = 0;
+    let detentIndex = -1;
+    let lastActiveIdx = -1;
+    let playingIdx = -1;
+    let audioCtx = null;
+    let lockedParamPos = false;
+
+    if (paramPos !== null && !Number.isNaN(paramPos)) {
+      lampPosVal = Math.max(-0.4, Math.min(4.4, paramPos));
+      targetIdx = Math.max(0, Math.min(4, Math.round(lampPosVal)));
+      lockedParamPos = true;
+    } else if (paramIdx !== null && !Number.isNaN(paramIdx)) {
+      targetIdx = Math.max(0, Math.min(4, paramIdx));
+      lampPosVal = targetIdx;
+    } else if (!REDUCED) {
+      lampPosVal = -0.36;
+      lampVel = 0.85;
+      targetIdx = 0;
+    }
+
+    function snapTo(idx) {
+      targetIdx = Math.max(0, Math.min(ARTISTS.length - 1, idx));
+      lockedParamPos = false;
+      if (REDUCED) {
+        lampPosVal = targetIdx;
+        lampVel = 0;
+      }
+    }
+
+    function playWarmChord(freqs) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const master = audioCtx.createGain();
+        master.gain.setValueAtTime(0.0001, now);
+        master.gain.exponentialRampToValueAtTime(0.06, now + 0.08);
+        master.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+        master.connect(audioCtx.destination);
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          osc.type = idx === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(f, now);
+          osc.connect(master);
+          osc.start(now);
+          osc.stop(now + 1.55);
+        });
+      } catch {}
+    }
+
+    playBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const nearest = Math.max(0, Math.min(4, Math.round(lampPosVal)));
+      if (playingIdx === nearest) {
+        playingIdx = -1;
+        playBtn.classList.remove("is-playing");
+        playLabel.textContent = "Play";
+      } else {
+        playingIdx = nearest;
+        playBtn.classList.add("is-playing");
+        playLabel.textContent = "Playing";
+        playWarmChord(ARTISTS[nearest].chord);
+      }
+    });
+
+    stageEl.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button") || e.target.closest("a")) return;
+      dragging = true;
+      lockedParamPos = false;
+      stageEl.setPointerCapture(e.pointerId);
+      dragStartX = e.clientX;
+      dragStartPos = lampPosVal;
+      lastPtrX = e.clientX;
+      lastPtrT = performance.now();
+      dragVel = 0;
+      lampVel = 0;
+    });
+
+    stageEl.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const now = performance.now();
+      const rect = stageEl.getBoundingClientRect();
+      const pxPerStep = Math.max(130, rect.width * 0.42);
+      const rawPos = dragStartPos - (e.clientX - dragStartX) / pxPerStep;
+
+      let nextPos = rawPos;
+      if (nextPos < 0) nextPos = nextPos * 0.32;
+      if (nextPos > 4) nextPos = 4 + (nextPos - 4) * 0.32;
+
+      const dt = Math.max(0.008, (now - lastPtrT) / 1000);
+      const instVel = -(e.clientX - lastPtrX) / pxPerStep / dt;
+      dragVel = dragVel * 0.65 + instVel * 0.35;
+      lastPtrX = e.clientX;
+      lastPtrT = now;
+
+      const nearest = Math.max(0, Math.min(4, Math.round(nextPos)));
+      const distToSnap = Math.abs(nextPos - nearest);
+      if (distToSnap < 0.065 && Math.abs(dragVel) < 2.2) {
+        if (detentIndex !== nearest) {
+          detentIndex = nearest;
+          detentLockUntil = now + CFG.detentMs;
+        }
+        if (now < detentLockUntil) {
+          nextPos = nearest + (nextPos - nearest) * 0.25;
+        }
+      } else if (distToSnap > 0.12) {
+        detentIndex = -1;
+      }
+
+      lampPosVal = nextPos;
+    });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      const projected = lampPosVal + dragVel * 0.11;
+      targetIdx = Math.max(0, Math.min(ARTISTS.length - 1, Math.round(projected)));
+      lampVel = Math.max(-9, Math.min(9, dragVel));
+      if (REDUCED) {
+        lampPosVal = targetIdx;
+        lampVel = 0;
+      }
+    }
+
+    stageEl.addEventListener("pointerup", endDrag);
+    stageEl.addEventListener("pointercancel", endDrag);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        snapTo(targetIdx + 1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        snapTo(targetIdx - 1);
+      } else if (e.key >= "1" && e.key <= "5") {
+        snapTo(parseInt(e.key, 10) - 1);
+      }
+    });
+
+    // =========================================================================
+    // 7. RESPONSIVE CANVAS & RENDER LOOP
+    // =========================================================================
+    let viewW = 390, viewH = 844;
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, CFG.maxDpr);
+      viewW = Math.max(1, Math.round(rect.width * dpr));
+      viewH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== viewW || canvas.height !== viewH) {
+        canvas.width = viewW;
+        canvas.height = viewH;
+      }
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function syncUI(nearestIdx, alignment) {
+      if (nearestIdx !== lastActiveIdx) {
+        lastActiveIdx = nearestIdx;
+        const a = ARTISTS[nearestIdx];
+        counterEl.textContent = "0" + (nearestIdx + 1) + " / 05";
+        trackCountEl.textContent = a.tracks + " tracks";
+        artistCaptionEl.textContent = a.name;
+        liveRegion.textContent = a.name + ", " + a.tracks + " tracks";
+        dotButtons.forEach((b, i) => {
+          b.classList.toggle("is-active", i === nearestIdx);
+          b.setAttribute("aria-selected", i === nearestIdx ? "true" : "false");
+        });
+        if (playingIdx !== nearestIdx) {
+          playBtn.classList.remove("is-playing");
+          playLabel.textContent = "Play";
+        } else {
+          playBtn.classList.add("is-playing");
+          playLabel.textContent = "Playing";
+        }
+      }
+      const showMeta = alignment > 0.84;
+      shadowMetaEl.classList.toggle("is-visible", showMeta);
+      artistCaptionEl.style.opacity = String(0.32 + 0.56 * alignment);
+    }
+
+    let lastTime = performance.now();
+
+    function render(now) {
+      const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (!dragging && !lockedParamPos && !REDUCED) {
+        const force = -CFG.springK * (lampPosVal - targetIdx) - CFG.springC * lampVel;
+        lampVel += force * dt;
+        lampPosVal += lampVel * dt;
+        if (Math.abs(lampPosVal - targetIdx) < 0.0005 && Math.abs(lampVel) < 0.001) {
+          lampPosVal = targetIdx;
+          lampVel = 0;
+        }
+      }
+
+      const nearestIdx = Math.max(0, Math.min(4, Math.round(lampPosVal)));
+      const err = Math.abs(lampPosVal - nearestIdx);
+      const alignment = Math.max(0, Math.min(1, 1 - err / 0.18));
+
+      syncUI(nearestIdx, alignment);
+
+      const lp = lampPosForPos(lampPosVal);
+      const lDir = v3norm(v3sub(targetWall, lp));
+
+      updateDynamicMesh(lampMesh, buildLampMesh(lp, targetWall));
+      updateDynamicMesh(beamMesh, buildBeamMesh(lp, targetWall));
+
+      const lightProj = mat4Perspective(48 * Math.PI / 180, 1.0, 0.35, 9.5);
+      const lightView = mat4LookAt(lp, targetWall, [0, 1, 0]);
+      const lightVP = mat4Mul(lightProj, lightView);
+
+      const aspect = viewW / viewH;
+      const camPos = [lp[0] * 0.56, 0.42, 4.85];
+      const camTarget = [lp[0] * 0.14, 0.12, -2.5];
+      const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
+      const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
+      const camVP = mat4Mul(camProj, camView);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+      gl.viewport(0, 0, CFG.shadowMapSize, CFG.shadowMapSize);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(shadowProg);
+      gl.uniformMatrix4fv(uShadowLightVP, false, lightVP);
+      gl.bindVertexArray(casterMesh.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, casterMesh.count);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+      gl.viewport(0, 0, viewW, viewH);
+      gl.clearColor(0.043, 0.043, 0.047, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(mainProg);
+      gl.uniformMatrix4fv(uMainVP, false, camVP);
+      gl.uniformMatrix4fv(uMainLightVP, false, lightVP);
+      gl.uniform3fv(uMainLampPos, lp);
+      gl.uniform3fv(uMainLampDir, lDir);
+      gl.uniform3fv(uMainCamPos, camPos);
+      gl.uniform1f(uMainAlign, alignment);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.uniform1i(uMainShadowMap, 0);
+
+      for (const m of [roomMesh, railMesh, casterMesh, stemMesh, lampMesh]) {
+        gl.bindVertexArray(m.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, m.count);
+      }
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.depthMask(false);
+      gl.useProgram(beamProg);
+      gl.uniformMatrix4fv(uBeamVP, false, camVP);
+      gl.uniform3fv(uBeamCamPos, camPos);
+      gl.bindVertexArray(beamMesh.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, beamMesh.count);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  })();
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
