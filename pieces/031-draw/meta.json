@@ -1,0 +1,15 @@
+{
+  "id": "031-draw",
+  "number": "031",
+  "title": "Draw",
+  "subtitle": "Draw a path through tempo and mood, and the album stack reshuffles behind the stroke.",
+  "subtitle_zh": "画出一条穿过节奏与情绪的轨迹，专辑堆在笔迹后方实时重排。",
+  "date": "2026-12-31",
+  "tags": [
+    "carousel",
+    "gesture",
+    "trail",
+    "spring",
+    "music"
+  ]
+}
