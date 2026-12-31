@@ -367,8 +367,9 @@
       wallZ: -3.0,
       tableY: -1.26,
       targetY: 0.96,
-      lampY: -0.82,
-      arcRadius: 4.45,
+      lampY: -0.78,
+      lampZ: -0.35,
+      railSpan: 0.66,
       stepAngleDeg: 16.5,
       springK: 260,
       springC: 26,
@@ -382,11 +383,12 @@
     const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     function lampPosForPos(pos) {
-      const theta = (pos - 2) * STEP_RAD;
+      // Straight rail parallel to the wall, set back toward the wall so the
+      // whole travel stays inside a 390px frame.
       return [
-        CFG.arcRadius * Math.sin(theta),
+        (pos - 2) * CFG.railSpan,
         CFG.lampY,
-        CFG.wallZ + CFG.arcRadius * Math.cos(theta)
+        CFG.lampZ
       ];
     }
 
@@ -610,81 +612,162 @@
       return { tris, width: w };
     }
 
-    // Build circular portrait medallion split into 2 depth-staggered halves + stylized head silhouette
-    function buildPortraitPieces(variant, cx, cy, R) {
-      const leftTris = [];
-      const rightTris = [];
-      const bustTris = [];
+    // Side-profile silhouettes, one distinct outline per artist.
+    // Points are in wall space, facing right, then split into depth bands.
+    function profilePolygon(variant) {
+      const profiles = [
+        // Halden Grey: short crop, straight nose, square jaw
+        [
+          [-0.04, 0.34], [0.08, 0.38], [0.18, 0.34], [0.22, 0.26], [0.22, 0.20],
+          [0.24, 0.16], [0.36, 0.08], [0.27, 0.04], [0.25, 0.01], [0.30, -0.02],
+          [0.24, -0.05], [0.28, -0.09], [0.20, -0.13], [0.22, -0.18], [0.14, -0.22],
+          [0.12, -0.28], [0.06, -0.32], [0.08, -0.40], [0.20, -0.50], [-0.22, -0.50],
+          [-0.20, -0.38], [-0.14, -0.30], [-0.20, -0.16], [-0.24, 0.02], [-0.22, 0.18], [-0.14, 0.30]
+        ],
+        // Mira Solenne: long hair falling behind the neck
+        [
+          [0.02, 0.36], [0.12, 0.38], [0.20, 0.32], [0.22, 0.24], [0.22, 0.18],
+          [0.24, 0.14], [0.34, 0.07], [0.26, 0.03], [0.24, 0.00], [0.28, -0.03],
+          [0.22, -0.06], [0.25, -0.10], [0.18, -0.14], [0.16, -0.20], [0.10, -0.26],
+          [0.06, -0.32], [0.04, -0.40], [0.10, -0.50], [-0.18, -0.50],
+          [-0.30, -0.42], [-0.38, -0.22], [-0.36, -0.02], [-0.32, 0.16], [-0.22, 0.30], [-0.10, 0.36]
+        ],
+        // Juno Ardent: hair gathered in a bun at the back
+        [
+          [-0.18, 0.26], [-0.30, 0.30], [-0.36, 0.40], [-0.28, 0.48], [-0.16, 0.46], [-0.10, 0.38],
+          [0.02, 0.40], [0.14, 0.36], [0.20, 0.28], [0.21, 0.20], [0.23, 0.15],
+          [0.34, 0.08], [0.26, 0.04], [0.24, 0.01], [0.28, -0.02], [0.22, -0.05],
+          [0.25, -0.09], [0.17, -0.13], [0.16, -0.19], [0.10, -0.25], [0.06, -0.32],
+          [0.08, -0.40], [0.18, -0.50], [-0.20, -0.50], [-0.18, -0.38], [-0.12, -0.30],
+          [-0.18, -0.14], [-0.22, 0.04], [-0.22, 0.16]
+        ],
+        // Orrin Vale: heavier brow, full beard
+        [
+          [-0.10, 0.30], [-0.02, 0.36], [0.10, 0.36], [0.18, 0.30], [0.20, 0.22],
+          [0.22, 0.16], [0.24, 0.12], [0.38, 0.05], [0.28, 0.01], [0.26, -0.03],
+          [0.30, -0.07], [0.24, -0.10], [0.30, -0.16], [0.28, -0.26], [0.18, -0.34],
+          [0.10, -0.38], [0.08, -0.44], [0.16, -0.52], [-0.24, -0.52], [-0.22, -0.40],
+          [-0.16, -0.32], [-0.24, -0.16], [-0.26, 0.02], [-0.22, 0.18], [-0.16, 0.26]
+        ],
+        // Kite: sharper nose, swept-back hair
+        [
+          [-0.06, 0.32], [0.06, 0.38], [0.16, 0.34], [0.20, 0.24], [0.20, 0.16],
+          [0.22, 0.12], [0.40, 0.03], [0.24, -0.01], [0.22, -0.04], [0.26, -0.07],
+          [0.18, -0.10], [0.20, -0.15], [0.12, -0.19], [0.08, -0.26], [0.04, -0.32],
+          [0.06, -0.40], [0.14, -0.50], [-0.18, -0.50], [-0.16, -0.36], [-0.22, -0.18],
+          [-0.28, -0.02], [-0.24, 0.16], [-0.16, 0.28]
+        ],
+        // Lumen: ponytail, facing the other way when mirrored
+        [
+          [0.00, 0.36], [0.12, 0.38], [0.20, 0.32], [0.22, 0.22], [0.22, 0.16],
+          [0.25, 0.12], [0.36, 0.05], [0.27, 0.01], [0.25, -0.02], [0.29, -0.05],
+          [0.22, -0.08], [0.24, -0.12], [0.16, -0.16], [0.14, -0.22], [0.08, -0.28],
+          [0.06, -0.36], [0.12, -0.46], [0.20, -0.52], [-0.16, -0.52],
+          [-0.18, -0.40], [-0.22, -0.28], [-0.34, -0.22], [-0.40, -0.08], [-0.32, -0.02],
+          [-0.24, -0.10], [-0.20, 0.02], [-0.18, 0.18], [-0.10, 0.32]
+        ]
+      ];
+      return profiles[variant] || profiles[0];
+    }
 
-      const rIn = R * 0.86;
-      pushArc(leftTris,  cx, cy, rIn, rIn, R, R, Math.PI * 0.5, Math.PI * 1.5, 18);
-      pushArc(rightTris, cx, cy, rIn, rIn, R, R, -Math.PI * 0.5, Math.PI * 0.5, 18);
-
-      if (variant === 0) {
-        pushEllipse(bustTris, cx - R * 0.02, cy + R * 0.16, R * 0.24, R * 0.28, 16);
-        pushRect(bustTris, cx - R * 0.09, cy - R * 0.24, cx + R * 0.07, cy - R * 0.04);
-        pushPoly(bustTris, cx, cy - R * 0.52, [
-          [cx - R * 0.56, cy - R * 0.72],
-          [cx - R * 0.44, cy - R * 0.28],
-          [cx - R * 0.12, cy - R * 0.20],
-          [cx + R * 0.14, cy - R * 0.20],
-          [cx + R * 0.46, cy - R * 0.30],
-          [cx + R * 0.56, cy - R * 0.72]
-        ]);
-      } else if (variant === 1) {
-        pushEllipse(bustTris, cx, cy + R * 0.18, R * 0.25, R * 0.28, 16);
-        pushEllipse(bustTris, cx - R * 0.18, cy + R * 0.06, R * 0.18, R * 0.34, 14);
-        pushEllipse(bustTris, cx + R * 0.18, cy + R * 0.04, R * 0.16, R * 0.30, 14);
-        pushPoly(bustTris, cx, cy - R * 0.54, [
-          [cx - R * 0.50, cy - R * 0.74],
-          [cx - R * 0.36, cy - R * 0.30],
-          [cx + R * 0.36, cy - R * 0.30],
-          [cx + R * 0.50, cy - R * 0.74]
-        ]);
-      } else if (variant === 2) {
-        pushEllipse(bustTris, cx, cy + R * 0.12, R * 0.23, R * 0.25, 16);
-        pushRect(bustTris, cx - R * 0.52, cy + R * 0.26, cx + R * 0.52, cy + R * 0.36);
-        pushPoly(bustTris, cx, cy + R * 0.48, [
-          [cx - R * 0.26, cy + R * 0.34],
-          [cx - R * 0.18, cy + R * 0.62],
-          [cx + R * 0.18, cy + R * 0.62],
-          [cx + R * 0.26, cy + R * 0.34]
-        ]);
-        pushPoly(bustTris, cx, cy - R * 0.52, [
-          [cx - R * 0.54, cy - R * 0.74],
-          [cx - R * 0.40, cy - R * 0.24],
-          [cx + R * 0.40, cy - R * 0.24],
-          [cx + R * 0.54, cy - R * 0.74]
-        ]);
-      } else if (variant === 3) {
-        pushEllipse(bustTris, cx + R * 0.02, cy + R * 0.20, R * 0.22, R * 0.27, 16);
-        pushRect(bustTris, cx - R * 0.14, cy - R * 0.26, cx + R * 0.14, cy - R * 0.02);
-        pushPoly(bustTris, cx, cy - R * 0.54, [
-          [cx - R * 0.58, cy - R * 0.74],
-          [cx - R * 0.46, cy - R * 0.28],
-          [cx - R * 0.14, cy - R * 0.22],
-          [cx + R * 0.14, cy - R * 0.22],
-          [cx + R * 0.46, cy - R * 0.28],
-          [cx + R * 0.58, cy - R * 0.74]
-        ]);
-      } else {
-        pushEllipse(bustTris, cx - R * 0.22, cy + R * 0.16, R * 0.19, R * 0.22, 14);
-        pushEllipse(bustTris, cx + R * 0.22, cy + R * 0.10, R * 0.19, R * 0.22, 14);
-        pushPoly(bustTris, cx - R * 0.20, cy - R * 0.52, [
-          [cx - R * 0.58, cy - R * 0.74],
-          [cx - R * 0.46, cy - R * 0.24],
-          [cx + R * 0.06, cy - R * 0.24],
-          [cx + R * 0.14, cy - R * 0.74]
-        ]);
-        pushPoly(bustTris, cx + R * 0.20, cy - R * 0.52, [
-          [cx - R * 0.12, cy - R * 0.74],
-          [cx - R * 0.02, cy - R * 0.28],
-          [cx + R * 0.48, cy - R * 0.28],
-          [cx + R * 0.58, cy - R * 0.74]
-        ]);
+    function pointInPoly(x, y, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+        const hit = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+        if (hit) inside = !inside;
       }
+      return inside;
+    }
 
-      return [leftTris, rightTris, bustTris];
+    function clipHalf(poly, axis, bound, keepGreater) {
+      const out = [];
+      const inside = (p) => keepGreater ? p[axis] >= bound : p[axis] <= bound;
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        const ain = inside(a), bin = inside(b);
+        if (ain) out.push(a);
+        if (ain !== bin) {
+          const da = b[axis] - a[axis];
+          const t = Math.abs(da) < 1e-9 ? 0 : (bound - a[axis]) / da;
+          out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      return out;
+    }
+
+    function fanPoly(poly) {
+      const tris = [];
+      if (poly.length < 3) return tris;
+      const pts = poly.map(p => [p[0], p[1]]);
+      let area = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      if (area < 0) pts.reverse();
+      const idx = pts.map((_, i) => i);
+      const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const inTri = (p, a, b, c) => {
+        const c1 = cross(a, b, p), c2 = cross(b, c, p), c3 = cross(c, a, p);
+        return c1 >= -1e-9 && c2 >= -1e-9 && c3 >= -1e-9;
+      };
+      let guard = 0;
+      while (idx.length > 3 && guard++ < 400) {
+        let clipped = false;
+        for (let i = 0; i < idx.length; i++) {
+          const ia = idx[(i + idx.length - 1) % idx.length];
+          const ib = idx[i];
+          const ic = idx[(i + 1) % idx.length];
+          const a = pts[ia], b = pts[ib], c = pts[ic];
+          if (cross(a, b, c) <= 1e-10) continue;
+          let ear = true;
+          for (const j of idx) {
+            if (j === ia || j === ib || j === ic) continue;
+            if (inTri(pts[j], a, b, c)) { ear = false; break; }
+          }
+          if (!ear) continue;
+          tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+          idx.splice(i, 1);
+          clipped = true;
+          break;
+        }
+        if (!clipped) break;
+      }
+      if (idx.length === 3) {
+        const a = pts[idx[0]], b = pts[idx[1]], c = pts[idx[2]];
+        tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+      }
+      return tris;
+    }
+
+    function transformPoly(poly, ox, oy, sx, sy, flip) {
+      return poly.map(([x, y]) => [ox + (flip ? -x : x) * sx, oy + y * sy]);
+    }
+
+    function buildPortraitPieces(variant, cx, cy, R) {
+      const scale = R * 2.35;
+      const pieces = [];
+      if (variant === 4) {
+        const left = transformPoly(profilePolygon(4), cx - R * 0.48, cy - R * 0.02, scale * 0.86, scale * 0.86, false);
+        const right = transformPoly(profilePolygon(5), cx + R * 0.50, cy - R * 0.04, scale * 0.86, scale * 0.86, true);
+        pieces.push(fanPoly(left), fanPoly(right));
+        return pieces;
+      }
+      const poly = transformPoly(profilePolygon(variant), cx, cy - R * 0.02, scale, scale, false);
+      // Split the profile into three vertical bands so the sculpture is a stack of shards,
+      // while the aligned shadow still joins into one side profile.
+      const xs = poly.map(p => p[0]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const a = minX + (maxX - minX) * 0.36;
+      const b = minX + (maxX - minX) * 0.68;
+      const bands = [
+        clipHalf(poly, 0, a, false),
+        clipHalf(clipHalf(poly, 0, a, true), 0, b, false),
+        clipHalf(poly, 0, b, true)
+      ];
+      for (const band of bands) pieces.push(fanPoly(band));
+      return pieces;
     }
 
     // =========================================================================
@@ -774,19 +857,89 @@
       return count ? [sumX / count, minY, sumZ / count] : null;
     }
 
+    function subdivTri(tri, n) {
+      const ax = tri[0], ay = tri[1], bx = tri[2], by = tri[3], cx = tri[4], cy = tri[5];
+      const out = [];
+      const P = (i, j) => {
+        const u = i / n, v = j / n;
+        return [ax + (bx - ax) * u + (cx - ax) * v, ay + (by - ay) * u + (cy - ay) * v];
+      };
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n - i; j++) {
+          const p00 = P(i, j), p10 = P(i + 1, j), p01 = P(i, j + 1);
+          out.push([p00[0], p00[1], p10[0], p10[1], p01[0], p01[1]]);
+          if (j < n - i - 1) {
+            const p11 = P(i + 1, j + 1);
+            out.push([p10[0], p10[1], p11[0], p11[1], p01[0], p01[1]]);
+          }
+        }
+      }
+      return out;
+    }
+
+    // Bend a plate by sliding vertices along their own lamp rays.
+    // From the design lamp the silhouette is unchanged; from the camera the
+    // plate reads as a folded metal shard rather than a letter stroke.
+    function extrudeBentPlate(buf, tris2D, L, tDepth, matId, seed) {
+      const gauge = CFG.plateGauge;
+      const ang = (seed * 2.399963) % (Math.PI * 2);
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const freq = 9.0 + (seed % 5) * 2.4;
+      const amp = 0.018 + (seed % 4) * 0.004;
+      const fold = 0.045 + (seed % 3) * 0.012;
+      const phase = seed * 1.37;
+      function depthAt(wx, wy) {
+        const u = wx * ca + wy * sa;
+        const v = -wx * sa + wy * ca;
+        let t = tDepth
+          + fold * u
+          + amp * Math.sin(u * freq + phase)
+          + amp * 0.7 * Math.sin(v * freq * 0.73 + phase * 1.9)
+          + 0.012 * Math.sin((u + v) * freq * 1.6 + seed);
+        return Math.max(0.15, Math.min(0.27, t));
+      }
+      let minY = Infinity, sumX = 0, sumZ = 0, count = 0;
+      for (const src of tris2D) {
+        const pieces = subdivTri(src, 5);
+        for (const tri of pieces) {
+          const tA = depthAt(tri[0], tri[1]);
+          const tB = depthAt(tri[2], tri[3]);
+          const tC = depthAt(tri[4], tri[5]);
+          const a0 = projectRay(L, tri[0], tri[1], tA);
+          const b0 = projectRay(L, tri[2], tri[3], tB);
+          const c0 = projectRay(L, tri[4], tri[5], tC);
+          const a1 = projectRay(L, tri[0], tri[1], tA + gauge);
+          const b1 = projectRay(L, tri[2], tri[3], tB + gauge);
+          const c1 = projectRay(L, tri[4], tri[5], tC + gauge);
+          pushTri3(buf, a0, b0, c0, matId);
+          pushTri3(buf, a1, c1, b1, matId);
+          pushQuad3(buf, a0, a1, b1, b0, matId);
+          pushQuad3(buf, b0, b1, c1, c0, matId);
+          pushQuad3(buf, c0, c1, a1, a0, matId);
+          for (const p of [a0, b0, c0]) {
+            if (p[1] < minY) minY = p[1];
+            sumX += p[0];
+            sumZ += p[2];
+            count++;
+          }
+        }
+      }
+      return count ? [sumX / count, minY, sumZ / count] : null;
+    }
+
     function buildAllSculptures() {
       const casters = createMeshBuf();
       const stems = createMeshBuf();
       // 8 distinct depth layers so individual strokes shatter into abstract metal shards
-      const depthLayers = [0.172, 0.326, 0.214, 0.296, 0.186, 0.312, 0.244, 0.272];
+      const depthLayers = [0.188, 0.246, 0.204, 0.252, 0.196, 0.236, 0.214, 0.228];
 
       ARTISTS.forEach((artist, idx) => {
         const L = lampPosForPos(idx);
-        const baseCenter = projectRay(L, 0, CFG.targetY, 0.248);
+        const baseCenter = projectRay(L, 0, CFG.targetY, 0.22);
         const plinthTopY = CFG.tableY + 0.055;
 
         pushCylinder(
-          casters,
+          stems,
           [baseCenter[0], CFG.tableY, baseCenter[2]],
           [baseCenter[0], plinthTopY, baseCenter[2]],
           0.25, 0.225, 28, 1.0, true
@@ -802,9 +955,9 @@
 
         // Split portrait medallion into 3 widely separated depth planes
         const portraitPieces = buildPortraitPieces(artist.portrait, 0, 1.38, 0.34);
-        const portraitDepths = [0.178, 0.322, 0.248];
+        const portraitDepths = [0.192, 0.248, 0.220];
         portraitPieces.forEach((tris, pi) => {
-          const anchor = extrudeAnamorphicPlate(casters, tris, L, portraitDepths[(pi + idx) % 3], 1.0);
+          const anchor = extrudeBentPlate(casters, tris, L, portraitDepths[(pi + idx) % 3], 1.0, idx * 7 + pi * 3 + 1);
           if (anchor) anchors.push(anchor);
         });
 
@@ -840,13 +993,50 @@
                 ]);
                 const d = depthLayers[strokeIdx % depthLayers.length];
                 strokeIdx++;
-                const anchor = extrudeAnamorphicPlate(casters, chunk, L, d, 1.0);
+                const anchor = extrudeBentPlate(casters, chunk, L, d, 1.0, strokeIdx * 3 + idx + 2);
                 if (anchor) anchors.push(anchor);
               }
             }
             penX += ((GLYPH_WIDTH[ch] || 0.7) + tracking) * capH * scaleX;
           });
         });
+
+        // Bent metal ribbons that do not cast: broad folded sheets so the
+        // sculpture reads as bent plate and wire, without adding letter shapes.
+        for (let ri = 0; ri < 5; ri++) {
+          const src = anchors[(ri * 3 + idx) % Math.max(1, anchors.length)];
+          if (!src) continue;
+          const side = (ri % 2 === 0) ? -1 : 1;
+          const bend = 0.045 + (ri % 3) * 0.018;
+          const width = 0.028 + (ri % 2) * 0.012;
+          const top = [src[0] + side * 0.01, src[1] + 0.01, src[2]];
+          const mid = [
+            baseCenter[0] + side * (0.10 + ri * 0.012) + bend,
+            (plinthTopY + src[1]) * 0.55,
+            baseCenter[2] + side * 0.03
+          ];
+          const foot = [
+            baseCenter[0] + side * (0.06 + ri * 0.01),
+            plinthTopY,
+            baseCenter[2] + (ri - 2) * 0.012
+          ];
+          const pts = [foot, mid, top];
+          for (let k = 0; k < pts.length - 1; k++) {
+            const a = pts[k], b = pts[k + 1];
+            const dx = b[0] - a[0], dz = b[2] - a[2];
+            const len = Math.hypot(dx, dz) || 1;
+            const nx = -dz / len * width, nz = dx / len * width;
+            const twist = side * 0.012;
+            pushQuad3(
+              stems,
+              [a[0] - nx, a[1], a[2] - nz],
+              [a[0] + nx, a[1], a[2] + nz],
+              [b[0] + nx + twist, b[1], b[2] + nz],
+              [b[0] - nx + twist, b[1], b[2] - nz],
+              1.0
+            );
+          }
+        }
 
         // Selective delicate brass/steel wire supports down to plinth
         const step = Math.max(1, Math.floor(anchors.length / 10));
@@ -1085,8 +1275,8 @@
       "  if (blockerCount < 0.5) return 1.0;",
       "  float avgBlocker = blockerSum / blockerCount;",
       "  float ratio = clamp((currentDepth - avgBlocker) / max(avgBlocker, 0.05), 0.0, 1.0);",
-      "  float minR = mix(0.0024, 0.00052, alignFactor);",
-      "  float maxR = mix(0.0078, 0.00175, alignFactor);",
+      "  float minR = mix(0.0024, 0.00125, alignFactor);",
+      "  float maxR = mix(0.0078, 0.00320, alignFactor);",
       "  float filterRadius = mix(minR, maxR, smoothstep(0.02, 0.35, ratio));",
       "  float lit = 0.0;",
       "  for (int i = 0; i < 16; i++) {",
@@ -1364,7 +1554,7 @@
       targetIdx = Math.max(0, Math.min(4, paramIdx));
       lampPosVal = targetIdx;
     } else if (!REDUCED) {
-      lampPosVal = -0.36;
+      lampPosVal = -0.16;
       lampVel = 0.85;
       targetIdx = 0;
     }
@@ -1558,14 +1748,14 @@
       updateDynamicMesh(lampMesh, buildLampMesh(lp, targetWall));
       updateDynamicMesh(beamMesh, buildBeamMesh(lp, targetWall));
 
-      const lightProj = mat4Perspective(48 * Math.PI / 180, 1.0, 0.35, 9.5);
+      const lightProj = mat4Perspective(78 * Math.PI / 180, 1.0, 0.12, 9.5);
       const lightView = mat4LookAt(lp, targetWall, [0, 1, 0]);
       const lightVP = mat4Mul(lightProj, lightView);
 
       const aspect = viewW / viewH;
-      const camPos = [lp[0] * 0.56, 0.42, 4.85];
-      const camTarget = [lp[0] * 0.14, 0.12, -2.5];
-      const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
+      const camPos = [0, 0.62, 8.35];
+      const camTarget = [0, -0.02, -2.5];
+      const camProj = mat4Perspective(58 * Math.PI / 180, aspect, 0.15, 50.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
 
