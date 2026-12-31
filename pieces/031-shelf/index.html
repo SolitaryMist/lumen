@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shelf — Lumen 031</title>
+  <meta name="description" content="A 3D album shelf with glossy lighting and surface reflections. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Shelf — Lumen 031">
+  <meta property="og:description" content="A 3D album shelf with glossy lighting and surface reflections.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/031-shelf/og.png">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Shelf — Lumen 031">
+  <meta name="twitter:description" content="A 3D album shelf with glossy lighting and surface reflections.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/031-shelf/og.png">
+
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230A0A0B'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23FFB547'/%3E%3C/svg%3E">
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg-outer: #0A0A0B;
+      --bg-device: #0B0B0C;
+      --text-primary: #F2EFEA;
+      --text-secondary: #9A968F;
+      --text-dim: #5E5B57;
+      --amber: #FFB547;
+      --line: rgba(255, 255, 255, 0.075);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg-outer);
+      color: var(--text-primary);
+      overflow: hidden;
+      font-family: "Inter Var", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .site-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 0;
+      pointer-events: none;
+    }
+    .piece-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+    }
+    .piece-mark .no { color: #6A6762; font-variant-numeric: tabular-nums; font-weight: 500; }
+    .piece-mark .name { color: #CFCBC4; font-weight: 500; }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      pointer-events: auto;
+    }
+    .links a, .links .sound {
+      color: #8C8882;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible,
+    .links .sound:hover, .links .sound:focus-visible {
+      color: var(--text-primary);
+    }
+    .links a:focus-visible, .links .sound:focus-visible {
+      outline: 2px solid rgba(242, 239, 234, 0.55);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+    .links .sound {
+      font: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .links .sound b { font-weight: 500; color: var(--text-primary); }
+
+    #app {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(660px 480px at 50% 46%, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0.008) 46%, transparent 72%),
+        var(--bg-outer);
+    }
+
+    .stage-shell {
+      position: relative;
+      width: 390px;
+      height: min(800px, 86vh);
+      border-radius: 46px;
+      background: var(--bg-device);
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.085),
+        0 40px 100px rgba(0, 0, 0, 0.78),
+        0 12px 32px rgba(0, 0, 0, 0.55);
+      isolation: isolate;
+      touch-action: none;
+      outline: none;
+      display: flex;
+      flex-direction: column;
+    }
+    .stage-shell:focus-visible {
+      box-shadow: 0 0 0 2px rgba(242, 239, 234, 0.5), 0 40px 100px rgba(0, 0, 0, 0.78);
+    }
+
+    body.framed .stage-shell { width: 390px; height: 800px; position: absolute; left: 50%; top: 50%; }
+    body.cardmode .stage-shell { transform: translate(-50%, -50%) scale(1.36); }
+    body.ogmode .stage-shell { transform: translate(-50%, -50%) scale(0.72); }
+    body.recmode .stage-shell { width: 456px; height: 936px; border-radius: 54px; }
+
+    .gl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* App UI chrome inside phone stage */
+    .phone-top {
+      position: relative;
+      z-index: 2;
+      padding: 16px 24px 0;
+      pointer-events: none;
+      flex: 0 0 auto;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 22px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0.92;
+    }
+    .app-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+    .app-eyebrow {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 3px;
+    }
+    .app-title {
+      font-size: 27px;
+      font-weight: 650;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+    .app-count {
+      font-size: 12.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      padding-bottom: 4px;
+    }
+    .app-count span {
+      color: var(--text-primary);
+    }
+
+    .shelf-hit {
+      position: relative;
+      z-index: 2;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .phone-bottom {
+      position: relative;
+      z-index: 2;
+      padding: 0 24px 24px;
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: linear-gradient(to bottom, rgba(11, 11, 12, 0) 0%, rgba(11, 11, 12, 0.72) 28%, #0B0B0C 54%);
+    }
+
+    .pips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .pip {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(242, 239, 234, 0.22);
+      border: 0;
+      padding: 0;
+      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    }
+    .pip.active {
+      width: 18px;
+      background: rgba(242, 239, 234, 0.88);
+    }
+
+    .meta-block {
+      width: 100%;
+      text-align: center;
+      margin-bottom: 16px;
+      min-height: 48px;
+      transition: opacity 0.14s ease, transform 0.18s ease;
+    }
+    .meta-block.switching {
+      opacity: 0.45;
+      transform: translateY(2px);
+    }
+    .album-title {
+      font-size: 21px;
+      font-weight: 620;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .album-sub {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 450;
+      color: var(--text-secondary);
+      letter-spacing: -0.005em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .track-card {
+      width: 100%;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--line);
+      padding: 12px 14px 12px;
+      margin-bottom: 16px;
+    }
+    .track-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      line-height: 1.2;
+    }
+    .track-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .track-num {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+    }
+    .track-name {
+      color: var(--text-primary);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-dur {
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      flex: 0 0 auto;
+    }
+    .progress-rail {
+      margin-top: 10px;
+      height: 2.5px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 28%;
+      border-radius: 999px;
+      background: rgba(242, 239, 234, 0.78);
+      transform-origin: left center;
+    }
+
+    .transport {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+    }
+    .ctl-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      padding: 0;
+      transition: color 0.15s ease, transform 0.15s ease;
+    }
+    .ctl-btn:hover, .ctl-btn:focus-visible {
+      color: var(--text-primary);
+      outline: none;
+    }
+    .ctl-btn:active { transform: scale(0.92); }
+    .ctl-btn.play-btn {
+      width: 48px;
+      height: 48px;
+      background: var(--amber);
+      color: #0B0B0C;
+      box-shadow: 0 8px 24px rgba(255, 181, 71, 0.22);
+    }
+    .ctl-btn.play-btn:hover, .ctl-btn.play-btn:focus-visible {
+      color: #0B0B0C;
+      filter: brightness(1.06);
+    }
+
+    .home-indicator {
+      width: 120px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(242, 239, 234, 0.22);
+      margin-top: 18px;
+    }
+
+    /* ?rec scale typography slightly for 456x936 */
+    body.recmode .phone-top { padding: 20px 28px 0; }
+    body.recmode .app-title { font-size: 31px; }
+    body.recmode .phone-bottom { padding: 0 28px 28px; }
+    body.recmode .album-title { font-size: 24px; }
+    body.recmode .album-sub { font-size: 14.5px; }
+    body.recmode .track-card { padding: 14px 16px; margin-bottom: 18px; }
+    body.recmode .ctl-btn.play-btn { width: 54px; height: 54px; }
+    body.recmode .pip, body.recmode .meta-block { transition: none; }
+
+    .stage-hint {
+      position: fixed;
+      left: 0; right: 0; bottom: 18px;
+      text-align: center;
+      font-size: 12.5px;
+      color: #5E5B57;
+      letter-spacing: -0.005em;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* 3% film grain over the obsidian ground */
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 160px 160px;
+    }
+
+    body.og .site-bar, body.og .stage-hint { display: none; }
+
+    @media (max-width: 600px) {
+      body:not(.og) .site-bar {
+        height: 44px;
+        padding: 0 16px;
+        background: #0A0A0B;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        pointer-events: auto;
+      }
+      body:not(.og) .piece-mark { font-size: 12.5px; gap: 7px; }
+      body:not(.og) .links { font-size: 12px; gap: 12px; }
+      body:not(.og) #app { padding-top: 44px; height: 100dvh; }
+      body:not(.og) .stage-shell { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+      body:not(.og) .status-bar { display: none; }
+      body:not(.og) .phone-top { padding-top: 14px; }
+      body:not(.og) .home-indicator { display: none; }
+      .stage-hint { display: none; }
+    }
+
+    .sr {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .links a, .links .sound, .pip, .meta-block, .ctl-btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-bar">
+    <div class="piece-mark" aria-hidden="true">
+      <span class="no">031</span>
+      <span class="name">Shelf</span>
+    </div>
+    <nav class="links" aria-label="Links">
+      <button class="sound" type="button" aria-pressed="false">Sound <b>Off</b></button>
+      <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+    </nav>
+  </header>
+
+  <h1 class="sr">Shelf</h1>
+  <p class="sr">A 3D album shelf with glossy lighting and surface reflections.</p>
+
+  <main id="app">
+    <div class="stage-shell" id="stage" tabindex="0" role="region" aria-label="3D album cover shelf">
+      <canvas class="gl-canvas" id="glCanvas"></canvas>
+
+      <div class="phone-top">
+        <div class="status-bar" aria-hidden="true">
+          <span>9:41</span>
+          <div class="status-icons">
+            <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor">
+              <rect x="0" y="7" width="2.6" height="4" rx="0.8"/>
+              <rect x="4.2" y="5" width="2.6" height="6" rx="0.8"/>
+              <rect x="8.4" y="2.5" width="2.6" height="8.5" rx="0.8"/>
+              <rect x="12.6" y="0" width="2.6" height="11" rx="0.8"/>
+            </svg>
+            <svg width="15" height="11" viewBox="0 0 15 11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <path d="M1.5 3.6a8.8 8.8 0 0 1 12 0"/>
+              <path d="M3.8 6.4a5.4 5.4 0 0 1 7.4 0"/>
+              <circle cx="7.5" cy="9.4" r="1.1" fill="currentColor" stroke="none"/>
+            </svg>
+            <svg width="24" height="11" viewBox="0 0 24 11" fill="none">
+              <rect x="0.7" y="0.7" width="19.6" height="9.6" rx="2.6" stroke="currentColor" stroke-width="1.2" opacity="0.5"/>
+              <rect x="2.4" y="2.4" width="15.2" height="6.2" rx="1.2" fill="currentColor"/>
+              <path d="M21.8 3.6v3.8a1.4 1.4 0 0 0 0-3.8z" fill="currentColor" opacity="0.5"/>
+            </svg>
+          </div>
+        </div>
+        <div class="app-header">
+          <div>
+            <div class="app-eyebrow">Collection</div>
+            <div class="app-title">Shelf</div>
+          </div>
+          <div class="app-count" id="albumCount"><span>04</span> / 07</div>
+        </div>
+      </div>
+
+      <div class="shelf-hit" id="shelfHit"></div>
+
+      <div class="phone-bottom">
+        <div class="pips" id="pips" role="tablist" aria-label="Albums"></div>
+
+        <div class="meta-block" id="metaBlock">
+          <div class="album-title" id="albumTitle">Nightshift Lines</div>
+          <div class="album-sub" id="albumSub">Kite &amp; Lumen · 2025 · 7 tracks</div>
+        </div>
+
+        <div class="track-card">
+          <div class="track-row">
+            <div class="track-left">
+              <span class="track-num" id="trackNum">01</span>
+              <span class="track-name" id="trackName">Sodium Street</span>
+            </div>
+            <span class="track-dur" id="trackDur">5:11</span>
+          </div>
+          <div class="progress-rail">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button class="ctl-btn" id="prevBtn" type="button" aria-label="Previous album">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 6h2.2v12H6V6zm3.8 6 8.7 6V6l-8.7 6z"/>
+            </svg>
+          </button>
+          <button class="ctl-btn play-btn" id="playBtn" type="button" aria-label="Play or pause">
+            <svg id="playIcon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8.2 5.4v13.2L18.8 12 8.2 5.4z"/>
+            </svg>
+          </button>
+          <button class="ctl-btn" id="nextBtn" type="button" aria-label="Next album">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M15.8 6H18v12h-2.2V6zM5.5 18l8.7-6-8.7-6v12z"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="home-indicator" aria-hidden="true"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="stage-hint" aria-hidden="true">Drag across the shelf · Arrow keys to browse · Space to play</div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <script>
+  // =====================================================================
+  // Lumen 031 · Shelf — 3D album cover carousel on a glossy obsidian surface.
+  // Real WebGL2 physical lighting: dual-lobe clearcoat studio softbox specular
+  // sweep, beveled LP sleeve geometry, rim lighting, and real-time FBO planar
+  // reflections with distance-dependent roughness blur and contact AO.
+  // =====================================================================
+
+  // ---------- top-level constants ----------
+  const SPRING_SHELF = { k: 120, c: 20, m: 1 };
+  const DRAG_SENS = 1 / 172;          // albums per px dragged
+  const MOMENTUM_TIME = 0.24;         // velocity projection seconds on release
+  const RUBBER_LIMIT = 0.42;          // edge resistance past first/last sleeve
+  const DEMO_LOOP = 7.5;              // deterministic ?rec loop duration (seconds)
+  const REC_STEP = 1 / 60;            // fixed simulation step for ?rec
+  const AUDIO = { peak: 0.055, freq: 1650, dur: 0.036 };
+
+  const CAMERA = {
+    fovDeg: 35,
+    eye: [0.0, 0.72, 6.25],
+    target: [0.0, 0.10, 0.0],
+    near: 0.1,
+    far: 30.0,
+  };
+
+  const SLEEVE = {
+    size: 1.16,
+    depth: 0.052,
+    bevel: 0.020,
+  };
+
+  const ALBUMS = [
+    { title: 'Amber Static', artist: 'Halden Grey', year: 2026, tracks: 8, lead: 'Warm Circuit', dur: '3:42', cat: 'LM-01', art: 0 },
+    { title: 'Low Tide Radio', artist: 'Mira Solenne', year: 2025, tracks: 10, lead: 'Harbor Signal', dur: '4:08', cat: 'LM-02', art: 1 },
+    { title: 'Paper Satellites', artist: 'Orrin Vale', year: 2026, tracks: 9, lead: 'Ridge Line', dur: '2:57', cat: 'LM-03', art: 2 },
+    { title: 'Nightshift Lines', artist: 'Kite & Lumen', year: 2025, tracks: 7, lead: 'Sodium Street', dur: '5:11', cat: 'LM-04', art: 3 },
+    { title: 'Slow Copper', artist: 'Juno Ardent', year: 2026, tracks: 11, lead: 'Oxide Waltz', dur: '3:26', cat: 'LM-05', art: 4 },
+    { title: 'Glasshouse', artist: 'Thessaly', year: 2024, tracks: 8, lead: 'North Atrium', dur: '4:33', cat: 'LM-06', art: 5 },
+    { title: 'Northern Rooms', artist: 'Halden Grey', year: 2025, tracks: 9, lead: 'Window Study', dur: '3:15', cat: 'LM-07', art: 6 },
+  ];
+
+  // Warm / neutral editorial palettes (no green, no purple)
+  const ART_PALETTES = [
+    ['#3D2518', '#BA6B3B', '#F0CCA4', '#180F0A'],
+    ['#1A2332', '#4F6482', '#DAD0BE', '#0B0F16'],
+    ['#2C221D', '#8C6C54', '#EAE0D0', '#110D0B'],
+    ['#361810', '#B2492D', '#F2B882', '#150906'],
+    ['#2A241E', '#C69F68', '#F4EBDC', '#100D0B'],
+    ['#201B18', '#735B4A', '#D9B890', '#0C0A09'],
+    ['#191A1D', '#6D6B67', '#EBE7DF', '#0B0B0D'],
+  ];
+
+  // ---------- URL modes ----------
+  const qs = new URLSearchParams(location.search);
+  const demoQ = qs.has('demo');
+  const recQ = qs.has('rec');
+  const cardQ = qs.has('card');
+  const ogQ = qs.has('og');
+  const still = cardQ || ogQ;
+
+  if (cardQ) document.body.classList.add('og', 'framed', 'cardmode');
+  if (ogQ) document.body.classList.add('og', 'framed', 'ogmode');
+  if (recQ) document.body.classList.add('og', 'recmode');
+
+  const mqReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reduced = mqReduced.matches;
+  mqReduced.addEventListener('change', e => { reduced = e.matches; });
+
+  // ---------- helpers ----------
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const easeInOut = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+  // ---------- audio (off by default) ----------
+  const soundBtn = document.querySelector('.links .sound');
+  let soundOn = false;
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+
+  function playTick(gainMul = 1) {
+    if (!soundOn || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const filt = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(AUDIO.freq * (0.94 + Math.random() * 0.12), now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + AUDIO.dur);
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(1400, now);
+    filt.Q.setValueAtTime(1.8, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(AUDIO.peak * gainMul, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + AUDIO.dur);
+    osc.connect(filt); filt.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + AUDIO.dur + 0.01);
+  }
+
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+    soundBtn.innerHTML = 'Sound <b>' + (soundOn ? 'On' : 'Off') + '</b>';
+    if (soundOn) { ensureAudio(); playTick(0.8); }
+  });
+
+  // ---------- procedural album art (512x512 house style) ----------
+  function paintAlbumArt(idx) {
+    const S = 512;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const ctx = c.getContext('2d');
+    const p = ART_PALETTES[idx % ART_PALETTES.length];
+    const alb = ALBUMS[idx % ALBUMS.length];
+
+    // Base diagonal gradient
+    const g = ctx.createLinearGradient(0, 0, S, S);
+    g.addColorStop(0, p[0]);
+    g.addColorStop(1, p[3]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+
+    const k = idx % 7;
+    if (k === 0) {
+      // Concentric warm static rings
+      const cx = S * 0.5, cy = S * 0.56;
+      const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 0.44);
+      rg.addColorStop(0, p[2]); rg.addColorStop(0.52, p[1]); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, S, S);
+      ctx.strokeStyle = 'rgba(255,240,220,0.24)';
+      ctx.lineWidth = 3.2;
+      for (let i = 1; i <= 6; i++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, S * 0.072 * i, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (k === 1) {
+      // Slate moon + fine tide bars
+      ctx.fillStyle = p[1];
+      ctx.beginPath(); ctx.arc(S * 0.65, S * 0.36, S * 0.24, 0, Math.PI * 2); ctx.fill();
+      const hg = ctx.createRadialGradient(S * 0.61, S * 0.32, S * 0.04, S * 0.65, S * 0.36, S * 0.28);
+      hg.addColorStop(0, 'rgba(242,239,234,0.34)'); hg.addColorStop(1, 'rgba(242,239,234,0)');
+      ctx.fillStyle = hg; ctx.fillRect(0, 0, S, S);
+      ctx.fillStyle = p[2];
+      for (let i = 0; i < 8; i++) {
+        ctx.globalAlpha = 0.85 - i * 0.07;
+        ctx.fillRect(S * 0.08, S * (0.62 + i * 0.036), S * 0.84, S * 0.011);
+      }
+      ctx.globalAlpha = 1;
+    } else if (k === 2) {
+      // Architectural paper peaks
+      ctx.fillStyle = p[2];
+      ctx.beginPath(); ctx.moveTo(-10, S); ctx.lineTo(S * 0.48, S * 0.19); ctx.lineTo(S + 10, S); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = p[1];
+      ctx.beginPath(); ctx.moveTo(S * 0.22, S); ctx.lineTo(S * 0.72, S * 0.40); ctx.lineTo(S * 1.12, S); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(17,13,11,0.32)';
+      ctx.beginPath(); ctx.moveTo(S * 0.48, S * 0.19); ctx.lineTo(S * 0.62, S); ctx.lineTo(S + 10, S); ctx.closePath(); ctx.fill();
+    } else if (k === 3) {
+      // Burnt sienna studio glow with eclipsed obsidian sphere
+      const rg = ctx.createRadialGradient(S * 0.36, S * 0.32, 0, S * 0.36, S * 0.32, S * 0.86);
+      rg.addColorStop(0, p[2]); rg.addColorStop(0.38, p[1]); rg.addColorStop(1, p[3]);
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, S, S);
+      ctx.fillStyle = 'rgba(12,6,4,0.68)';
+      ctx.beginPath(); ctx.arc(S * 0.66, S * 0.68, S * 0.29, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(242,184,130,0.32)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(S * 0.66, S * 0.68, S * 0.29, Math.PI * 1.05, Math.PI * 1.65); ctx.stroke();
+    } else if (k === 4) {
+      // Cream linen sleeve with brushed copper disc
+      ctx.fillStyle = p[2]; ctx.fillRect(0, 0, S, S);
+      const dg = ctx.createRadialGradient(S * 0.45, S * 0.44, S * 0.03, S * 0.5, S * 0.5, S * 0.32);
+      dg.addColorStop(0, '#E2C08A'); dg.addColorStop(0.7, p[1]); dg.addColorStop(1, '#7D5C34');
+      ctx.fillStyle = dg;
+      ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, S * 0.30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = p[0];
+      ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, S * 0.068, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(42,36,30,0.45)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(S * 0.5, S * 0.5, S * 0.39, 0, Math.PI * 2); ctx.stroke();
+    } else if (k === 5) {
+      // Vertical architectural monolith bars
+      const count = 9;
+      for (let i = 0; i < count; i++) {
+        const bx = S * (0.08 + i * (0.84 / count));
+        const bw = S * (0.84 / count) - 6;
+        const bh = S * (0.56 + 0.06 * ((i * 3) % 4));
+        const by = S * 0.5 - bh * 0.48 + ((i % 2) ? 14 : -10);
+        const bg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+        bg.addColorStop(0, i % 2 ? p[2] : p[1]);
+        bg.addColorStop(1, p[3]);
+        ctx.fillStyle = bg;
+        ctx.fillRect(bx, by, bw, bh);
+      }
+    } else {
+      // Monochrome architectural light beam
+      ctx.fillStyle = p[3]; ctx.fillRect(0, 0, S, S);
+      ctx.fillStyle = p[2];
+      ctx.beginPath();
+      ctx.moveTo(S * 0.16, 0); ctx.lineTo(S * 0.72, 0);
+      ctx.lineTo(S * 0.90, S); ctx.lineTo(S * 0.34, S);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = p[1];
+      ctx.fillRect(S * 0.12, S * 0.54, S * 0.44, S * 0.34);
+    }
+
+    // Subtle editorial sleeve catalog mark (top-left & bottom-right)
+    const isLight = (k === 4);
+    ctx.fillStyle = isLight ? 'rgba(26,22,18,0.45)' : 'rgba(242,239,234,0.34)';
+    ctx.font = '600 16px "Inter Var", system-ui, sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(alb.cat, 26, 24);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(alb.year), S - 26, 24);
+    ctx.textAlign = 'left';
+
+    // Subtle sleeve-edge vignette + top sheen
+    const vg = ctx.createLinearGradient(0, 0, 0, S);
+    vg.addColorStop(0, 'rgba(255,255,255,0.06)');
+    vg.addColorStop(0.5, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, S, S);
+
+    // Subtle spine crease line on the left
+    ctx.fillStyle = 'rgba(255,255,255,0.09)';
+    ctx.fillRect(14, 0, 1.5, S);
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(12, 0, 2, S);
+
+    // Fine deterministic print grain
+    const img = ctx.getImageData(0, 0, S, S);
+    const d = img.data;
+    let seed = (idx + 1) * 19381;
+    for (let i = 0; i < d.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const n = ((seed >>> 24) / 255 - 0.5) * 9;
+      d[i] = clamp(d[i] + n, 0, 255);
+      d[i + 1] = clamp(d[i + 1] + n, 0, 255);
+      d[i + 2] = clamp(d[i + 2] + n, 0, 255);
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  // ---------- 3D math ----------
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0,
+    ]);
+  }
+
+  function mat4LookAt(eye, target, up) {
+    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1,
+    ]);
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function mat4Model(tx, ty, tz, rotY, mirrorY) {
+    const cy = Math.cos(rotY), sy = Math.sin(rotY);
+    const my = mirrorY ? -1 : 1;
+    // Column-major: T(tx, ty*my, tz) * Scale(1, my, 1) * RotY(rotY)
+    return new Float32Array([
+      cy, 0, -sy, 0,
+      0, my, 0, 0,
+      sy, 0, cy, 0,
+      tx, ty * my, tz, 1,
+    ]);
+  }
+
+  // ---------- beveled 3D LP sleeve mesh ----------
+  function buildSleeveGeometry(w, h, d, bv) {
+    // Positions (3), Normals (3), UVs (2), FaceKind (1: 1=front art, 0=cardstock edge/back)
+    const verts = [];
+    const indices = [];
+    let vCount = 0;
+
+    function pushQuad(p0, p1, p2, p3, n0, n1, n2, n3, uv0, uv1, uv2, uv3, kind) {
+      const base = vCount;
+      const pts = [p0, p1, p2, p3];
+      const nms = [n0, n1, n2, n3];
+      const uvs = [uv0, uv1, uv2, uv3];
+      for (let i = 0; i < 4; i++) {
+        verts.push(
+          pts[i][0], pts[i][1], pts[i][2],
+          nms[i][0], nms[i][1], nms[i][2],
+          uvs[i][0], uvs[i][1],
+          kind
+        );
+      }
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      vCount += 4;
+    }
+
+    const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+    const iw = hw - bv, ih = hh - bv, id = hd - bv * 0.65;
+    const uIn = bv / w, vIn = bv / h;
+    const s2 = Math.SQRT1_2;
+
+    // Front inner flat face (z = +hd)
+    pushQuad(
+      [-iw, -ih, hd], [iw, -ih, hd], [iw, ih, hd], [-iw, ih, hd],
+      [0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1],
+      [uIn, 1 - vIn], [1 - uIn, 1 - vIn], [1 - uIn, vIn], [uIn, vIn],
+      1
+    );
+
+    // 4 Front bevel strips (art wraps over the chamfered edge so rim light catches it!)
+    // Top bevel
+    pushQuad(
+      [-iw, ih, hd], [iw, ih, hd], [hw, hh, id], [-hw, hh, id],
+      [0, 0, 1], [0, 0, 1], [0, s2, s2], [0, s2, s2],
+      [uIn, vIn], [1 - uIn, vIn], [1, 0], [0, 0],
+      1
+    );
+    // Bottom bevel
+    pushQuad(
+      [-hw, -hh, id], [hw, -hh, id], [iw, -ih, hd], [-iw, -ih, hd],
+      [0, -s2, s2], [0, -s2, s2], [0, 0, 1], [0, 0, 1],
+      [0, 1], [1, 1], [1 - uIn, 1 - vIn], [uIn, 1 - vIn],
+      1
+    );
+    // Left bevel
+    pushQuad(
+      [-hw, -hh, id], [-iw, -ih, hd], [-iw, ih, hd], [-hw, hh, id],
+      [-s2, 0, s2], [0, 0, 1], [0, 0, 1], [-s2, 0, s2],
+      [0, 1], [uIn, 1 - vIn], [uIn, vIn], [0, 0],
+      1
+    );
+    // Right bevel
+    pushQuad(
+      [iw, -ih, hd], [hw, -hh, id], [hw, hh, id], [iw, ih, hd],
+      [0, 0, 1], [s2, 0, s2], [s2, 0, s2], [0, 0, 1],
+      [1 - uIn, 1 - vIn], [1, 1], [1, 0], [1 - uIn, vIn],
+      1
+    );
+
+    // Side walls (spine & edges, dark card stock catching rim light)
+    // Right edge
+    pushQuad(
+      [hw, -hh, id], [hw, -hh, -hd], [hw, hh, -hd], [hw, hh, id],
+      [1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0],
+      [0, 0], [1, 0], [1, 1], [0, 1], 0
+    );
+    // Left edge (spine)
+    pushQuad(
+      [-hw, -hh, -hd], [-hw, -hh, id], [-hw, hh, id], [-hw, hh, -hd],
+      [-1, 0, 0], [-1, 0, 0], [-1, 0, 0], [-1, 0, 0],
+      [0, 0], [1, 0], [1, 1], [0, 1], 0
+    );
+    // Top edge
+    pushQuad(
+      [-hw, hh, id], [hw, hh, id], [hw, hh, -hd], [-hw, hh, -hd],
+      [0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0],
+      [0, 0], [1, 0], [1, 1], [0, 1], 0
+    );
+    // Bottom edge
+    pushQuad(
+      [-hw, -hh, -hd], [hw, -hh, -hd], [hw, -hh, id], [-hw, -hh, id],
+      [0, -1, 0], [0, -1, 0], [0, -1, 0], [0, -1, 0],
+      [0, 0], [1, 0], [1, 1], [0, 1], 0
+    );
+    // Back face
+    pushQuad(
+      [hw, -hh, -hd], [-hw, -hh, -hd], [-hw, hh, -hd], [hw, hh, -hd],
+      [0, 0, -1], [0, 0, -1], [0, 0, -1], [0, 0, -1],
+      [0, 0], [1, 0], [1, 1], [0, 1], 0
+    );
+
+    return {
+      vertices: new Float32Array(verts),
+      indices: new Uint16Array(indices),
+    };
+  }
+
+  // ---------- WebGL2 renderer ----------
+  const canvas = document.getElementById('glCanvas');
+  const stageEl = document.getElementById('stage');
+  let gl = null;
+  let glOK = false;
+
+  let sleeveProg = null, shelfProg = null;
+  let sleeveVao = null, sleeveIdxCount = 0;
+  let shelfVao = null;
+  let textures = [];
+  let reflFbo = null, reflTex = null, reflDepth = null;
+  let fbW = 0, fbH = 0, canvasW = 390, canvasH = 800;
+
+  const SLEEVE_VS = `#version 300 es
+    layout(location = 0) in vec3 aPos;
+    layout(location = 1) in vec3 aNormal;
+    layout(location = 2) in vec2 aUv;
+    layout(location = 3) in float aKind;
+
+    uniform mat4 uViewProj;
+    uniform mat4 uModel;
+    uniform float uMirror;
+
+    out vec3 vWorldPos;
+    out vec3 vWorldNormal;
+    out vec2 vUv;
+    out float vKind;
+
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      mat3 nMat = mat3(uModel);
+      vec3 wn = normalize(nMat * aNormal);
+      if (uMirror > 0.5) wn.y = -wn.y;
+      vWorldNormal = wn;
+      vUv = aUv;
+      vKind = aKind;
+      gl_Position = uViewProj * wp;
+    }
+  `;
+
+  const SLEEVE_FS = `#version 300 es
+    precision highp float;
+
+    in vec3 vWorldPos;
+    in vec3 vWorldNormal;
+    in vec2 vUv;
+    in float vKind;
+
+    uniform sampler2D uArt;
+    uniform vec3 uCamPos;
+    uniform float uMirror;
+    uniform float uFocus;     // 1.0 for center cover, fading gently for far covers
+
+    out vec4 fragColor;
+
+    // Fine laminate micro-grain normal perturbation
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+
+    // Rectangular studio softbox specular approximation (dual lobe: clearcoat + satin)
+    float softboxSpec(vec3 N, vec3 V, vec3 wp, vec3 boxCenter, vec3 boxRight, vec3 boxUp, vec2 halfExt, float rough) {
+      vec3 R = reflect(-V, N);
+      vec3 toBox = boxCenter - wp;
+      float t = dot(toBox, vec3(0.0, 0.0, -1.0)) / min(-0.001, dot(R, vec3(0.0, 0.0, -1.0)));
+      // Project reflected ray onto softbox plane (facing towards -Z / cover)
+      vec3 boxNorm = normalize(cross(boxRight, boxUp));
+      float denom = dot(R, boxNorm);
+      vec3 hit = boxCenter;
+      if (abs(denom) > 0.001) {
+        float dist = dot(boxCenter - wp, boxNorm) / denom;
+        if (dist > 0.0) hit = wp + R * dist;
+      }
+      vec3 rel = hit - boxCenter;
+      float px = clamp(dot(rel, boxRight), -halfExt.x, halfExt.x);
+      float py = clamp(dot(rel, boxUp), -halfExt.y, halfExt.y);
+      vec3 closest = boxCenter + boxRight * px + boxUp * py;
+      vec3 L = normalize(closest - wp);
+      vec3 H = normalize(L + V);
+      float NdotH = max(dot(N, H), 0.0);
+      float NdotL = max(dot(N, L), 0.0);
+      float a2 = rough * rough;
+      float d = NdotH * NdotH * (a2 - 1.0) + 1.0;
+      // Peak-normalized GGX distribution (1.0 at NdotH == 1)
+      float D = (a2 * a2) / (d * d + 0.00001);
+      return D * NdotL;
+    }
+
+    void main() {
+      // Clip reflected geometry above the shelf plane
+      if (uMirror > 0.5 && vWorldPos.y > 0.001) discard;
+      if (uMirror < 0.5 && vWorldPos.y < -0.001) discard;
+
+      vec3 N = normalize(vWorldNormal);
+      // Subtle printed-laminate micro-grain on the art face
+      if (vKind > 0.5) {
+        float g1 = hash21(floor(vUv * 420.0)) - 0.5;
+        float g2 = hash21(floor(vUv * 420.0) + 17.3) - 0.5;
+        N = normalize(N + vec3(g1, g2, 0.0) * 0.016);
+      }
+
+      vec3 V = normalize(uCamPos - vWorldPos);
+      float NdotV = max(dot(N, V), 0.001);
+      float fresnel = 0.045 + 0.955 * pow(1.0 - NdotV, 4.2);
+
+      // Base albedo: album art on front/bevel, warm dark cardstock on spine/edges
+      vec3 artCol = texture(uArt, vUv).rgb;
+      vec3 edgeCol = vec3(0.11, 0.105, 0.10);
+      vec3 albedo = mix(edgeCol, artCol, vKind);
+
+      // Key light direction (overhead-front-right studio softbox)
+      float ym = uMirror > 0.5 ? -1.0 : 1.0;
+      vec3 keyPos = vec3(0.58, 1.55 * ym, 2.85);
+      vec3 Lkey = normalize(keyPos - vWorldPos);
+      float diffKey = max(dot(N, Lkey), 0.0);
+
+      // Left rim light (cool-neutral architectural edge)
+      vec3 rimPos = vec3(-2.6, 1.45 * ym, 0.85);
+      vec3 Lrim = normalize(rimPos - vWorldPos);
+      float diffRim = max(dot(N, Lrim), 0.0);
+
+      // Right subtle fill
+      vec3 fillPos = vec3(2.4, 0.8 * ym, 1.4);
+      vec3 Lfill = normalize(fillPos - vWorldPos);
+      float diffFill = max(dot(N, Lfill), 0.0);
+
+      // Ambient + diffuse lighting (deep, rich sleeve ink tones)
+      vec3 lit = albedo * (0.24 + 0.68 * diffKey + 0.20 * diffRim + 0.10 * diffFill);
+
+      // Tall narrow angled studio softbox for a crisp sweeping clearcoat highlight!
+      // Sweeps diagonally across the laminated sleeve as it rotates into center.
+      vec3 boxCenter = vec3(0.55, 1.25 * ym, 3.25);
+      vec3 boxRight = normalize(vec3(0.88, -0.44 * ym, -0.16));
+      vec3 boxUp = normalize(vec3(0.42, 0.88 * ym, 0.22));
+
+      float coatSpec = softboxSpec(N, V, vWorldPos, boxCenter, boxRight, boxUp, vec2(0.07, 1.65), 0.085);
+      float satinSpec = softboxSpec(N, V, vWorldPos, boxCenter, boxRight, boxUp, vec2(0.18, 1.75), 0.30);
+
+      // Crisp cool-neutral rim highlight on beveled spines & angled covers
+      vec3 Hrim = normalize(Lrim + V);
+      float rimSpec = pow(max(dot(N, Hrim), 0.0), 48.0) * 0.45;
+
+      // Combine speculars with physical Fresnel laminate sheen
+      vec3 specColor = vec3(1.0, 0.975, 0.94);
+      float glossMask = mix(0.40, 1.0, vKind);
+      vec3 spec = specColor * (coatSpec * (0.44 + 0.68 * fresnel) + satinSpec * 0.13) * glossMask;
+      spec += vec3(0.86, 0.90, 0.96) * rimSpec * (0.50 + 0.95 * fresnel);
+
+      // Subtle glossy shelf bounce near the bottom of each sleeve
+      float nearFloor = 1.0 - smoothstep(0.0, 0.32, abs(vWorldPos.y));
+      vec3 bounce = artCol * 0.10 * nearFloor;
+
+      // Subtle grazing edge highlight on sleeve silhouette
+      float edgeGlow = pow(1.0 - NdotV, 3.4) * 0.16 * mix(1.0, 0.45, vKind);
+
+      vec3 col = lit + spec + bounce + vec3(edgeGlow);
+
+      // Gentle depth focus attenuation for distant side sleeves
+      col *= mix(0.54, 1.0, uFocus);
+
+      // Soft ACES-like filmic roll-off so bright specular sweeps stay silky
+      col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+
+      fragColor = vec4(col, 1.0);
+    }
+  `;
+
+  const SHELF_VS = `#version 300 es
+    layout(location = 0) in vec3 aPos;
+    uniform mat4 uViewProj;
+    out vec3 vWorldPos;
+    void main() {
+      vWorldPos = aPos;
+      gl_Position = uViewProj * vec4(aPos, 1.0);
+    }
+  `;
+
+  const SHELF_FS = `#version 300 es
+    precision highp float;
+
+    in vec3 vWorldPos;
+
+    uniform sampler2D uReflTex;
+    uniform vec2 uResolution;
+    uniform vec3 uCamPos;
+    uniform vec4 uCovers[7];   // xy = (x, z), z = rotY, w = focus
+
+    out vec4 fragColor;
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(234.34, 435.345));
+      p += dot(p, p + 34.23);
+      return fract(p.x * p.y);
+    }
+
+    void main() {
+      vec2 uv = gl_FragCoord.xy / uResolution;
+      vec3 N = vec3(0.0, 1.0, 0.0);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      float NdotV = max(dot(N, V), 0.001);
+
+      // Physical Fresnel on dark lacquered obsidian
+      float fresnel = 0.24 + 0.56 * pow(1.0 - NdotV, 2.8);
+
+      // Compute minimum distance to any cover base footprint for contact AO & roughness blur
+      float minDist = 10.0;
+      float contactAO = 1.0;
+      for (int i = 0; i < 7; i++) {
+        vec2 cPos = uCovers[i].xy;
+        float ry = uCovers[i].z;
+        float foc = uCovers[i].w;
+        vec2 rel = vWorldPos.xz - cPos;
+        float cs = cos(-ry), sn = sin(-ry);
+        vec2 local = vec2(rel.x * cs - rel.y * sn, rel.x * sn + rel.y * cs);
+        // Box SDF for sleeve base (half-width 0.58, half-depth 0.025)
+        vec2 q = abs(local) - vec2(0.57, 0.026);
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        minDist = min(minDist, max(d, 0.0));
+        // Soft tight contact shadow directly beneath each sleeve
+        float ao = 1.0 - (0.68 * foc + 0.22) * exp(-max(d, 0.0) * 14.0);
+        contactAO = min(contactAO, ao);
+      }
+
+      // Distance-dependent glossy surface blur on the planar reflection
+      float blurR = mix(0.0012, 0.0115, smoothstep(0.0, 1.05, minDist));
+      vec2 px = vec2(blurR * (uResolution.y / uResolution.x), blurR * 1.25);
+
+      vec3 refl = texture(uReflTex, uv).rgb * 0.24;
+      refl += texture(uReflTex, uv + vec2( px.x,  0.0)).rgb * 0.11;
+      refl += texture(uReflTex, uv + vec2(-px.x,  0.0)).rgb * 0.11;
+      refl += texture(uReflTex, uv + vec2( 0.0,  px.y)).rgb * 0.12;
+      refl += texture(uReflTex, uv + vec2( 0.0, -px.y)).rgb * 0.12;
+      refl += texture(uReflTex, uv + vec2( px.x,  px.y) * 0.72).rgb * 0.075;
+      refl += texture(uReflTex, uv + vec2(-px.x,  px.y) * 0.72).rgb * 0.075;
+      refl += texture(uReflTex, uv + vec2( px.x, -px.y) * 0.72).rgb * 0.075;
+      refl += texture(uReflTex, uv + vec2(-px.x, -px.y) * 0.72).rgb * 0.075;
+
+      // Distance attenuation so reflections dissolve gracefully into the obsidian table
+      float reflFade = exp(-minDist * 1.05);
+
+      // Subtle overhead studio light pool on the lacquered obsidian surface
+      float pool = exp(-dot(vWorldPos.xz - vec2(0.05, 0.45), vWorldPos.xz - vec2(0.05, 0.45)) * 0.28);
+      vec3 baseObsidian = vec3(0.043, 0.043, 0.047) + vec3(0.038, 0.036, 0.035) * pool;
+
+      // Subtle fine lacquered surface micro-grain
+      float grain = (hash21(floor(gl_FragCoord.xy)) - 0.5) * 0.007;
+
+      vec3 col = baseObsidian * contactAO + refl * fresnel * reflFade * 1.25 * (0.42 + 0.58 * contactAO) + grain;
+
+      // Seamless studio infinity vignette into #0B0B0C at horizon & outer edges
+      float zFade = smoothstep(-2.8, -0.35, vWorldPos.z) * (1.0 - smoothstep(1.35, 2.55, vWorldPos.z));
+      float xFade = 1.0 - smoothstep(1.45, 3.0, abs(vWorldPos.x));
+      float mask = clamp(zFade * xFade, 0.0, 1.0);
+      vec3 bg = vec3(0.0431, 0.0431, 0.0471); // #0B0B0C
+      col = mix(bg, col, mask);
+
+      fragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(sh));
+      return null;
+    }
+    return sh;
+  }
+
+  function createProgram(vsSrc, fsSrc) {
+    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    const p = gl.createProgram();
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(p));
+      return null;
+    }
+    return p;
+  }
+
+  function initGL() {
+    gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+    if (!gl) return;
+
+    sleeveProg = createProgram(SLEEVE_VS, SLEEVE_FS);
+    shelfProg = createProgram(SHELF_VS, SHELF_FS);
+    if (!sleeveProg || !shelfProg) return;
+
+    // Sleeve VAO
+    const geo = buildSleeveGeometry(SLEEVE.size, SLEEVE.size, SLEEVE.depth, SLEEVE.bevel);
+    sleeveIdxCount = geo.indices.length;
+    sleeveVao = gl.createVertexArray();
+    gl.bindVertexArray(sleeveVao);
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, geo.vertices, gl.STATIC_DRAW);
+    const ebo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, geo.indices, gl.STATIC_DRAW);
+    const stride = 9 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 3 * 4);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, stride, 6 * 4);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, stride, 8 * 4);
+
+    // Glossy shelf plane VAO (y = 0)
+    const shelfVerts = new Float32Array([
+      -4.5, 0, -3.5,
+       4.5, 0, -3.5,
+       4.5, 0,  3.2,
+      -4.5, 0, -3.5,
+       4.5, 0,  3.2,
+      -4.5, 0,  3.2,
+    ]);
+    shelfVao = gl.createVertexArray();
+    gl.bindVertexArray(shelfVao);
+    const svbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, svbo);
+    gl.bufferData(gl.ARRAY_BUFFER, shelfVerts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+
+    // Upload 7 procedurally painted album textures
+    const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic');
+    const maxAniso = anisoExt ? Math.min(8, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 0;
+
+    textures = ALBUMS.map((_, i) => {
+      const artCanvas = paintAlbumArt(i);
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, artCanvas);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (anisoExt && maxAniso > 1) {
+        gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+      }
+      return tex;
+    });
+
+    glOK = true;
+  }
+
+  function resizeGL() {
+    if (!glOK) return;
+    const rect = stageEl.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvasW = Math.max(1, Math.round(rect.width * dpr));
+    canvasH = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== canvasW || canvas.height !== canvasH) {
+      canvas.width = canvasW;
+      canvas.height = canvasH;
+    }
+
+    // Reflection FBO (full canvas resolution for razor-sharp contact reflection)
+    if (fbW !== canvasW || fbH !== canvasH) {
+      fbW = canvasW; fbH = canvasH;
+      if (reflFbo) gl.deleteFramebuffer(reflFbo);
+      if (reflTex) gl.deleteTexture(reflTex);
+      if (reflDepth) gl.deleteRenderbuffer(reflDepth);
+
+      reflFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, reflFbo);
+
+      reflTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, reflTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fbW, fbH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflTex, 0);
+
+      reflDepth = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, reflDepth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, fbW, fbH);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflDepth);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+  }
+
+  // ---------- carousel layout curve ----------
+  function coverTransform(index, pos, vel) {
+    const u = index - pos;
+    const x = 0.46 * u + 0.50 * Math.tanh(u * 1.18);
+    const z = 0.68 * Math.exp(-u * u * 1.38) - 0.18 * Math.min(Math.abs(u), 3.0);
+    const baseRot = -Math.tanh(u * 1.42) * 0.98;
+    const velTilt = reduced ? 0 : clamp(-vel * 0.032, -0.14, 0.14) * Math.exp(-u * u * 0.45);
+    const rotY = baseRot + velTilt;
+    const focus = Math.exp(-u * u * 0.20);
+    return { x, y: SLEEVE.size * 0.5, z, rotY, focus };
+  }
+
+  function renderScene(pos, vel) {
+    if (!glOK) return;
+    const aspect = canvasW / canvasH;
+    // Slight vertical shift in perspective so the 3D shelf sits cleanly in the phone's middle band
+    const proj = mat4Perspective((CAMERA.fovDeg * Math.PI) / 180, aspect, CAMERA.near, CAMERA.far);
+    const view = mat4LookAt(CAMERA.eye, CAMERA.target, [0, 1, 0]);
+    const viewProj = mat4Mul(proj, view);
+
+    const transforms = ALBUMS.map((_, i) => coverTransform(i, pos, vel));
+    const coverData = new Float32Array(7 * 4);
+    for (let i = 0; i < 7; i++) {
+      coverData[i * 4 + 0] = transforms[i].x;
+      coverData[i * 4 + 1] = transforms[i].z;
+      coverData[i * 4 + 2] = transforms[i].rotY;
+      coverData[i * 4 + 3] = transforms[i].focus;
+    }
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.CULL_FACE);
+
+    const uVP = gl.getUniformLocation(sleeveProg, 'uViewProj');
+    const uModel = gl.getUniformLocation(sleeveProg, 'uModel');
+    const uMirror = gl.getUniformLocation(sleeveProg, 'uMirror');
+    const uCam = gl.getUniformLocation(sleeveProg, 'uCamPos');
+    const uFocus = gl.getUniformLocation(sleeveProg, 'uFocus');
+    const uArt = gl.getUniformLocation(sleeveProg, 'uArt');
+
+    // --- Pass 1: Planar mirror reflection into FBO ---
+    gl.bindFramebuffer(gl.FRAMEBUFFER, reflFbo);
+    gl.viewport(0, 0, fbW, fbH);
+    gl.clearColor(0.0431, 0.0431, 0.0471, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.useProgram(sleeveProg);
+    gl.bindVertexArray(sleeveVao);
+    gl.uniformMatrix4fv(uVP, false, viewProj);
+    gl.uniform3fv(uCam, CAMERA.eye);
+    gl.uniform1f(uMirror, 1.0);
+    gl.uniform1i(uArt, 0);
+    gl.frontFace(gl.CW); // flipped winding for Y-mirrored reflection
+
+    for (let i = 0; i < ALBUMS.length; i++) {
+      const tr = transforms[i];
+      const model = mat4Model(tr.x, tr.y, tr.z, tr.rotY, true);
+      gl.uniformMatrix4fv(uModel, false, model);
+      gl.uniform1f(uFocus, tr.focus);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+      gl.drawElements(gl.TRIANGLES, sleeveIdxCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    // --- Pass 2: Main screen (Glossy Shelf + Upright 3D Sleeves) ---
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvasW, canvasH);
+    gl.clearColor(0.0431, 0.0431, 0.0471, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.frontFace(gl.CCW);
+
+    // 2a. Glossy obsidian shelf surface
+    gl.useProgram(shelfProg);
+    gl.bindVertexArray(shelfVao);
+    gl.uniformMatrix4fv(gl.getUniformLocation(shelfProg, 'uViewProj'), false, viewProj);
+    gl.uniform2f(gl.getUniformLocation(shelfProg, 'uResolution'), canvasW, canvasH);
+    gl.uniform3fv(gl.getUniformLocation(shelfProg, 'uCamPos'), CAMERA.eye);
+    gl.uniform4fv(gl.getUniformLocation(shelfProg, 'uCovers'), coverData);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, reflTex);
+    gl.uniform1i(gl.getUniformLocation(shelfProg, 'uReflTex'), 0);
+    gl.disable(gl.CULL_FACE);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.enable(gl.CULL_FACE);
+
+    // 2b. Upright 3D covers
+    gl.useProgram(sleeveProg);
+    gl.bindVertexArray(sleeveVao);
+    gl.uniformMatrix4fv(uVP, false, viewProj);
+    gl.uniform3fv(uCam, CAMERA.eye);
+    gl.uniform1f(uMirror, 0.0);
+    gl.uniform1i(uArt, 0);
+
+    for (let i = 0; i < ALBUMS.length; i++) {
+      const tr = transforms[i];
+      const model = mat4Model(tr.x, tr.y, tr.z, tr.rotY, false);
+      gl.uniformMatrix4fv(uModel, false, model);
+      gl.uniform1f(uFocus, tr.focus);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, textures[i]);
+      gl.drawElements(gl.TRIANGLES, sleeveIdxCount, gl.UNSIGNED_SHORT, 0);
+    }
+
+    gl.bindVertexArray(null);
+  }
+
+  // ---------- DOM sync ----------
+  const pipsEl = document.getElementById('pips');
+  const albumCountEl = document.getElementById('albumCount');
+  const metaBlockEl = document.getElementById('metaBlock');
+  const albumTitleEl = document.getElementById('albumTitle');
+  const albumSubEl = document.getElementById('albumSub');
+  const trackNumEl = document.getElementById('trackNum');
+  const trackNameEl = document.getElementById('trackName');
+  const trackDurEl = document.getElementById('trackDur');
+  const progressFillEl = document.getElementById('progressFill');
+  const playBtn = document.getElementById('playBtn');
+  const playIcon = document.getElementById('playIcon');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+
+  const pipEls = ALBUMS.map((alb, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pip';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-label', alb.title);
+    b.addEventListener('click', () => {
+      userActive = true;
+      snapTo(i);
+    });
+    pipsEl.appendChild(b);
+    return b;
+  });
+
+  let activeIndex = 3;
+  let playing = false;
+  let trackProgress = 0.28;
+  let switchTimer = 0;
+
+  function updateUI(idx, instant = false) {
+    const alb = ALBUMS[idx];
+    albumCountEl.innerHTML = '<span>0' + (idx + 1) + '</span> / 0' + ALBUMS.length;
+    pipEls.forEach((p, i) => {
+      p.classList.toggle('active', i === idx);
+      p.setAttribute('aria-selected', String(i === idx));
+    });
+    albumTitleEl.textContent = alb.title;
+    albumSubEl.textContent = alb.artist + ' · ' + alb.year + ' · ' + alb.tracks + ' tracks';
+    trackNumEl.textContent = '01';
+    trackNameEl.textContent = alb.lead;
+    trackDurEl.textContent = alb.dur;
+
+    if (!instant && !reduced && !recQ && !still) {
+      metaBlockEl.classList.add('switching');
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => metaBlockEl.classList.remove('switching'), 95);
+    } else {
+      metaBlockEl.classList.remove('switching');
+    }
+  }
+
+  function setPlaying(val) {
+    playing = val;
+    playBtn.setAttribute('aria-pressed', String(playing));
+    playIcon.innerHTML = playing
+      ? '<rect x="6.5" y="5.5" width="3.8" height="13" rx="1"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1"/>'
+      : '<path d="M8.2 5.4v13.2L18.8 12 8.2 5.4z"/>';
+  }
+
+  // ---------- spring physics state ----------
+  const state = {
+    pos: 3.0,
+    vel: 0.0,
+    target: 3.0,
+    dragging: false,
+  };
+  let userActive = false;
+
+  function stepSpring(dt) {
+    if (state.dragging) return;
+    if (reduced) {
+      state.pos = state.target;
+      state.vel = 0;
+      return;
+    }
+    let left = dt;
+    while (left > 0) {
+      const h = Math.min(left, 1 / 120);
+      const a = (-SPRING_SHELF.k * (state.pos - state.target) - SPRING_SHELF.c * state.vel) / SPRING_SHELF.m;
+      state.vel += a * h;
+      state.pos += state.vel * h;
+      left -= h;
+    }
+  }
+
+  function syncActiveFromPos(instant = false) {
+    const nearest = clamp(Math.round(state.pos), 0, ALBUMS.length - 1);
+    if (nearest !== activeIndex) {
+      activeIndex = nearest;
+      updateUI(activeIndex, instant);
+      playTick(0.85);
+    }
+  }
+
+  function snapTo(idx) {
+    const clamped = clamp(idx, 0, ALBUMS.length - 1);
+    state.target = clamped;
+    if (reduced) {
+      state.pos = clamped;
+      state.vel = 0;
+      syncActiveFromPos(true);
+    }
+  }
+
+  // ---------- pointer / touch drag + tap ----------
+  let ptr = null;
+  const shelfHit = document.getElementById('shelfHit');
+
+  shelfHit.addEventListener('pointerdown', ev => {
+    if (ev.isTrusted && soundOn) ensureAudio();
+    userActive = true;
+    stageEl.focus({ preventScroll: true });
+    ptr = {
+      id: ev.pointerId,
+      x0: ev.clientX,
+      y0: ev.clientY,
+      lastX: ev.clientX,
+      lastT: performance.now(),
+      pos0: state.pos,
+      vel: 0,
+      moved: false,
+    };
+    state.dragging = true;
+    state.vel = 0;
+    try { shelfHit.setPointerCapture(ev.pointerId); } catch {}
+  });
+
+  shelfHit.addEventListener('pointermove', ev => {
+    if (!ptr || ev.pointerId !== ptr.id) return;
+    const dx = ev.clientX - ptr.x0;
+    if (Math.abs(dx) > 5) ptr.moved = true;
+
+    const now = performance.now();
+    const dt = Math.max(4, now - ptr.lastT) / 1000;
+    const stepPos = -(ev.clientX - ptr.lastX) * DRAG_SENS;
+    const instVel = stepPos / dt;
+    ptr.vel = ptr.vel * 0.55 + instVel * 0.45;
+    ptr.lastX = ev.clientX;
+    ptr.lastT = now;
+
+    // Direct 1:1 tracking with rubber-band resistance past shelf ends
+    let raw = ptr.pos0 - dx * DRAG_SENS;
+    const maxI = ALBUMS.length - 1;
+    if (raw < 0) raw = -RUBBER_LIMIT * Math.tanh(-raw / RUBBER_LIMIT);
+    if (raw > maxI) raw = maxI + RUBBER_LIMIT * Math.tanh((raw - maxI) / RUBBER_LIMIT);
+
+    state.pos = raw;
+    state.vel = ptr.vel;
+    state.target = clamp(Math.round(raw), 0, maxI);
+    syncActiveFromPos();
+  });
+
+  function endPointer(ev) {
+    if (!ptr || ev.pointerId !== ptr.id) return;
+    const p = ptr;
+    ptr = null;
+    state.dragging = false;
+
+    if (!p.moved) {
+      // Tap left or right side cover to bring it to center
+      const rect = shelfHit.getBoundingClientRect();
+      const relX = (ev.clientX - rect.left) / rect.width;
+      if (relX < 0.30) snapTo(activeIndex - 1);
+      else if (relX > 0.70) snapTo(activeIndex + 1);
+      else snapTo(activeIndex);
+      return;
+    }
+
+    if (reduced) {
+      snapTo(Math.round(state.pos));
+      return;
+    }
+
+    const projected = state.pos + p.vel * MOMENTUM_TIME;
+    const target = clamp(Math.round(projected), 0, ALBUMS.length - 1);
+    state.target = target;
+    state.vel = clamp(p.vel, -10, 10);
+  }
+
+  shelfHit.addEventListener('pointerup', endPointer);
+  shelfHit.addEventListener('pointercancel', endPointer);
+
+  let wheelAccum = 0;
+  let wheelReset = 0;
+  stageEl.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    userActive = true;
+    const delta = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    wheelAccum += delta;
+    if (Math.abs(wheelAccum) >= 48) {
+      snapTo(state.target + (wheelAccum > 0 ? 1 : -1));
+      wheelAccum = 0;
+    }
+    clearTimeout(wheelReset);
+    wheelReset = setTimeout(() => { wheelAccum = 0; }, 160);
+  }, { passive: false });
+
+  window.addEventListener('keydown', ev => {
+    if (ev.isTrusted && soundOn) ensureAudio();
+    userActive = true;
+    if (ev.key === 'ArrowRight') { snapTo(state.target + 1); ev.preventDefault(); }
+    if (ev.key === 'ArrowLeft') { snapTo(state.target - 1); ev.preventDefault(); }
+    if (ev.key === ' ' || ev.key === 'Enter') { setPlaying(!playing); playTick(0.6); ev.preventDefault(); }
+  });
+
+  prevBtn.addEventListener('click', () => { userActive = true; snapTo(state.target - 1); });
+  nextBtn.addEventListener('click', () => { userActive = true; snapTo(state.target + 1); });
+  playBtn.addEventListener('click', () => { userActive = true; setPlaying(!playing); playTick(0.6); });
+
+  // ---------- deterministic 7.5s ?rec / ?demo choreography ----------
+  // Frame 0 (t = 0.0 == t = 7.5): Album 3 (Nightshift Lines) is turning face-on
+  // (pos ≈ 2.84 -> 3.0) so the studio specular highlight is actively sweeping
+  // across the glossy sleeve and its reflection turns on the obsidian shelf below,
+  // while the title/metadata is already settled at full 1.0 opacity.
+  const REC_STEPS = Math.round(DEMO_LOOP / REC_STEP);
+  let recTick = 0;
+  let recAcc = 0;
+
+  function recReset() {
+    recTick = 0;
+    state.pos = 3.0;
+    state.vel = 0;
+    state.target = 3.0;
+    state.dragging = false;
+    activeIndex = 3;
+    trackProgress = 0.28;
+    updateUI(3, true);
+  }
+
+  function applyDemoChoreography(t) {
+    // 0.00 - 1.15s: spring settles onto album 3 (first-second specular sweep!)
+    // 1.15 - 2.35s: smooth drag across 3 -> 5 (multi-album momentum)
+    // 2.35 - 3.45s: release & spring snap onto album 5
+    // 3.45 - 4.95s: smooth drag back 5 -> 1 (sweeping reflections across 4 sleeves)
+    // 4.95 - 6.05s: release & spring snap onto album 1
+    // 6.05 - 7.12s: smooth drag 1 -> 2.35, then 7.12 - 7.50s glide into 2.84 targeting 3
+    if (t >= 1.15 && t < 2.25) {
+      const u = easeInOut((t - 1.15) / 1.10);
+      const nextPos = lerp(3.0, 4.78, u);
+      state.vel = (nextPos - state.pos) / REC_STEP;
+      state.pos = nextPos;
+      state.target = 5;
+      state.dragging = true;
+    } else if (t >= 2.25 && t < 3.45) {
+      if (state.dragging) { state.dragging = false; state.target = 5; }
+    } else if (t >= 3.45 && t < 4.85) {
+      const u = easeInOut((t - 3.45) / 1.40);
+      const nextPos = lerp(5.0, 1.24, u);
+      state.vel = (nextPos - state.pos) / REC_STEP;
+      state.pos = nextPos;
+      state.target = 1;
+      state.dragging = true;
+    } else if (t >= 4.85 && t < 6.05) {
+      if (state.dragging) { state.dragging = false; state.target = 1; }
+    } else if (t >= 6.05 && t < 7.42) {
+      const u = easeInOut((t - 6.05) / 1.37);
+      const nextPos = lerp(1.0, 2.74, u);
+      state.vel = (nextPos - state.pos) / REC_STEP;
+      state.pos = nextPos;
+      state.target = 3;
+      state.dragging = true;
+    } else {
+      if (state.dragging) { state.dragging = false; state.target = 3; }
+    }
+  }
+
+  function recStep() {
+    const t = recTick * REC_STEP;
+    applyDemoChoreography(t);
+    stepSpring(REC_STEP);
+    syncActiveFromPos(true);
+    // Seamless periodic progress bar pulse (identical at t=0 and t=7.5)
+    trackProgress = 0.28 + 0.08 * Math.sin((recTick / REC_STEPS) * Math.PI * 2);
+    progressFillEl.style.width = (trackProgress * 100).toFixed(2) + '%';
+    recTick = (recTick + 1) % REC_STEPS;
+  }
+
+  function setDemoTime(t) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    const tt = clamp(+t || 0, 0, DEMO_LOOP);
+    const offsetSteps = Math.round(tt / REC_STEP) % REC_STEPS;
+    recReset();
+    // Pre-roll 2 full loops so t = 0 and t = 7.5 are 100% bit-for-bit identical
+    const steps = REC_STEPS * 2 + offsetSteps;
+    for (let i = 0; i < steps; i++) recStep();
+    renderScene(state.pos, state.vel);
+    return window.__shelf.getState();
+  }
+
+  // ---------- main animation loop ----------
+  let lastNow = performance.now();
+  let rafId = 0;
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+
+    if (recQ && !still) {
+      recAcc += dt;
+      while (recAcc >= REC_STEP) {
+        recStep();
+        recAcc -= REC_STEP;
+      }
+    } else if (demoQ && !userActive && !reduced && !still) {
+      recAcc += dt;
+      while (recAcc >= REC_STEP) {
+        recStep();
+        recAcc -= REC_STEP;
+      }
+    } else if (!still) {
+      stepSpring(dt);
+      syncActiveFromPos();
+      if (playing) {
+        trackProgress = (trackProgress + dt / 180) % 1;
+        progressFillEl.style.width = (trackProgress * 100).toFixed(2) + '%';
+      }
+    }
+
+    renderScene(state.pos, state.vel);
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ---------- bootstrap ----------
+  initGL();
+  resizeGL();
+  new ResizeObserver(() => {
+    resizeGL();
+    renderScene(state.pos, state.vel);
+  }).observe(stageEl);
+
+  updateUI(3, true);
+  progressFillEl.style.width = '28%';
+
+  if (still) {
+    // Hero frame for ?card and ?og: Album 3 mid-turn with gleaming studio specular sweep
+    state.pos = 2.82;
+    state.vel = 1.4;
+    state.target = 3.0;
+    activeIndex = 3;
+    updateUI(3, true);
+    renderScene(state.pos, state.vel);
+  } else if (recQ || demoQ) {
+    recReset();
+    const pre = REC_STEPS * 2;
+    for (let i = 0; i < pre; i++) recStep();
+    renderScene(state.pos, state.vel);
+    rafId = requestAnimationFrame(frame);
+  } else {
+    // Normal interactive load: start with a gentle 1st-second entrance turn onto Album 3
+    if (!reduced) {
+      state.pos = 2.58;
+      state.vel = 1.2;
+      state.target = 3.0;
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+
+  window.__shelf = {
+    getState: () => ({
+      pos: state.pos,
+      vel: state.vel,
+      target: state.target,
+      activeIndex,
+      playing,
+      glOK,
+      reduced,
+      canvasW,
+      canvasH,
+    }),
+    snapTo,
+    setPlaying,
+    setDemoTime,
+    setRecTime: setDemoTime,
+  };
+  </script>
+
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
