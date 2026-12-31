@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Through</title>
+  <meta name="description" content="Destination cards that open into a depth-displaced space as you step into them. Motion study by @aldininin.">
+
+  <meta property="og:title" content="Through — Lumen 031">
+  <meta property="og:description" content="Destination cards that open into a depth-displaced space as you step into them.">
+  <meta property="og:image" content="https://lumen-motion.vercel.app/031-through/og.png">
+  <meta property="og:type" content="website">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Through — Lumen 031">
+  <meta name="twitter:description" content="Destination cards that open into a depth-displaced space as you step into them.">
+  <meta name="twitter:image" content="https://lumen-motion.vercel.app/031-through/og.png">
+
+  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+
+  <style>
+    @font-face {
+      font-family: "Inter Var";
+      src: url("inter-var.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
+    :root {
+      --bg-outer: #0E0E10;
+      --bg-device: #141416;
+      --text-primary: #EDEBE7;
+      --text-secondary: #8C8A86;
+      --text-muted: #6E6C69;
+      --amber: #FFB547;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg-outer);
+      color: var(--text-primary);
+      overflow: hidden;
+      font-family: "Inter Var", "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .site-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 0;
+      pointer-events: none;
+    }
+    .piece-mark {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1;
+      letter-spacing: -0.01em;
+    }
+    .piece-mark .no { color: var(--text-muted); font-variant-numeric: tabular-nums; font-weight: 500; }
+    .piece-mark .name { color: #CFCBC4; font-weight: 500; }
+    .links {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 13px;
+      line-height: 1;
+      pointer-events: auto;
+    }
+    .links a, .links .sound {
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .links a:hover, .links a:focus-visible, .links .sound:hover, .links .sound:focus-visible {
+      color: var(--text-primary);
+    }
+    .links a:focus-visible, .links .sound:focus-visible {
+      outline: 2px solid rgba(237, 235, 231, 0.55);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+    .links .sound { font: inherit; background: none; border: 0; padding: 0; }
+    .links .sound b { font-weight: 500; color: var(--text-primary); }
+
+    #app {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(640px 460px at 50% 48%, rgba(255, 181, 71, 0.022) 0%, rgba(255, 181, 71, 0.005) 45%, transparent 72%),
+        var(--bg-outer);
+    }
+
+    .stage-shell {
+      position: relative;
+      width: 390px;
+      height: min(844px, 86vh);
+      border-radius: 54px;
+      background: var(--bg-device);
+      overflow: hidden;
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 40px 100px rgba(0, 0, 0, 0.78),
+        0 12px 32px rgba(0, 0, 0, 0.55);
+      isolation: isolate;
+      touch-action: none;
+      outline: none;
+      opacity: 0;
+      transition: opacity 0.22s ease;
+    }
+    .stage-shell.ready { opacity: 1; }
+    .stage-shell:focus-visible {
+      box-shadow: 0 0 0 2px rgba(237, 235, 231, 0.5), 0 40px 100px rgba(0, 0, 0, 0.78);
+    }
+
+    body.framed .stage-shell { width: 390px; height: 844px; }
+    body.recmode .stage-shell { width: 456px; height: 986px; border-radius: 63px; }
+    body.rec3s .stage-shell {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 390px;
+      height: 844px;
+      transform: translate(-50%, -50%) scale(0.58);
+      border-radius: 54px;
+    }
+    body.cardmode .stage-shell {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 390px;
+      height: 844px;
+      transform: translate(-50%, -50%) scale(1.18);
+    }
+    body.rec3s .stage-hint, body.recmode .stage-hint, body.cardmode .stage-hint, body.ogmode .stage-hint { display: none; }
+    body.ogmode .stage-shell {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 390px;
+      height: 844px;
+      transform: translate(-50%, -50%) scale(0.64);
+    }
+
+    .stage-shell canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Fixed phone status bar */
+    .status-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 50px;
+      padding: 15px 28px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 12;
+      pointer-events: none;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+    }
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Top subtle eyebrow */
+    .top-eyebrow {
+      position: absolute;
+      top: 66px;
+      left: 0; right: 0;
+      text-align: center;
+      z-index: 8;
+      pointer-events: none;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      will-change: opacity, transform;
+    }
+
+    /* Destination caption under card */
+    .caption-wrap {
+      position: absolute;
+      left: 28px;
+      right: 28px;
+      bottom: 72px;
+      z-index: 8;
+      pointer-events: none;
+      text-align: center;
+      will-change: opacity, transform;
+    }
+    .dest-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+    .dest-sub {
+      margin: 6px 0 0;
+      font-size: 13.5px;
+      font-weight: 400;
+      line-height: 1.3;
+      letter-spacing: -0.005em;
+      color: var(--text-secondary);
+    }
+
+    .dots {
+      margin-top: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      border: 0;
+      padding: 0;
+      background: rgba(237, 235, 231, 0.22);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    .dot.active {
+      background: var(--amber);
+      transform: scale(1.25);
+    }
+
+    /* Subtle walked-in badge */
+    .walk-hud {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 34px;
+      z-index: 9;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      will-change: opacity, transform;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+    }
+    .walk-hud .w-title {
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      color: rgba(237, 235, 231, 0.92);
+    }
+    .walk-hud .w-sub {
+      font-size: 12px;
+      letter-spacing: -0.005em;
+      color: rgba(237, 235, 231, 0.58);
+    }
+
+    /* Home indicator bar */
+    .home-bar {
+      position: absolute;
+      left: 50%;
+      bottom: 8px;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: rgba(237, 235, 231, 0.26);
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .stage-hint {
+      position: fixed;
+      left: 0; right: 0; bottom: 18px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+      letter-spacing: -0.005em;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 20;
+    }
+
+    .grain {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    @media (max-width: 480px) {
+      .site-bar {
+        padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0;
+      }
+      .stage-shell {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .status-bar { display: none; }
+      .top-eyebrow { top: calc(env(safe-area-inset-top, 0px) + 46px); }
+      .stage-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-bar">
+    <div class="piece-mark">
+      <span class="no">031</span>
+      <span class="name">Through</span>
+    </div>
+    <nav class="links" aria-label="Links">
+      <button class="sound" id="soundBtn" type="button" aria-pressed="false">Sound <b>Off</b></button>
+      <a href="https://github.com/SolitaryMist/lumen" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://x.com/aldininin" target="_blank" rel="noopener">@aldininin</a>
+    </nav>
+  </header>
+
+  <main id="app">
+    <div class="stage-shell" id="stage" tabindex="0" role="region" aria-label="Through destination cards">
+      <canvas id="glCanvas"></canvas>
+
+      <div class="status-bar" aria-hidden="true">
+        <span>9:41</span>
+        <div class="status-icons">
+          <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor">
+            <rect x="0" y="7" width="2.6" height="4" rx="0.8"/>
+            <rect x="4.2" y="4.8" width="2.6" height="6.2" rx="0.8"/>
+            <rect x="8.4" y="2.4" width="2.6" height="8.6" rx="0.8"/>
+            <rect x="12.6" y="0" width="2.6" height="11" rx="0.8"/>
+          </svg>
+          <svg width="24" height="11" viewBox="0 0 24 11" fill="none">
+            <rect x="0.7" y="0.7" width="20" height="9.6" rx="2.6" stroke="currentColor" stroke-width="1.2" opacity="0.45"/>
+            <rect x="2.5" y="2.5" width="16.4" height="6" rx="1.4" fill="currentColor"/>
+            <path d="M22.2 3.8v3.4c.7-.3 1.2-1 1.2-1.7s-.5-1.4-1.2-1.7z" fill="currentColor" opacity="0.5"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="top-eyebrow" id="topEyebrow">Destinations</div>
+
+      <div class="caption-wrap" id="captionWrap">
+        <h1 class="dest-title" id="destTitle">Hidden Falls</h1>
+        <p class="dest-sub" id="destSub">3 days · Moderate</p>
+        <div class="dots" id="dots" role="tablist" aria-label="Stops"></div>
+      </div>
+
+      <div class="walk-hud" id="walkHud" aria-hidden="true">
+        <div class="w-title" id="walkTitle">Hidden Falls</div>
+        <div class="w-sub">Drag up to back out · next stop</div>
+      </div>
+
+      <div class="home-bar" aria-hidden="true"></div>
+    </div>
+  </main>
+
+  <div class="stage-hint" id="stageHint">Drag down to walk into · Drag up to back out · ← → next stop</div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // === PARAMETERS ===
+    const CARDS = [
+      { key: 'falls',    title: 'Hidden Falls',   sub: '3 days · Moderate', maxZ: 1.08, dolly: 0.56, focusNear: 0.22, driftX: 0.145, driftY: 0.042 },
+      { key: 'lake',     title: 'Alpine Lake',    sub: '4 days · Easy',     maxZ: 1.06, dolly: 0.56, focusNear: 0.20, driftX: 0.135, driftY: 0.038 },
+      { key: 'cliff',    title: 'Coastal Cliffs', sub: '5 days · Moderate', maxZ: 0.92, dolly: 0.58, focusNear: 0.28, driftX: 0.075, driftY: 0.026 },
+      { key: 'rooftops', title: 'Lisbon',         sub: '2 days · Easy',     maxZ: 0.88, dolly: 0.56, focusNear: 0.30, driftX: 0.075, driftY: 0.024 },
+      { key: 'dunes',    title: 'Sand Dunes',     sub: '4 days · Easy',     maxZ: 0.84, dolly: 0.54, focusNear: 0.28, driftX: 0.070, driftY: 0.022 }
+    ];
+
+    const DRAG_DIST = 320;
+    const RUBBER_BAND = 0.35;
+    const OPEN_END = 0.35;
+    const RELEASE_THRESHOLD = 0.5;
+    const WALK_SPRING_K = 180;
+    const WALK_SPRING_D = 24;   // zeta = 0.894, no overshoot
+    const CAROUSEL_K = 260;
+    const CAROUSEL_D = 26;
+    const Z0 = 2.60;
+    const FOV_Y = 44 * Math.PI / 180;
+    const TAN_HALF_FOV = Math.tan(FOV_Y * 0.5);
+    const MAX_DOF_PX = 4.0;
+    const REC_LOOP_S = 7.5;
+    const CLIP_3S = 3.0;
+
+    // Phone layout constants (logical 390x844 units)
+    const PHONE_W = 390;
+    const PHONE_H = 844;
+    const CARD_W = 286;
+    const CARD_H = 468;
+    const CARD_GAP = 18;
+    const CARD_RADIUS = 28;
+    const CARD_CENTER_Y = 382; // slightly above vertical center (422) for caption below
+
+    const params = new URLSearchParams(location.search);
+    const IS_REC = params.has('rec');
+    const IS_REC3S = params.has('rec3s');
+    const IS_DEMO = params.has('demo');
+    const IS_CARD = params.has('card');
+    const IS_OG = params.has('og');
+    const IS_FRAMED = params.has('framed');
+
+    if (IS_FRAMED) document.body.classList.add('framed');
+    if (IS_REC) document.body.classList.add('recmode');
+    if (IS_REC3S) document.body.classList.add('rec3s');
+    if (IS_CARD) document.body.classList.add('cardmode');
+    if (IS_OG) document.body.classList.add('ogmode');
+
+    const reducedMotionMQ = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let reducedMotion = reducedMotionMQ.matches;
+    reducedMotionMQ.addEventListener('change', e => { reducedMotion = e.matches; });
+
+    const stageEl = document.getElementById('stage');
+    const canvas = document.getElementById('glCanvas');
+    const topEyebrow = document.getElementById('topEyebrow');
+    const captionWrap = document.getElementById('captionWrap');
+    const destTitle = document.getElementById('destTitle');
+    const destSub = document.getElementById('destSub');
+    const dotsEl = document.getElementById('dots');
+    const walkHud = document.getElementById('walkHud');
+    const walkTitle = document.getElementById('walkTitle');
+    const soundBtn = document.getElementById('soundBtn');
+
+    // Pagination dots
+    const dotEls = CARDS.map((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'dot' + (i === 0 ? ' active' : '');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-label', c.title);
+      b.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        if (state.progress < 0.15) jumpToCard(i);
+      });
+      dotsEl.appendChild(b);
+      return b;
+    });
+
+    // Optional subtle synthesized audio
+    let audioCtx = null;
+    let soundOn = false;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playChime(freq, dur) {
+      if (!soundOn || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + dur);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.045, now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+    soundBtn.addEventListener('click', () => {
+      soundOn = !soundOn;
+      soundBtn.setAttribute('aria-pressed', String(soundOn));
+      soundBtn.innerHTML = 'Sound <b>' + (soundOn ? 'On' : 'Off') + '</b>';
+      if (soundOn) { ensureAudio(); playChime(392, 0.18); }
+    });
+
+    // === STATE ===
+    const state = {
+      activeIndex: 0,
+      carouselPos: 0,     // continuous index
+      carouselVel: 0,
+      carouselTarget: 0,
+      progress: 0,        // 0 = carousel card, 0.35 = full phone window, 1 = walked in
+      progressVel: 0,
+      progressTarget: 0,
+      wasWalkedIn: false,
+      exitSlide: 0,       // 0..1 smooth slide onto next card when backing out
+      camDriftX: 0,
+      camDriftY: 0,
+      pointerTiltX: 0,
+      pointerTiltY: 0,
+      dragging: false,
+      dragMode: null,     // 'walk' | 'carousel'
+      recActive: IS_REC || IS_REC3S,
+      recTime: 0,
+      recModeKind: IS_REC3S ? '3s' : '7.5s',
+      texturesReady: 0,
+      shownIndex: 0,
+      autoIdleUntil: performance.now() + 1200,
+    };
+
+    function mod(n, m) { return ((n % m) + m) % m; }
+    function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function smoothstep(e0, e1, x) {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    }
+    function easeInOutCubic(t) {
+      t = clamp(t, 0, 1);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+    function easeOutCubic(t) {
+      t = clamp(t, 0, 1);
+      return 1 - Math.pow(1 - t, 3);
+    }
+    function rubberBand(val, lo, hi) {
+      if (val < lo) return lo + (val - lo) * RUBBER_BAND;
+      if (val > hi) return hi + (val - hi) * RUBBER_BAND;
+      return val;
+    }
+
+    function updateCaptionDOM(idx) {
+      const i = mod(Math.round(idx), CARDS.length);
+      if (i === state.shownIndex) return;
+      state.shownIndex = i;
+      const c = CARDS[i];
+      destTitle.textContent = c.title;
+      destSub.textContent = c.sub;
+      walkTitle.textContent = c.title;
+      dotEls.forEach((d, di) => {
+        const act = di === i;
+        d.classList.toggle('active', act);
+        d.setAttribute('aria-selected', act ? 'true' : 'false');
+      });
+    }
+
+    function jumpToCard(idx) {
+      state.autoIdleUntil = performance.now() + 6000;
+      const cur = Math.round(state.carouselTarget);
+      let diff = mod(idx - mod(cur, CARDS.length), CARDS.length);
+      if (diff > CARDS.length / 2) diff -= CARDS.length;
+      state.carouselTarget = cur + diff;
+      state.activeIndex = mod(state.carouselTarget, CARDS.length);
+      updateCaptionDOM(state.activeIndex);
+      playChime(330 + state.activeIndex * 24, 0.14);
+    }
+
+    // === WEBGL2 SETUP ===
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: true,
+      depth: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true
+    });
+
+    if (!gl) {
+      stageEl.classList.add('ready');
+      return;
+    }
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+      }
+      return sh;
+    }
+    function createProgram(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(p));
+      }
+      return p;
+    }
+
+    // --- PASS 1: 3D Displaced Depth-Mesh Shader ---
+    const MESH_VS = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec2 aUv;
+
+    uniform sampler2D uDepth;
+    uniform float uZ0;
+    uniform float uMaxZ;
+    uniform float uHalfW;
+    uniform float uHalfH;
+    uniform float uDolly;
+    uniform vec2 uCamOffset;
+    uniform float uAspect;
+    uniform float uTanHalfFov;
+    uniform float uReliefMix;
+
+    out vec2 vUv;
+    out float vNear;
+    out float vGrad;
+
+    void main() {
+      vec2 tx = vec2(1.0 / 384.0, 1.0 / 576.0) * 1.4;
+      float n0 = texture(uDepth, aUv).r;
+      float nL = texture(uDepth, clamp(aUv - vec2(tx.x, 0.0), 0.0, 1.0)).r;
+      float nR = texture(uDepth, clamp(aUv + vec2(tx.x, 0.0), 0.0, 1.0)).r;
+      float nD = texture(uDepth, clamp(aUv - vec2(0.0, tx.y), 0.0, 1.0)).r;
+      float nU = texture(uDepth, clamp(aUv + vec2(0.0, tx.y), 0.0, 1.0)).r;
+
+      float near = n0 * 0.50 + (nL + nR + nD + nU) * 0.125;
+      float grad = length(vec2(nR - nL, nU - nD));
+
+      // Projective inverse-depth placement:
+      // Every vertex lies along its rest-camera ray so progress=0 has zero distortion.
+      float zDepth = pow(clamp(near, 0.0, 1.0), 1.12) * uMaxZ * uReliefMix;
+      float restScale = (uZ0 - zDepth) / uZ0;
+
+      vec3 worldPos = vec3(
+        (aUv.x * 2.0 - 1.0) * uHalfW * restScale,
+        (1.0 - aUv.y * 2.0) * uHalfH * restScale,
+        zDepth
+      );
+
+      // Camera dollies forward toward the scene and drifts gently laterally
+      vec3 camPos = vec3(uCamOffset.x, uCamOffset.y, uZ0 - uDolly);
+      // Aim subtly toward focal point so lateral drift feels spatial
+      vec3 lookTarget = vec3(uCamOffset.x * 0.18, uCamOffset.y * 0.18, -0.35);
+
+      vec3 fwd = normalize(lookTarget - camPos);
+      vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+      vec3 up = cross(right, fwd);
+
+      vec3 rel = worldPos - camPos;
+      float vx = dot(rel, right);
+      float vy = dot(rel, up);
+      float vz = dot(rel, fwd); // positive forward distance
+
+      float f = 1.0 / uTanHalfFov;
+      float nearClip = 0.08;
+      float farClip = 12.0;
+
+      float px = (vx * f / uAspect);
+      float py = (vy * f);
+      float pz = (vz * (farClip + nearClip) - 2.0 * farClip * nearClip) / (farClip - nearClip);
+
+      gl_Position = vec4(px, py, pz, vz);
+      vUv = aUv;
+      vNear = near;
+      vGrad = grad;
+    }
+    `;
+
+    const MESH_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    in float vNear;
+    in float vGrad;
+
+    uniform sampler2D uColor;
+    uniform float uWalkAmt;
+
+    out vec4 fragColor;
+
+    void main() {
+      vec3 col = texture(uColor, vUv).rgb;
+
+      // Detect disocclusion seams along steep depth boundaries and soften with mist + neighbor tap
+      float fw = fwidth(vNear);
+      float seam = smoothstep(0.06, 0.24, vGrad) * smoothstep(0.008, 0.042, fw) * uWalkAmt;
+      if (seam > 0.002) {
+        vec2 o = vec2(1.0 / 768.0, 1.0 / 1152.0) * (2.5 + seam * 4.0);
+        vec3 soft = (
+          texture(uColor, clamp(vUv + vec2(o.x, 0.0), 0.0, 1.0)).rgb +
+          texture(uColor, clamp(vUv - vec2(o.x, 0.0), 0.0, 1.0)).rgb +
+          texture(uColor, clamp(vUv + vec2(0.0, o.y), 0.0, 1.0)).rgb +
+          texture(uColor, clamp(vUv - vec2(0.0, o.y), 0.0, 1.0)).rgb
+        ) * 0.25;
+        col = mix(col, soft, seam * 0.72);
+      }
+
+      // Warm far atmospheric fog (#1A1714) for aerial perspective
+      vec3 fogColor = vec3(0.102, 0.090, 0.078);
+      float farFactor = pow(1.0 - clamp(vNear, 0.0, 1.0), 1.65);
+      float fogAmt = farFactor * 0.24 * uWalkAmt + seam * 0.22;
+      col = mix(col, fogColor, clamp(fogAmt, 0.0, 0.55));
+
+      // Subtle lens proximity shadow on closest foreground passing the edges
+      float closeEdge = smoothstep(0.76, 1.0, vNear) * uWalkAmt;
+      col *= (1.0 - closeEdge * 0.14);
+
+      fragColor = vec4(col, clamp(vNear, 0.0, 1.0));
+    }
+    `;
+
+    // --- PASS 2: Full-Screen Composite + Optical DOF (max 4px) + Rounded Card Portal ---
+    const COMP_VS = `#version 300 es
+    precision highp float;
+    const vec2 POS[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+    out vec2 vUv;
+    void main() {
+      vec2 p = POS[gl_VertexID];
+      vUv = p * 0.5 + 0.5;
+      gl_Position = vec4(p, 0.0, 1.0);
+    }
+    `;
+
+    const COMP_FS = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+
+    uniform sampler2D uScene;
+    uniform sampler2D uLeftCard;
+    uniform sampler2D uRightCard;
+    uniform vec2 uRes;          // physical px
+    uniform float uDpr;
+    uniform vec4 uHeroRect;     // cx, cy, halfW, halfH in logical px (origin top-left)
+    uniform float uHeroRadius;  // logical px
+    uniform float uOpenT;       // 0..1
+    uniform float uWalkAmt;     // 0..1
+    uniform float uFocusNear;
+    uniform float uMaxDofPx;
+    uniform vec4 uLeftRect;     // cx, cy, halfW, halfH
+    uniform vec4 uRightRect;    // cx, cy, halfW, halfH
+    uniform float uNeighborAlpha;
+    uniform float uCardAspect;  // image aspect 2/3
+
+    out vec4 fragColor;
+
+    float sdRoundBox(vec2 p, vec2 b, float r) {
+      vec2 q = abs(p) - b + r;
+      return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    }
+
+    vec3 sampleCardCover(sampler2D tex, vec2 pLocal, vec2 halfSize) {
+      vec2 uv = (pLocal / (halfSize * 2.0)) + 0.5;
+      float boxAsp = halfSize.x / halfSize.y;
+      if (boxAsp < uCardAspect) {
+        float s = boxAsp / uCardAspect;
+        uv.x = (uv.x - 0.5) * s + 0.5;
+      } else {
+        float s = uCardAspect / boxAsp;
+        uv.y = (uv.y - 0.5) * s + 0.5;
+      }
+      return texture(tex, clamp(uv, 0.0, 1.0)).rgb;
+    }
+
+    // 12-tap Poisson disk DOF (max 4px radius)
+    const vec2 POISSON[12] = vec2[12](
+      vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696,  0.457),
+      vec2(-0.203,  0.621), vec2( 0.962, -0.195), vec2( 0.473, -0.480),
+      vec2( 0.519,  0.767), vec2( 0.185, -0.893), vec2( 0.507,  0.064),
+      vec2( 0.896,  0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)
+    );
+
+    vec3 sampleSceneDof(vec2 uv) {
+      vec4 center = texture(uScene, uv);
+      if (uWalkAmt <= 0.004 || uMaxDofPx <= 0.01) return center.rgb;
+
+      float cNear = center.a;
+      float coc = clamp(abs(cNear - uFocusNear) * 1.85, 0.0, 1.0) * uMaxDofPx * uWalkAmt;
+      if (coc < 0.25) return center.rgb;
+
+      vec2 texel = (coc * uDpr) / uRes;
+      vec3 acc = center.rgb * 1.5;
+      float wSum = 1.5;
+
+      for (int i = 0; i < 12; i++) {
+        vec2 suv = clamp(uv + POISSON[i] * texel, 0.001, 0.999);
+        vec4 s = texture(uScene, suv);
+        float sCoc = clamp(abs(s.a - uFocusNear) * 1.85, 0.0, 1.0);
+        // Prevent sharp midground from bleeding onto blurry foreground edges inappropriately
+        float w = 0.55 + 0.45 * sCoc;
+        acc += s.rgb * w;
+        wSum += w;
+      }
+      return acc / wSum;
+    }
+
+    void main() {
+      // Logical pixel coordinates (top-left origin)
+      vec2 logicalRes = uRes / uDpr;
+      vec2 p = vec2(vUv.x * logicalRes.x, (1.0 - vUv.y) * logicalRes.y);
+
+      // Phone inner ground #141416
+      vec3 bg = vec3(0.0784, 0.0784, 0.0863);
+      vec3 col = bg;
+
+      // Neighboring cards (behind hero)
+      if (uNeighborAlpha > 0.005) {
+        vec2 pL = p - uLeftRect.xy;
+        float dL = sdRoundBox(pL, uLeftRect.zw, 24.0);
+        if (dL < 1.5) {
+          float aL = (1.0 - smoothstep(-0.7, 0.7, dL)) * uNeighborAlpha;
+          vec3 cL = sampleCardCover(uLeftCard, pL, uLeftRect.zw) * 0.56;
+          float rimL = (1.0 - smoothstep(0.0, 1.2, abs(dL))) * 0.12 * uNeighborAlpha;
+          col = mix(col, cL + rimL, aL);
+        }
+
+        vec2 pR = p - uRightRect.xy;
+        float dR = sdRoundBox(pR, uRightRect.zw, 24.0);
+        if (dR < 1.5) {
+          float aR = (1.0 - smoothstep(-0.7, 0.7, dR)) * uNeighborAlpha;
+          vec3 cR = sampleCardCover(uRightCard, pR, uRightRect.zw) * 0.56;
+          float rimR = (1.0 - smoothstep(0.0, 1.2, abs(dR))) * 0.12 * uNeighborAlpha;
+          col = mix(col, cR + rimR, aR);
+        }
+      }
+
+      // Hero portal card
+      vec2 pH = p - uHeroRect.xy;
+      float dH = sdRoundBox(pH, uHeroRect.zw, uHeroRadius);
+
+      // Soft drop shadow beneath hero card at rest
+      if (uOpenT < 0.98 && dH > 0.0) {
+        float shadowDist = sdRoundBox(pH - vec2(0.0, 16.0), uHeroRect.zw * 0.96, uHeroRadius);
+        float sh = exp(-max(shadowDist, 0.0) * 0.045) * 0.45 * (1.0 - uOpenT);
+        col *= (1.0 - sh);
+      }
+
+      if (dH < 1.5) {
+        float mask = 1.0 - smoothstep(-0.7, 0.7, dH);
+
+        // Map hero rect into scene FBO UV (scene FBO covers the full phone screen)
+        // At openT = 0, card shows centered crop of the 3D scene; at openT = 1, 1:1 with phone
+        vec2 cardNorm = pH / (uHeroRect.zw * 2.0); // -0.5..0.5
+        float fboAsp = logicalRes.x / logicalRes.y;
+        float boxAsp = uHeroRect.z / uHeroRect.w;
+        float spanX = min(1.0, boxAsp / fboAsp);
+        float spanY = min(1.0, fboAsp / boxAsp);
+        // Slight downward bias at rest so foreground rocks frame the bottom of the resting card
+        float yBias = (1.0 - spanY) * 0.36 * (1.0 - uOpenT);
+        vec2 sceneUv = vec2(
+          0.5 + cardNorm.x * spanX,
+          0.5 - yBias - cardNorm.y * spanY
+        );
+        sceneUv = mix(clamp(sceneUv, 0.001, 0.999), vUv, smoothstep(0.92, 1.0, uOpenT));
+
+        vec3 sceneCol = sampleSceneDof(sceneUv);
+
+        // Subtle vignette when walked in + gentle bottom scrim for readability
+        float radV = length((vUv - 0.5) * vec2(1.0, 1.15));
+        sceneCol *= (1.0 - smoothstep(0.45, 0.98, radV) * 0.22 * uWalkAmt);
+
+        // Subtle inner glass rim when framed as a card (fades out as corners go 28 -> 0)
+        float rim = (1.0 - smoothstep(0.0, 1.4, abs(dH + 0.5))) * 0.14 * (1.0 - uOpenT);
+        sceneCol += vec3(rim);
+
+        col = mix(col, sceneCol, mask);
+      }
+
+      fragColor = vec4(col, 1.0);
+    }
+    `;
+
+    const meshProg = createProgram(MESH_VS, MESH_FS);
+    const compProg = createProgram(COMP_VS, COMP_FS);
+
+    // Build subdivided grid mesh (144 x 216)
+    const GRID_X = 96;
+    const GRID_Y = 144;
+    const vertCount = (GRID_X + 1) * (GRID_Y + 1);
+    const uvs = new Float32Array(vertCount * 2);
+    let vi = 0;
+    for (let y = 0; y <= GRID_Y; y++) {
+      const fy = y / GRID_Y;
+      for (let x = 0; x <= GRID_X; x++) {
+        uvs[vi++] = x / GRID_X;
+        uvs[vi++] = fy;
+      }
+    }
+    const indices = new Uint32Array(GRID_X * GRID_Y * 6);
+    let ii = 0;
+    for (let y = 0; y < GRID_Y; y++) {
+      for (let x = 0; x < GRID_X; x++) {
+        const a = y * (GRID_X + 1) + x;
+        const b = a + 1;
+        const c = a + (GRID_X + 1);
+        const d = c + 1;
+        indices[ii++] = a; indices[ii++] = c; indices[ii++] = b;
+        indices[ii++] = b; indices[ii++] = c; indices[ii++] = d;
+      }
+    }
+
+    const meshVao = gl.createVertexArray();
+    gl.bindVertexArray(meshVao);
+    const meshVbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, meshVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const meshIbo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIbo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+
+    const compVao = gl.createVertexArray();
+
+    // Offscreen FBO for Pass 1
+    let fbo = null, fboColorTex = null, fboDepthRb = null;
+    let fboW = 0, fboH = 0;
+    function ensureFbo(w, h) {
+      if (fbo && fboW === w && fboH === h) return;
+      if (fbo) {
+        gl.deleteFramebuffer(fbo);
+        gl.deleteTexture(fboColorTex);
+        gl.deleteRenderbuffer(fboDepthRb);
+      }
+      fboW = w; fboH = h;
+      fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+
+      fboColorTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, fboColorTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, fboColorTex, 0);
+
+      fboDepthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, fboDepthRb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, fboDepthRb);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // Textures per card
+    const cardTextures = CARDS.map(() => ({ color: null, depth: null, loaded: false }));
+
+    function makeTexture(img) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, onFail) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = onFail;
+        img.src = src;
+      });
+    }
+
+    Promise.all(CARDS.map(async (c, i) => {
+      const [cImg, dImg] = await Promise.all([
+        loadImage('assets/' + c.key + '.webp'),
+        loadImage('assets/' + c.key + '-d.webp')
+      ]);
+      cardTextures[i].color = makeTexture(cImg);
+      cardTextures[i].depth = makeTexture(dImg);
+      cardTextures[i].loaded = true;
+      state.texturesReady++;
+      if (state.texturesReady === CARDS.length) {
+        stageEl.classList.add('ready');
+        if (IS_REC3S) setClip3sTime(0);
+        else if (IS_REC) setRecTime(0);
+        renderFrame();
+      }
+    }));
+
+    // Uniform locations
+    const uMesh = {
+      uDepth: gl.getUniformLocation(meshProg, 'uDepth'),
+      uColor: gl.getUniformLocation(meshProg, 'uColor'),
+      uZ0: gl.getUniformLocation(meshProg, 'uZ0'),
+      uMaxZ: gl.getUniformLocation(meshProg, 'uMaxZ'),
+      uHalfW: gl.getUniformLocation(meshProg, 'uHalfW'),
+      uHalfH: gl.getUniformLocation(meshProg, 'uHalfH'),
+      uDolly: gl.getUniformLocation(meshProg, 'uDolly'),
+      uCamOffset: gl.getUniformLocation(meshProg, 'uCamOffset'),
+      uAspect: gl.getUniformLocation(meshProg, 'uAspect'),
+      uTanHalfFov: gl.getUniformLocation(meshProg, 'uTanHalfFov'),
+      uReliefMix: gl.getUniformLocation(meshProg, 'uReliefMix'),
+      uWalkAmt: gl.getUniformLocation(meshProg, 'uWalkAmt'),
+    };
+    const uComp = {
+      uScene: gl.getUniformLocation(compProg, 'uScene'),
+      uLeftCard: gl.getUniformLocation(compProg, 'uLeftCard'),
+      uRightCard: gl.getUniformLocation(compProg, 'uRightCard'),
+      uRes: gl.getUniformLocation(compProg, 'uRes'),
+      uDpr: gl.getUniformLocation(compProg, 'uDpr'),
+      uHeroRect: gl.getUniformLocation(compProg, 'uHeroRect'),
+      uHeroRadius: gl.getUniformLocation(compProg, 'uHeroRadius'),
+      uOpenT: gl.getUniformLocation(compProg, 'uOpenT'),
+      uWalkAmt: gl.getUniformLocation(compProg, 'uWalkAmt'),
+      uFocusNear: gl.getUniformLocation(compProg, 'uFocusNear'),
+      uMaxDofPx: gl.getUniformLocation(compProg, 'uMaxDofPx'),
+      uLeftRect: gl.getUniformLocation(compProg, 'uLeftRect'),
+      uRightRect: gl.getUniformLocation(compProg, 'uRightRect'),
+      uNeighborAlpha: gl.getUniformLocation(compProg, 'uNeighborAlpha'),
+      uCardAspect: gl.getUniformLocation(compProg, 'uCardAspect'),
+    };
+
+    let logicalW = PHONE_W, logicalH = PHONE_H, dpr = 2;
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      logicalW = Math.max(1, rect.width);
+      logicalH = Math.max(1, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pw = Math.round(logicalW * dpr);
+      const ph = Math.round(logicalH * dpr);
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+        ensureFbo(pw, ph);
+      }
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // === POINTER + KEYBOARD + WHEEL INPUT ===
+    let ptrId = null;
+    let startX = 0, startY = 0;
+    let startProgress = 0;
+    let startCarousel = 0;
+    let lastX = 0, lastY = 0, lastT = 0;
+    let velX = 0, velY = 0;
+
+    stageEl.addEventListener('pointerdown', e => {
+      if (state.recActive || ptrId !== null) return;
+      ptrId = e.pointerId;
+      stageEl.setPointerCapture(ptrId);
+      state.dragging = true;
+      state.dragMode = null;
+      state.autoIdleUntil = performance.now() + 6000;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      lastT = performance.now();
+      velX = velY = 0;
+      startProgress = state.progress;
+      startCarousel = state.carouselPos;
+      state.progressVel = 0;
+      state.carouselVel = 0;
+      if (soundOn) ensureAudio();
+    });
+
+    stageEl.addEventListener('pointermove', e => {
+      const rect = stageEl.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      state.pointerTiltX = clamp(nx, -1, 1);
+      state.pointerTiltY = clamp(ny, -1, 1);
+
+      if (!state.dragging || e.pointerId !== ptrId) return;
+      const now = performance.now();
+      const dt = Math.max(0.004, (now - lastT) / 1000);
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      velX = (e.clientX - lastX) / dt;
+      velY = (e.clientY - lastY) / dt;
+      lastX = e.clientX; lastY = e.clientY; lastT = now;
+
+      if (!state.dragMode) {
+        if (Math.hypot(dx, dy) < 6) return;
+        if (startProgress > 0.25 || Math.abs(dy) >= Math.abs(dx)) {
+          state.dragMode = 'walk';
+        } else {
+          state.dragMode = 'carousel';
+        }
+      }
+
+      if (state.dragMode === 'walk') {
+        // 0-320px vertical drag maps 1:1 to progress 0-1, rubber-band 0.35 beyond
+        const raw = startProgress + dy / DRAG_DIST;
+        state.progress = rubberBand(raw, 0, 1);
+        state.progressTarget = state.progress;
+        if (state.progress > 0.55) state.wasWalkedIn = true;
+      } else if (state.dragMode === 'carousel') {
+        const stepPx = (CARD_W + CARD_GAP) * (logicalW / PHONE_W);
+        state.carouselPos = startCarousel - dx / stepPx;
+        state.carouselTarget = state.carouselPos;
+        updateCaptionDOM(state.carouselPos);
+      }
+    });
+
+    function finishPointer(e) {
+      if (!state.dragging || e.pointerId !== ptrId) return;
+      state.dragging = false;
+      ptrId = null;
+
+      if (state.dragMode === 'walk') {
+        const projected = state.progress + (velY / DRAG_DIST) * 0.08;
+        if (projected > RELEASE_THRESHOLD) {
+          state.progressTarget = 1;
+          state.wasWalkedIn = true;
+          state.progressVel = clamp(velY / DRAG_DIST, -3, 3);
+          playChime(440, 0.22);
+        } else {
+          state.progressTarget = 0;
+          state.progressVel = clamp(velY / DRAG_DIST, -3, 3);
+          // Backing out from a walked-in space lands directly on the next card
+          if (state.wasWalkedIn) {
+            state.wasWalkedIn = false;
+            state.carouselTarget = Math.round(state.carouselPos) + 1;
+            state.activeIndex = mod(state.carouselTarget, CARDS.length);
+            updateCaptionDOM(state.activeIndex);
+            playChime(350, 0.18);
+          }
+        }
+      } else if (state.dragMode === 'carousel') {
+        const stepPx = (CARD_W + CARD_GAP) * (logicalW / PHONE_W);
+        const vCards = -velX / stepPx;
+        const proj = state.carouselPos + vCards * 0.16;
+        state.carouselTarget = Math.round(proj);
+        state.carouselVel = clamp(vCards, -6, 6);
+        state.activeIndex = mod(state.carouselTarget, CARDS.length);
+        updateCaptionDOM(state.activeIndex);
+        playChime(330 + state.activeIndex * 24, 0.14);
+      } else {
+        // Simple tap: check if user tapped left/right peeking card
+        const rect = stageEl.getBoundingClientRect();
+        const rx = (e.clientX - rect.left) / rect.width;
+        if (state.progress < 0.15) {
+          if (rx < 0.16) {
+            state.carouselTarget = Math.round(state.carouselTarget) - 1;
+            state.activeIndex = mod(state.carouselTarget, CARDS.length);
+            updateCaptionDOM(state.activeIndex);
+          } else if (rx > 0.84) {
+            state.carouselTarget = Math.round(state.carouselTarget) + 1;
+            state.activeIndex = mod(state.carouselTarget, CARDS.length);
+            updateCaptionDOM(state.activeIndex);
+          }
+        }
+      }
+      state.dragMode = null;
+    }
+
+    stageEl.addEventListener('pointerup', finishPointer);
+    stageEl.addEventListener('pointercancel', finishPointer);
+
+    stageEl.addEventListener('wheel', e => {
+      if (state.recActive) return;
+      e.preventDefault();
+      state.autoIdleUntil = performance.now() + 6000;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const nextP = clamp(state.progressTarget + e.deltaY * 0.0022, 0, 1);
+        state.progressTarget = nextP > 0.5 ? 1 : (nextP < 0.12 ? 0 : nextP);
+        if (nextP > 0.55) state.wasWalkedIn = true;
+        else if (nextP < 0.12 && state.wasWalkedIn) {
+          state.wasWalkedIn = false;
+          state.carouselTarget = Math.round(state.carouselTarget) + 1;
+          state.activeIndex = mod(state.carouselTarget, CARDS.length);
+          updateCaptionDOM(state.activeIndex);
+        }
+      } else if (state.progress < 0.15 && Math.abs(e.deltaX) > 16) {
+        state.carouselTarget = Math.round(state.carouselTarget) + (e.deltaX > 0 ? 1 : -1);
+        state.activeIndex = mod(state.carouselTarget, CARDS.length);
+        updateCaptionDOM(state.activeIndex);
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', e => {
+      if (state.recActive) return;
+      state.autoIdleUntil = performance.now() + 6000;
+      if (e.key === 'ArrowRight' && state.progress < 0.2) {
+        state.carouselTarget = Math.round(state.carouselTarget) + 1;
+        state.activeIndex = mod(state.carouselTarget, CARDS.length);
+        updateCaptionDOM(state.activeIndex);
+      } else if (e.key === 'ArrowLeft' && state.progress < 0.2) {
+        state.carouselTarget = Math.round(state.carouselTarget) - 1;
+        state.activeIndex = mod(state.carouselTarget, CARDS.length);
+        updateCaptionDOM(state.activeIndex);
+      } else if (e.key === 'ArrowDown' || e.key === ' ') {
+        e.preventDefault();
+        state.progressTarget = 1;
+        state.wasWalkedIn = true;
+      } else if (e.key === 'ArrowUp' || e.key === 'Escape') {
+        if (state.progress > 0.15) {
+          state.progressTarget = 0;
+          if (state.wasWalkedIn) {
+            state.wasWalkedIn = false;
+            state.carouselTarget = Math.round(state.carouselTarget) + 1;
+            state.activeIndex = mod(state.carouselTarget, CARDS.length);
+            updateCaptionDOM(state.activeIndex);
+          }
+        }
+      }
+    });
+
+    // === DETERMINISTIC TIMELINES FOR ?rec (7.5s seamless loop) AND ?rec3s (3.0s designer clip) ===
+    // 3s designer clip:
+    //   frame 0: card already opened to 0.30
+    //   0.0 - 1.6s: dolly in (0.30 -> 1.0)
+    //   1.6 - 2.2s: slow drift in the space
+    //   2.2 - 3.0s: back out landing directly on next card (Alpine Lake)
+    function setClip3sTime(t) {
+      state.recActive = true;
+      state.recModeKind = '3s';
+      t = clamp(t, 0, CLIP_3S);
+      state.recTime = t;
+
+      if (t <= 1.6) {
+        const u = easeInOutCubic(t / 1.6);
+        state.progress = lerp(0.30, 1.0, u);
+        state.carouselPos = 0;
+        state.camDriftX = Math.sin(u * Math.PI * 0.5) * 0.35;
+        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.18;
+      } else if (t <= 2.2) {
+        const u = (t - 1.6) / 0.6;
+        state.progress = 1.0;
+        state.carouselPos = 0;
+        // Slow smooth drift across the canyon
+        state.camDriftX = lerp(0.35, -0.55, easeInOutCubic(u));
+        state.camDriftY = lerp(0.18, -0.22, easeInOutCubic(u));
+      } else {
+        const u = (t - 2.2) / 0.8;
+        const backU = easeInOutCubic(u);
+        state.progress = lerp(1.0, 0.0, backU);
+        // As card closes back from 0.42 -> 0, glide directly onto next card (index 1: Alpine Lake)
+        const switchU = smoothstep(0.45, 0.96, u);
+        state.carouselPos = lerp(0, 1, easeOutCubic(switchU));
+        state.camDriftX = lerp(-0.55, 0.0, smoothstep(0.0, 0.55, u));
+        state.camDriftY = lerp(-0.22, 0.0, smoothstep(0.0, 0.55, u));
+      }
+      state.activeIndex = mod(Math.round(state.carouselPos), CARDS.length);
+      updateCaptionDOM(state.carouselPos);
+      renderFrame();
+    }
+
+    // 7.5s seamless loop (t = 0 identical to t = 7.5, frame 0 at progress = 0.30 on Hidden Falls)
+    function setRecTime(t) {
+      state.recActive = true;
+      state.recModeKind = '7.5s';
+      t = ((t % REC_LOOP_S) + REC_LOOP_S) % REC_LOOP_S;
+      state.recTime = t;
+
+      if (t < 1.6) {
+        // Hidden Falls: 0.30 -> 1.0 dolly in
+        const u = easeInOutCubic(t / 1.6);
+        state.progress = lerp(0.30, 1.0, u);
+        state.carouselPos = 0;
+        state.camDriftX = Math.sin(u * Math.PI * 0.5) * 0.38;
+        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.16;
+      } else if (t < 2.3) {
+        // Hidden Falls: slow drift
+        const u = easeInOutCubic((t - 1.6) / 0.7);
+        state.progress = 1.0;
+        state.carouselPos = 0;
+        state.camDriftX = lerp(0.38, -0.52, u);
+        state.camDriftY = lerp(0.16, -0.20, u);
+      } else if (t < 3.2) {
+        // Back out landing on Alpine Lake (index 1)
+        const u = (t - 2.3) / 0.9;
+        state.progress = lerp(1.0, 0.0, easeInOutCubic(u));
+        state.carouselPos = lerp(0, 1, easeOutCubic(smoothstep(0.45, 0.95, u)));
+        state.camDriftX = lerp(-0.52, 0.0, smoothstep(0.0, 0.55, u));
+        state.camDriftY = lerp(-0.20, 0.0, smoothstep(0.0, 0.55, u));
+      } else if (t < 3.65) {
+        // Crisp pause on Alpine Lake card
+        state.progress = 0.0;
+        state.carouselPos = 1.0;
+        state.camDriftX = 0;
+        state.camDriftY = 0;
+      } else if (t < 5.05) {
+        // Walk into Alpine Lake (0 -> 1)
+        const u = easeInOutCubic((t - 3.65) / 1.4);
+        state.progress = u;
+        state.carouselPos = 1.0;
+        state.camDriftX = Math.sin(u * Math.PI * 0.5) * -0.35;
+        state.camDriftY = Math.sin(u * Math.PI * 0.5) * 0.15;
+      } else if (t < 5.7) {
+        // Slow drift at Alpine Lake
+        const u = easeInOutCubic((t - 5.05) / 0.65);
+        state.progress = 1.0;
+        state.carouselPos = 1.0;
+        state.camDriftX = lerp(-0.35, 0.48, u);
+        state.camDriftY = lerp(0.15, -0.18, u);
+      } else if (t < 6.65) {
+        // Back out & return smoothly to Hidden Falls (index 0)
+        const u = (t - 5.7) / 0.95;
+        state.progress = lerp(1.0, 0.0, easeInOutCubic(u));
+        state.carouselPos = lerp(1.0, 0.0, easeOutCubic(smoothstep(0.45, 0.96, u)));
+        state.camDriftX = lerp(0.48, 0.0, smoothstep(0.0, 0.55, u));
+        state.camDriftY = lerp(-0.18, 0.0, smoothstep(0.0, 0.55, u));
+      } else {
+        // 6.65 -> 7.5: reopen Hidden Falls from 0.0 -> 0.30 so t=7.5 matches t=0.0 exactly
+        const u = easeInOutCubic((t - 6.65) / 0.85);
+        state.progress = lerp(0.0, 0.30, u);
+        state.carouselPos = 0.0;
+        state.camDriftX = 0;
+        state.camDriftY = 0;
+      }
+
+      state.activeIndex = mod(Math.round(state.carouselPos), CARDS.length);
+      updateCaptionDOM(state.carouselPos);
+      renderFrame();
+    }
+
+    // === RENDER FRAME ===
+    function renderFrame() {
+      if (state.texturesReady < CARDS.length) return;
+      resize();
+
+      const p = state.progress;
+      const openT = reducedMotion ? smoothstep(0, 1, p) : clamp(p / OPEN_END, 0, 1);
+      // Slight early depth engagement at progress 0.20..0.35 so frame 0 (0.30) already reveals depth!
+      const walkAmt = reducedMotion ? 0 : smoothstep(0.18, 1.0, p);
+      const dollyEase = reducedMotion ? 0 : Math.pow(walkAmt, 1.15);
+
+      const cPos = state.carouselPos;
+      const baseIdx = Math.round(cPos);
+      const frac = cPos - baseIdx; // -0.5..0.5
+      const heroIdx = mod(baseIdx, CARDS.length);
+      const leftIdx = mod(baseIdx - 1, CARDS.length);
+      const rightIdx = mod(baseIdx + 1, CARDS.length);
+      const card = CARDS[heroIdx];
+
+      // Scale layout from 390x844 reference to actual stage dimensions
+      const sx = logicalW / PHONE_W;
+      const sy = logicalH / PHONE_H;
+      const s = Math.min(sx, sy);
+
+      const stepPx = (CARD_W + CARD_GAP) * s;
+      const restHalfW = (CARD_W * 0.5) * s;
+      const restHalfH = (CARD_H * 0.5) * s;
+      const restCx = logicalW * 0.5 - frac * stepPx * (1 - openT);
+      const restCy = CARD_CENTER_Y * sy;
+
+      const fullHalfW = logicalW * 0.5;
+      const fullHalfH = logicalH * 0.5;
+      const fullCx = logicalW * 0.5;
+      const fullCy = logicalH * 0.5;
+
+      const heroCx = lerp(restCx, fullCx, openT);
+      const heroCy = lerp(restCy, fullCy, openT);
+      const heroHalfW = lerp(restHalfW, fullHalfW, openT);
+      const heroHalfH = lerp(restHalfH, fullHalfH, openT);
+      const heroRadius = lerp(CARD_RADIUS * s, 0.0, openT);
+
+      // Neighbor rects slide outward as hero opens
+      const spreadOut = openT * 130 * s;
+      const nHalfW = restHalfW * 0.90;
+      const nHalfH = restHalfH * 0.90;
+      const leftCx = restCx - stepPx - spreadOut;
+      const rightCx = restCx + stepPx + spreadOut;
+      const neighborAlpha = 1.0 - smoothstep(0.0, 0.65, openT);
+
+      // --- PASS 1: Render 3D Displaced Mesh to FBO ---
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, fboW, fboH);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LESS);
+      gl.clearColor(0.078, 0.078, 0.086, 0.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      gl.useProgram(meshProg);
+      gl.bindVertexArray(meshVao);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[heroIdx].color);
+      gl.uniform1i(uMesh.uColor, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[heroIdx].depth);
+      gl.uniform1i(uMesh.uDepth, 1);
+
+      const phoneAspect = logicalW / logicalH;
+      const imgAspect = 2.0 / 3.0;
+      const halfH = Z0 * TAN_HALF_FOV;
+      // Cover the phone viewport with the 2:3 photo mesh so horizontal edges have generous margin
+      const halfW = halfH * Math.max(imgAspect, phoneAspect);
+
+      const driftX = (state.camDriftX + (state.recActive ? 0 : state.pointerTiltX * 0.25)) * card.driftX * (0.35 + 0.65 * walkAmt);
+      const driftY = (state.camDriftY - (state.recActive ? 0 : state.pointerTiltY * 0.18)) * card.driftY * (0.35 + 0.65 * walkAmt);
+
+      gl.uniform1f(uMesh.uZ0, Z0);
+      gl.uniform1f(uMesh.uMaxZ, card.maxZ);
+      gl.uniform1f(uMesh.uHalfW, halfW);
+      gl.uniform1f(uMesh.uHalfH, halfH);
+      gl.uniform1f(uMesh.uDolly, card.dolly * dollyEase);
+      gl.uniform2f(uMesh.uCamOffset, driftX, driftY);
+      gl.uniform1f(uMesh.uAspect, phoneAspect);
+      gl.uniform1f(uMesh.uTanHalfFov, TAN_HALF_FOV);
+      gl.uniform1f(uMesh.uReliefMix, reducedMotion ? 0.0 : 1.0);
+      gl.uniform1f(uMesh.uWalkAmt, walkAmt);
+
+      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0);
+
+      // --- PASS 2: Full-Screen Composite + Optical DOF + Rounded Card Portal ---
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.disable(gl.DEPTH_TEST);
+
+      gl.useProgram(compProg);
+      gl.bindVertexArray(compVao);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fboColorTex);
+      gl.uniform1i(uComp.uScene, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[leftIdx].color);
+      gl.uniform1i(uComp.uLeftCard, 1);
+
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[rightIdx].color);
+      gl.uniform1i(uComp.uRightCard, 2);
+
+      gl.uniform2f(uComp.uRes, canvas.width, canvas.height);
+      gl.uniform1f(uComp.uDpr, dpr);
+      gl.uniform4f(uComp.uHeroRect, heroCx, heroCy, heroHalfW, heroHalfH);
+      gl.uniform1f(uComp.uHeroRadius, heroRadius);
+      gl.uniform1f(uComp.uOpenT, openT);
+      gl.uniform1f(uComp.uWalkAmt, walkAmt);
+      gl.uniform1f(uComp.uFocusNear, lerp(0.56, card.focusNear, walkAmt));
+      gl.uniform1f(uComp.uMaxDofPx, reducedMotion ? 0.0 : MAX_DOF_PX);
+      gl.uniform4f(uComp.uLeftRect, leftCx, restCy, nHalfW, nHalfH);
+      gl.uniform4f(uComp.uRightRect, rightCx, restCy, nHalfW, nHalfH);
+      gl.uniform1f(uComp.uNeighborAlpha, neighborAlpha);
+      gl.uniform1f(uComp.uCardAspect, imgAspect);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // Sync DOM overlays cleanly with transform & opacity only
+      const textFade = 1.0 - smoothstep(0.0, OPEN_END * 0.85, p);
+      captionWrap.style.opacity = textFade.toFixed(3);
+      captionWrap.style.transform = 'translate3d(0,' + ((1 - textFade) * 16).toFixed(1) + 'px,0)';
+      topEyebrow.style.opacity = textFade.toFixed(3);
+      topEyebrow.style.transform = 'translate3d(0,' + ((1 - textFade) * -10).toFixed(1) + 'px,0)';
+
+      const hudFade = smoothstep(0.72, 0.98, p);
+      walkHud.style.opacity = hudFade.toFixed(3);
+      walkHud.style.transform = 'translate3d(0,' + ((1 - hudFade) * 10).toFixed(1) + 'px,0)';
+    }
+
+    // === ANIMATION LOOP ===
+    let lastRaf = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastRaf) / 1000));
+      lastRaf = now;
+
+      if (!state.recActive) {
+        // Spring physics for walk progress (stiffness 180, damping 24, zeta 0.894)
+        if (!state.dragging || state.dragMode !== 'walk') {
+          if (reducedMotion) {
+            state.progress += (state.progressTarget - state.progress) * Math.min(1, dt * 12);
+            state.progressVel = 0;
+          } else {
+            const force = -WALK_SPRING_K * (state.progress - state.progressTarget) - WALK_SPRING_D * state.progressVel;
+            state.progressVel += force * dt;
+            state.progress += state.progressVel * dt;
+            if (Math.abs(state.progress - state.progressTarget) < 0.0005 && Math.abs(state.progressVel) < 0.001) {
+              state.progress = state.progressTarget;
+              state.progressVel = 0;
+            }
+          }
+        }
+
+        // Spring physics for carousel (stiffness 260, damping 26)
+        if (!state.dragging || state.dragMode !== 'carousel') {
+          if (reducedMotion) {
+            state.carouselPos += (state.carouselTarget - state.carouselPos) * Math.min(1, dt * 14);
+            state.carouselVel = 0;
+          } else {
+            const cf = -CAROUSEL_K * (state.carouselPos - state.carouselTarget) - CAROUSEL_D * state.carouselVel;
+            state.carouselVel += cf * dt;
+            state.carouselPos += state.carouselVel * dt;
+            if (Math.abs(state.carouselPos - state.carouselTarget) < 0.0005 && Math.abs(state.carouselVel) < 0.001) {
+              state.carouselPos = state.carouselTarget;
+              state.carouselVel = 0;
+            }
+          }
+        }
+
+        // Gentle breathing drift when walked in
+        const tSec = now * 0.001;
+        const targetDriftX = state.progress > 0.35 ? Math.sin(tSec * 0.75) * 0.42 : 0;
+        const targetDriftY = state.progress > 0.35 ? Math.cos(tSec * 0.58) * 0.25 : 0;
+        state.camDriftX += (targetDriftX - state.camDriftX) * Math.min(1, dt * 3.5);
+        state.camDriftY += (targetDriftY - state.camDriftY) * Math.min(1, dt * 3.5);
+
+        // Optional ?demo auto playback
+        if (IS_DEMO && !state.dragging && now > state.autoIdleUntil) {
+          setRecTime((now - state.autoIdleUntil) * 0.001);
+          state.recActive = false;
+        }
+
+        renderFrame();
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // Public API for QA and recording
+    window.__through = {
+      setRecTime,
+      setDemoTime: setRecTime,
+      setClip3sTime,
+      setState(opts) {
+        if (typeof opts.progress === 'number') {
+          state.progress = state.progressTarget = opts.progress;
+          state.progressVel = 0;
+        }
+        if (typeof opts.card === 'number') {
+          state.carouselPos = state.carouselTarget = opts.card;
+          state.activeIndex = mod(opts.card, CARDS.length);
+          updateCaptionDOM(state.activeIndex);
+        }
+        if (typeof opts.driftX === 'number') state.camDriftX = opts.driftX;
+        if (typeof opts.driftY === 'number') state.camDriftY = opts.driftY;
+        renderFrame();
+      },
+      getState() {
+        return {
+          texturesReady: state.texturesReady,
+          activeIndex: state.activeIndex,
+          progress: state.progress,
+          carouselPos: state.carouselPos,
+          recTime: state.recTime,
+          reducedMotion
+        };
+      }
+    };
+  })();
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
