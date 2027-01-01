@@ -35,7 +35,7 @@ function mountShadow(root, options = {}) {
     const isNarrow = Math.min(window.innerWidth || 390, window.innerHeight || 844) <= 500;
     const CFG = {
       wallZ: -3.0,
-      tableY: -1.26,
+      tableY: -1.08,
       targetY: 0.96,
       lampY: -0.78,
       lampZ: -0.35,
@@ -968,6 +968,56 @@ function mountShadow(root, options = {}) {
       "}"
     ].join("\n");
 
+    // Keep the resolved portrait and lettering clean as the lamp reaches a snap.
+    function alignedShadowGLSL() {
+      const out = [
+        "    float artistIndex = clamp(floor(uLampPos.x / " + (CFG.railSpan).toFixed(4) + " + 2.5), 0.0, 4.0);",
+        "    vec3 headBounds = vec3(0.0);",
+        "    vec2 lineBounds = vec2(0.0);"
+      ];
+      const f = (n) => {
+        const v = Number(n).toFixed(4);
+        return v;
+      };
+      ARTISTS.forEach((artist, idx) => {
+        const pts = buildPortraitPieces(artist.portrait, 0, 1.38, 0.34);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const piece of pts) {
+          for (const tri of piece) {
+            for (let k = 0; k < tri.length; k += 2) {
+              minX = Math.min(minX, tri[k]); maxX = Math.max(maxX, tri[k]);
+              minY = Math.min(minY, tri[k + 1]); maxY = Math.max(maxY, tri[k + 1]);
+            }
+          }
+        }
+        const halves = artist.lines.map((line) => {
+          let w = 0;
+          [...line].forEach((ch, ci) => {
+            w += (GLYPH_WIDTH[ch] || 0.7) * 0.27;
+            if (ci < line.length - 1) w += 0.11 * 0.27;
+          });
+          return Math.min(w, 2.04) * 0.5;
+        });
+        out.push("    if (artistIndex == " + idx + ".0) {");
+        out.push("      headBounds = vec3(" + f(Math.max(Math.abs(minX), Math.abs(maxX))) + ", " + f(minY) + ", " + f(maxY) + ");");
+        out.push("      lineBounds = vec2(" + f(halves[0]) + ", " + f(halves[1]) + ");");
+        out.push("    }");
+      });
+      return out.concat([
+        "    float ax = abs(vWorldPos.x);",
+        "    float wy = vWorldPos.y;",
+        "    float bandHead = (1.0 - smoothstep(headBounds.x + 0.018, headBounds.x + 0.065, ax))",
+        "      * smoothstep(headBounds.y - 0.045, headBounds.y - 0.015, wy)",
+        "      * (1.0 - smoothstep(headBounds.z + 0.015, headBounds.z + 0.045, wy));",
+        "    float band1 = (1.0 - smoothstep(lineBounds.x + 0.018, lineBounds.x + 0.065, ax))",
+        "      * smoothstep(0.595, 0.625, wy) * (1.0 - smoothstep(0.925, 0.955, wy));",
+        "    float band2 = (1.0 - smoothstep(lineBounds.y + 0.018, lineBounds.y + 0.065, ax))",
+        "      * smoothstep(0.225, 0.255, wy) * (1.0 - smoothstep(0.555, 0.585, wy));",
+        "    float alignedKeep = max(bandHead, max(band1, band2));",
+        "    shadow = mix(shadow, max(shadow, 1.0 - alignedKeep), smoothstep(0.55, 0.95, uAlignment));"
+      ]);
+    }
+
     const mainFS = [
       "#version 300 es",
       "precision highp float;",
@@ -1078,6 +1128,7 @@ function mountShadow(root, options = {}) {
       "    float pool = spot * softOval;",
       "    float shadow = pcssShadow(vLightSpace, uAlignment);",
       "    shadow = mix(1.0, shadow, smoothstep(0.02, 0.28, softOval));",
+      ...alignedShadowGLSL(),
       "    float ndl = max(dot(N, L), 0.0);",
       "    // Luminous warm plaster pool vs deep velvety shadow",
       "    vec3 litWall = plasterBase + warmLight * (0.88 * pool * ndl * atten * (0.93 + 0.14 * stucco));",
@@ -1565,9 +1616,9 @@ function mountShadow(root, options = {}) {
       const targetFollow = CFG.camTargetFollow;
       const wideBlend = smoothstep(1.05, 1.45, aspect);
       const camZ = 4.85 - 0.55 * wideBlend;
-      const camPos = [camSpringX * posFollow, 0.42 - 0.04 * wideBlend, camZ];
-      const camTarget = [camSpringX * targetFollow, 0.12 + 0.26 * wideBlend, -2.5];
-      const fovDeg = 48 - 9.2 * wideBlend;
+      const camPos = [camSpringX * posFollow, 0.42 - 0.27 * wideBlend, camZ];
+      const camTarget = [camSpringX * targetFollow, 0.12 + 0.23 * wideBlend, -2.5];
+      const fovDeg = 48 - 9.5 * wideBlend;
       const camProj = mat4Perspective(fovDeg * Math.PI / 180, aspect, 0.15, 25.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
@@ -2016,6 +2067,79 @@ onUnmounted(() => {
       overflow: hidden;
       clip: rect(0 0 0 0);
       white-space: nowrap;
+    }
+
+    /* Full-bleed landscape: place all controls on the clear table below the rail. */
+    @media (orientation: landscape) {
+      .sh-root.rec .bottom-ui, .sh-root.card .bottom-ui, .sh-root.og .bottom-ui {
+        --ui: 0.989583vw;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: center;
+        gap: 0;
+        padding: 0 24px max(calc(var(--ui) * 0.7), env(safe-area-inset-bottom));
+      }
+      .sh-root.rec .info-line, .sh-root.card .info-line, .sh-root.og .info-line {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: var(--ui);
+        line-height: 1.2;
+        gap: calc(var(--ui) * 0.55);
+      }
+      .sh-root.rec .artist-name, .sh-root.card .artist-name, .sh-root.og .artist-name {
+        font-size: var(--ui);
+      }
+      .sh-root.rec .track-count, .sh-root.card .track-count, .sh-root.og .track-count {
+        font-size: var(--ui);
+      }
+      .sh-root.rec .info-sep, .sh-root.card .info-sep, .sh-root.og .info-sep {
+        font-size: var(--ui);
+      }
+      .sh-root.rec .play-btn, .sh-root.card .play-btn, .sh-root.og .play-btn {
+        font-size: var(--ui);
+        line-height: 1.2;
+        padding: 0.22em 0.52em 0.22em 0.42em;
+        gap: 0.35em;
+      }
+      .sh-root.rec .amber-dot, .sh-root.card .amber-dot, .sh-root.og .amber-dot {
+        width: 0.48em;
+        height: 0.48em;
+        flex: none;
+      }
+      .sh-root.rec .dots, .sh-root.card .dots, .sh-root.og .dots {
+        grid-column: 3;
+        grid-row: 1;
+        justify-self: start;
+        margin-left: calc(var(--ui) * 2.2);
+        gap: calc(var(--ui) * 0.16);
+      }
+      .sh-root.rec .dot-btn, .sh-root.card .dot-btn, .sh-root.og .dot-btn {
+        width: calc(var(--ui) * 1.3);
+        height: calc(var(--ui) * 1.5);
+      }
+      .sh-root.rec .dot-pip, .sh-root.card .dot-pip, .sh-root.og .dot-pip {
+        width: calc(var(--ui) * 0.5);
+        height: calc(var(--ui) * 0.5);
+      }
+      .sh-root.rec .dot-btn.is-active .dot-pip, .sh-root.card .dot-btn.is-active .dot-pip, .sh-root.og .dot-btn.is-active .dot-pip {
+        width: calc(var(--ui) * 1.45);
+      }
+      .sh-root.rec .hint, .sh-root.card .hint, .sh-root.og .hint {
+        grid-column: 1;
+        grid-row: 1;
+        justify-self: end;
+        margin-right: calc(var(--ui) * 2.2);
+        font-size: calc(var(--ui) * 0.8);
+      }
+    }
+    @media (min-width: 1280px) and (orientation: landscape) {
+      .sh-root.rec .bottom-ui, .sh-root.card .bottom-ui, .sh-root.og .bottom-ui {
+        --ui: min(clamp(15px, 0.989583vw, 38px), 3.4dvh);
+      }
+    }
+
+    @media (orientation: landscape) {
+      .sh-root.og.og .bottom-ui { display: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {

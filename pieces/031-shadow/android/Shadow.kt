@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -145,7 +146,7 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
     val artist = ARTISTS[nearestIdx]
     val penumbraDp = (14f - 11.5f * focus).coerceAtLeast(1.5f).dp
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(GroundObsidian)
@@ -177,14 +178,17 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                 )
             },
     ) {
+        val wideLandscape = maxWidth >= 1280.dp && maxWidth > maxHeight
+        val infoSize = if (wideLandscape) (maxWidth.value * 19f / 1920f).coerceIn(15f, 38f) else 13f
+        val dotScale = if (wideLandscape) infoSize / 13f else 1f
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val splitY = size.height * 0.64f
+            val splitY = size.height * (if (wideLandscape) 0.77f else 0.64f)
             drawRect(WallPlaster, size = size.copy(height = splitY))
             drawRect(TableSatin, topLeft = Offset(0f, splitY), size = size.copy(height = size.height - splitY))
 
             val poolShiftX = -(camPos - 2f) * 18f * 0.35f
-            val poolCenter = Offset(size.width * 0.5f + poolShiftX, splitY * 0.52f)
-            val poolRadius = min(size.width, splitY) * 0.68f
+            val poolCenter = Offset(size.width * 0.5f + poolShiftX, if (wideLandscape) size.height * 0.388f else splitY * 0.52f)
+            val poolRadius = if (wideLandscape) size.height * 0.23f else min(size.width, splitY) * 0.68f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(WarmLamp.copy(alpha = 0.72f), WarmLamp.copy(alpha = 0.22f), Color.Transparent),
@@ -195,7 +199,7 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                 center = poolCenter,
             )
 
-            val railY = splitY + size.height * 0.14f
+            val railY = if (wideLandscape) size.height * 0.91f else splitY + size.height * 0.14f
             drawLine(
                 color = Color(0xFF947A57).copy(alpha = 0.45f),
                 start = Offset(28.dp.toPx(), railY),
@@ -210,7 +214,7 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 148.dp)
+                .padding(top = if (wideLandscape) maxHeight * 0.32f else 148.dp)
                 .blur(penumbraDp)
                 .alpha(0.35f + 0.65f * focus),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -240,6 +244,73 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
             )
         }
 
+        if (wideLandscape) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, bottom = (infoSize * 0.7f).dp),
+                horizontalArrangement = Arrangement.spacedBy((infoSize * 2.2f).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+            Text(
+                text = "Drag to rotate the lamp · aim to read the name",
+                color = TextMuted.copy(alpha = 0.62f),
+                fontSize = (if (wideLandscape) infoSize * 0.8f else 11f).sp,
+            )
+                }
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(artist.name, color = TextIvory.copy(alpha = 0.55f + 0.45f * focus), fontSize = infoSize.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = infoSize.sp)
+                Text("${artist.tracks} tracks", color = TextIvory.copy(alpha = 0.78f), fontSize = infoSize.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = infoSize.sp)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(TableSatin.copy(alpha = 0.82f))
+                        .border(1.dp, WarmLamp.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                        .clickable { playingIdx = if (playingIdx == nearestIdx) -1 else nearestIdx }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size((7f * dotScale).dp).clip(CircleShape).background(AmberDot))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (playingIdx == nearestIdx) "Playing" else "Play", color = TextIvory, fontSize = infoSize.sp)
+                }
+            }
+
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.Start,
+                ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ARTISTS.indices.forEach { i ->
+                    Box(
+                        modifier = Modifier
+                            .height(if (wideLandscape) (infoSize * 0.5f).dp else 6.dp)
+                            .width((if (wideLandscape) infoSize * (if (i == nearestIdx) 1.45f else 0.5f) else (if (i == nearestIdx) 18f else 6f)).dp)
+                            .clip(CircleShape)
+                            .background(TextIvory.copy(alpha = if (i == nearestIdx) 0.86f else 0.22f))
+                            .clickable {
+                                targetIdx = i
+                                if (reduceMotion) {
+                                    lampPos = i.toFloat()
+                                    camPos = lampPos
+                                }
+                            },
+                    )
+                }
+            }
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -251,10 +322,10 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(artist.name, color = TextIvory.copy(alpha = 0.55f + 0.45f * focus), fontSize = 13.sp)
-                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = 13.sp)
-                Text("${artist.tracks} tracks", color = TextIvory.copy(alpha = 0.78f), fontSize = 13.sp)
-                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = 13.sp)
+                Text(artist.name, color = TextIvory.copy(alpha = 0.55f + 0.45f * focus), fontSize = infoSize.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = infoSize.sp)
+                Text("${artist.tracks} tracks", color = TextIvory.copy(alpha = 0.78f), fontSize = infoSize.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = infoSize.sp)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -264,9 +335,9 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(AmberDot))
+                    Box(Modifier.size((7f * dotScale).dp).clip(CircleShape).background(AmberDot))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (playingIdx == nearestIdx) "Playing" else "Play", color = TextIvory, fontSize = 13.sp)
+                    Text(if (playingIdx == nearestIdx) "Playing" else "Play", color = TextIvory, fontSize = infoSize.sp)
                 }
             }
 
@@ -275,8 +346,8 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                 ARTISTS.indices.forEach { i ->
                     Box(
                         modifier = Modifier
-                            .height(6.dp)
-                            .width(if (i == nearestIdx) 18.dp else 6.dp)
+                            .height(if (wideLandscape) (infoSize * 0.5f).dp else 6.dp)
+                            .width((if (wideLandscape) infoSize * (if (i == nearestIdx) 1.45f else 0.5f) else (if (i == nearestIdx) 18f else 6f)).dp)
                             .clip(CircleShape)
                             .background(TextIvory.copy(alpha = if (i == nearestIdx) 0.86f else 0.22f))
                             .clickable {
@@ -293,8 +364,9 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
             Text(
                 text = "Drag to rotate the lamp · aim to read the name",
                 color = TextMuted.copy(alpha = 0.62f),
-                fontSize = 11.sp,
+                fontSize = (if (wideLandscape) infoSize * 0.8f else 11f).sp,
             )
+        }
         }
     }
 }

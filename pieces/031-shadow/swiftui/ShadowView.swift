@@ -167,6 +167,9 @@ public struct ShadowView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
+            let wideLandscape = w >= 1280 && w > h
+            let infoSize: CGFloat = wideLandscape ? min(38, max(15, w * 19 / 1920)) : 13
+            let dotScale: CGFloat = wideLandscape ? infoSize / 13 : 1
             let artist = model.artists[model.nearestIndex]
             let penumbra = 14.0 - 11.5 * model.focus
             let poolOffsetX = -CGFloat((model.camPos - 2.0) * 18.0 * model.camTargetFollow)
@@ -186,10 +189,10 @@ public struct ShadowView: View {
                             ],
                             center: .center,
                             startRadius: 12,
-                            endRadius: min(w, h) * 0.46
+                            endRadius: wideLandscape ? h * 0.27 : min(w, h) * 0.46
                         )
                         .scaleEffect(x: 1.05, y: 0.88)
-                        .offset(x: poolOffsetX, y: -h * 0.04)
+                        .offset(x: poolOffsetX, y: wideLandscape ? 0 : -h * 0.04)
 
                         VStack(spacing: 8) {
                             Capsule()
@@ -205,9 +208,10 @@ public struct ShadowView: View {
                         .scaleEffect(x: 1 + (1 - model.focus) * 0.55, y: 1 + (1 - model.focus) * 0.18)
                         .blur(radius: penumbra)
                         .opacity(0.35 + 0.65 * model.focus)
-                        .offset(x: poolOffsetX, y: -h * 0.05)
+                        .offset(x: poolOffsetX, y: wideLandscape ? 0 : -h * 0.05)
                     }
-                    .frame(height: h * 0.64)
+                    .frame(height: h * (wideLandscape ? 0.77 : 0.64))
+                    .clipped()
 
                     Color(red: 0.071, green: 0.067, blue: 0.063)
                 }
@@ -240,7 +244,7 @@ public struct ShadowView: View {
                             .offset(x: max(12, min(w - 60, lampFrac * (w - 64))))
                     }
                     .padding(.horizontal, 28)
-                    .padding(.bottom, 146)
+                    .padding(.bottom, wideLandscape ? h * 0.09 : 146)
                 }
 
                 VStack {
@@ -259,19 +263,27 @@ public struct ShadowView: View {
 
                     Spacer()
 
-                    VStack(spacing: 10) {
-                        HStack(spacing: 8) {
+                    if wideLandscape {
+                    HStack(spacing: infoSize * 2.2) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Text("Drag to rotate the lamp · aim to read the name")
+                            .font(.system(size: wideLandscape ? infoSize * 0.8 : 11))
+                            .foregroundStyle(Color(red: 0.604, green: 0.588, blue: 0.557).opacity(0.62))
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+                        HStack(spacing: wideLandscape ? infoSize * 0.55 : 8) {
                             Text(artist.name)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: infoSize, weight: .medium))
                                 .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.55 + 0.45 * model.focus))
                             Text("·")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: infoSize, weight: .medium))
                                 .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
                             Text("\(artist.tracks) tracks")
-                                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                .font(.system(size: infoSize, weight: .medium).monospacedDigit())
                                 .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.78))
                             Text("·")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: infoSize, weight: .medium))
                                 .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
                             Button {
                                 model.playingIndex = model.playingIndex == model.nearestIndex ? nil : model.nearestIndex
@@ -279,9 +291,54 @@ public struct ShadowView: View {
                                 HStack(spacing: 6) {
                                     Circle()
                                         .fill(Color(red: 1.0, green: 0.710, blue: 0.278))
-                                        .frame(width: 7, height: 7)
+                                        .frame(width: 7 * dotScale, height: 7 * dotScale)
                                     Text(model.playingIndex == model.nearestIndex ? "Playing" : "Play")
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: infoSize, weight: .medium))
+                                        .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color(red: 0.071, green: 0.067, blue: 0.063).opacity(0.82), in: Capsule())
+                                .overlay(Capsule().stroke(Color(red: 1.0, green: 0.914, blue: 0.780).opacity(0.14), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    .fixedSize(horizontal: true, vertical: false)
+                        HStack(spacing: 8) {
+                            ForEach(0..<model.artists.count, id: \.self) { i in
+                                Capsule()
+                                    .fill(Color.white.opacity(i == model.nearestIndex ? 0.86 : 0.22))
+                                    .frame(width: wideLandscape ? infoSize * (i == model.nearestIndex ? 1.45 : 0.5) : (i == model.nearestIndex ? 18 : 6), height: wideLandscape ? infoSize * 0.5 : 6)
+                                    .onTapGesture { model.snap(to: i, reduceMotion: reduceMotion) }
+                            }
+                        }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.bottom, 4)
+                    } else {
+                    VStack(spacing: 10) {
+                        HStack(spacing: wideLandscape ? infoSize * 0.55 : 8) {
+                            Text(artist.name)
+                                .font(.system(size: infoSize, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.55 + 0.45 * model.focus))
+                            Text("·")
+                                .font(.system(size: infoSize, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
+                            Text("\(artist.tracks) tracks")
+                                .font(.system(size: infoSize, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.78))
+                            Text("·")
+                                .font(.system(size: infoSize, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
+                            Button {
+                                model.playingIndex = model.playingIndex == model.nearestIndex ? nil : model.nearestIndex
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(Color(red: 1.0, green: 0.710, blue: 0.278))
+                                        .frame(width: 7 * dotScale, height: 7 * dotScale)
+                                    Text(model.playingIndex == model.nearestIndex ? "Playing" : "Play")
+                                        .font(.system(size: infoSize, weight: .medium))
                                         .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882))
                                 }
                                 .padding(.horizontal, 10)
@@ -295,13 +352,14 @@ public struct ShadowView: View {
                             ForEach(0..<model.artists.count, id: \.self) { i in
                                 Capsule()
                                     .fill(Color.white.opacity(i == model.nearestIndex ? 0.86 : 0.22))
-                                    .frame(width: i == model.nearestIndex ? 18 : 6, height: 6)
+                                    .frame(width: wideLandscape ? infoSize * (i == model.nearestIndex ? 1.45 : 0.5) : (i == model.nearestIndex ? 18 : 6), height: wideLandscape ? infoSize * 0.5 : 6)
                                     .onTapGesture { model.snap(to: i, reduceMotion: reduceMotion) }
                             }
                         }
                         Text("Drag to rotate the lamp · aim to read the name")
-                            .font(.system(size: 11))
+                            .font(.system(size: wideLandscape ? infoSize * 0.8 : 11))
                             .foregroundStyle(Color(red: 0.604, green: 0.588, blue: 0.557).opacity(0.62))
+                    }
                     }
                     .padding(.bottom, 24)
                 }
