@@ -1,364 +1,37 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Caustic</title>
-  <meta name="description" content="Blank glass wallet cards whose refracted caustics focus into digits on the table. Motion study by @aldininin.">
+import { useEffect, useRef } from 'react';
 
-  <meta property="og:title" content="Caustic — Lumen 031">
-  <meta property="og:description" content="Blank glass wallet cards whose refracted caustics focus into digits on the table.">
-  <meta property="og:type" content="website">
+// Lumen 032 · Caustic — React port
+// Blank glass wallet cards whose refracted caustics focus into digits on the table.
+// Pure WebGL2 Jacobian mesh-deformation caustic solver with 24px feathered footprint mask,
+// subtle tilt chromatic dispersion (zero green tint), single #FFB547 Default card dot,
+// iOS DeviceOrientationEvent permission on first tap, and full unmount cleanup.
 
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Caustic — Lumen 031">
-  <meta name="twitter:description" content="Blank glass wallet cards whose refracted caustics focus into digits on the table.">
+const CSS = "\n    :root {\n      --bg: #0B0B0C;\n      --table: #141210;\n      --text: #ECE8E1;\n      --text-2: #9A968E;\n      --text-3: #63605B;\n      --amber: #FFB547;\n      --hairline: rgba(255, 255, 255, 0.07);\n    }\n\n    .cs-root, .cs-root *, .cs-root *::before, .cs-root *::after { box-sizing: border-box; }\n\n    .cs-root {\n      height: 100%;\n      margin: 0;\n      background: var(--bg);\n      color: var(--text);\n      overflow: hidden;\n      font-family: \"Inter Var\", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;\n      -webkit-font-smoothing: antialiased;\n      -moz-osx-font-smoothing: grayscale;\n      -webkit-tap-highlight-color: transparent;\n      overscroll-behavior: none;\n      user-select: none;\n      -webkit-user-select: none;\n    }\n\n    /* 3% film grain over obsidian ground */\n    .grain {\n      position: absolute;\n      inset: 0;\n      z-index: 40;\n      pointer-events: none;\n      opacity: 0.03;\n      background-image: url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\");\n      background-size: 180px 180px;\n      mix-blend-mode: screen;\n    }\n\n    .site-bar {\n      position: absolute;\n      top: 0; left: 0; right: 0;\n      z-index: 30;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      padding: 20px 24px 0;\n      pointer-events: none;\n    }\n    .piece-mark {\n      display: flex;\n      align-items: baseline;\n      gap: 10px;\n      font-size: 13px;\n      line-height: 1;\n      letter-spacing: -0.01em;\n    }\n    .piece-mark .no { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 500; }\n    .piece-mark .name { color: #C9C6C0; font-weight: 500; }\n    .links {\n      display: flex;\n      align-items: center;\n      gap: 16px;\n      font-size: 13px;\n      line-height: 1;\n      pointer-events: auto;\n    }\n    .links a {\n      color: #8A8782;\n      text-decoration: none;\n      transition: color 0.15s ease;\n    }\n    .links a:hover, .links a:focus-visible { color: var(--text); }\n    .links a:focus-visible {\n      outline: 2px solid rgba(236, 232, 225, 0.55);\n      outline-offset: 4px;\n      border-radius: 6px;\n    }\n\n    #app {\n      position: relative;\n      width: 100%;\n      height: 100%;\n      display: grid;\n      place-items: center;\n      background: radial-gradient(95% 80% at 50% 42%, #131211 0%, #0B0B0C 66%, #080809 100%);\n    }\n\n    /* 390x844 phone frame on desktop, full-bleed on narrow screens */\n    .phone {\n      position: relative;\n      width: 390px;\n      height: 844px;\n      max-height: calc(100vh - 56px);\n      aspect-ratio: 390 / 844;\n      border-radius: 44px;\n      overflow: hidden;\n      background: var(--table);\n      border: 1px solid rgba(255, 255, 255, 0.08);\n      box-shadow:\n        0 34px 90px rgba(0, 0, 0, 0.72),\n        0 1px 0 rgba(255, 255, 255, 0.06) inset;\n      touch-action: none;\n      outline: none;\n    }\n    .phone:focus-visible {\n      box-shadow:\n        0 34px 90px rgba(0, 0, 0, 0.72),\n        0 0 0 2px rgba(236, 232, 225, 0.45);\n    }\n\n    @media (max-width: 440px), (max-height: 700px) {\n      .site-bar { display: none; }\n      .phone {\n        width: 100vw;\n        height: 100dvh;\n        max-height: 100dvh;\n        aspect-ratio: auto;\n        border-radius: 0;\n        border: 0;\n        box-shadow: none;\n      }\n    }\n\n    .cs-root.rec .site-bar,\n    .cs-root.poster .site-bar,\n    .cs-root.ogframe .site-bar { display: none; }\n\n    .cs-root.rec .phone,\n    .cs-root.poster .phone,\n    .cs-root.ogframe .phone {\n      width: 100vw;\n      height: 100vh;\n      max-height: 100vh;\n      aspect-ratio: auto;\n      border-radius: 0;\n      border: 0;\n      box-shadow: none;\n    }\n\n    .cs-root.ogframe .wallet-top,\n    .cs-root.ogframe .wallet-bottom,\n    .cs-root.ogframe .default-badge { display: none; }\n\n    .cs-root.poster .hint { display: none; }\n    .cs-root.rec .hint { opacity: 0.72; }\n    .cs-root.rec .default-badge { bottom: clamp(54px, 11.5vh, 132px); }\n    .cs-root.rec .wallet-bottom { bottom: clamp(14px, 3.6vh, 42px); gap: clamp(6px, 1.6vh, 18px); }\n    @media (min-width: 900px) and (min-height: 800px) {\n      .cs-root.rec .wallet-top { padding: 44px 56px 0; }\n      .cs-root.rec .wallet-title { font-size: 24px; }\n      .cs-root.rec .wallet-count { font-size: 22px; }\n      .cs-root.rec .default-badge { padding: 11px 24px 11px 18px; gap: 13px; font-size: 21px; }\n      .cs-root.rec .default-badge .dot-wrap { width: 22px; height: 22px; }\n      .cs-root.rec .default-badge .dot { width: 10px; height: 10px; }\n      .cs-root.rec .dots { gap: 18px; }\n      .cs-root.rec .dots button { width: 10px; height: 10px; }\n      .cs-root.rec .hint { font-size: 20px; }\n    }\n    @media (max-height: 440px) {\n      .cs-root.rec .wallet-top { padding: 12px 16px 0; }\n      .cs-root.rec .default-badge { bottom: 38px; padding: 3px 9px 3px 7px; font-size: 10px; gap: 6px; }\n      .cs-root.rec .wallet-bottom { bottom: 8px; gap: 5px; }\n      .cs-root.rec .hint { font-size: 9.5px; }\n    }\n\n    canvas.stage {\n      position: absolute;\n      inset: 0;\n      width: 100%;\n      height: 100%;\n      display: block;\n    }\n\n    /* Minimal wallet chrome */\n    .wallet-top {\n      position: absolute;\n      top: 0; left: 0; right: 0;\n      z-index: 10;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      padding: max(22px, env(safe-area-inset-top)) 24px 0;\n      pointer-events: none;\n    }\n    .wallet-title {\n      font-size: 13px;\n      font-weight: 500;\n      letter-spacing: 0.08em;\n      text-transform: uppercase;\n      color: rgba(236, 232, 225, 0.62);\n    }\n    .wallet-count {\n      font-size: 12px;\n      font-weight: 500;\n      font-variant-numeric: tabular-nums;\n      letter-spacing: 0.04em;\n      color: rgba(236, 232, 225, 0.44);\n    }\n\n    /* Single amber element on the entire screen: active card's Default payment dot */\n    .default-badge {\n      position: absolute;\n      left: 50%;\n      bottom: 84px;\n      transform: translateX(-50%);\n      z-index: 12;\n      display: inline-flex;\n      align-items: center;\n      gap: 8px;\n      padding: 6px 13px 6px 10px;\n      border-radius: 999px;\n      background: rgba(20, 18, 16, 0.62);\n      border: 1px solid rgba(255, 255, 255, 0.08);\n      backdrop-filter: blur(10px);\n      -webkit-backdrop-filter: blur(10px);\n      color: rgba(236, 232, 225, 0.78);\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.02em;\n      pointer-events: auto;\n      appearance: none;\n      transition: opacity 0.25s ease, border-color 0.25s ease;\n    }\n    .default-badge .dot-wrap {\n      position: relative;\n      width: 14px;\n      height: 14px;\n      display: grid;\n      place-items: center;\n    }\n    .default-badge .dot-glow {\n      position: absolute;\n      inset: -6px;\n      border-radius: 50%;\n      z-index: 0;\n      background: radial-gradient(circle, rgba(255, 181, 71, 0.22) 0%, rgba(255, 181, 71, 0.08) 60%, rgba(255, 181, 71, 0) 100%);\n      transition: opacity 0.25s ease;\n    }\n    .default-badge .dot {\n      position: relative;\n      z-index: 1;\n      width: 6px;\n      height: 6px;\n      border-radius: 50%;\n      background: var(--amber);\n      transition: transform 0.25s ease;\n    }\n    .default-badge.is-other .dot-glow { opacity: 0; }\n    .default-badge.is-other .dot { background: rgba(236, 232, 225, 0.25); transform: scale(0.85); }\n    .default-badge.is-other { color: rgba(236, 232, 225, 0.45); }\n\n    /* Bottom pagination & hint */\n    .wallet-bottom {\n      position: absolute;\n      left: 0; right: 0;\n      bottom: max(22px, env(safe-area-inset-bottom));\n      z-index: 12;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      gap: 12px;\n      pointer-events: none;\n    }\n    .dots {\n      display: flex;\n      align-items: center;\n      gap: 10px;\n      pointer-events: auto;\n    }\n    .dots button {\n      width: 24px;\n      height: 24px;\n      padding: 0;\n      border: 0;\n      background: transparent;\n      display: grid;\n      place-items: center;\n    }\n    .dots button span {\n      width: 5px;\n      height: 5px;\n      border-radius: 50%;\n      background: rgba(236, 232, 225, 0.24);\n      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;\n    }\n    .dots button[aria-current=\"true\"] span {\n      background: rgba(236, 232, 225, 0.88);\n      transform: scale(1.45);\n    }\n    .dots button:focus-visible {\n      outline: 2px solid rgba(236, 232, 225, 0.5);\n      border-radius: 50%;\n    }\n    .hint {\n      font-size: 11.5px;\n      letter-spacing: 0.03em;\n      color: rgba(236, 232, 225, 0.38);\n      transition: opacity 0.4s ease;\n    }\n\n    .fallback {\n      position: absolute;\n      inset: 0;\n      display: none;\n      place-items: center;\n      padding: 32px;\n      text-align: center;\n      color: var(--text-2);\n      font-size: 14px;\n    }\n    .fallback.show { display: grid; }\n  ";
 
-  <link rel="preload" href="inter-var.woff2" as="font" type="font/woff2" crossorigin>
+function mountCaustic(root, options = {}) {
+  const offs = [];
+  const on = (el, type, fn, opts) => { el.addEventListener(type, fn, opts); offs.push(() => el.removeEventListener(type, fn, opts)); };
+  const mapsBase = (options.mapsBase || '/032-caustic/maps').replace(/\/$/, '');
+  let rafId = 0;
+  let disposed = false;
 
-  <style>
-    @font-face {
-      font-family: "Inter Var";
-      src: url("inter-var.woff2") format("woff2");
-      font-weight: 100 900;
-      font-display: swap;
-    }
-
-    :root {
-      --bg: #0B0B0C;
-      --table: #141210;
-      --text: #ECE8E1;
-      --text-2: #9A968E;
-      --text-3: #63605B;
-      --amber: #FFB547;
-      --hairline: rgba(255, 255, 255, 0.07);
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-
-    html, body {
-      height: 100%;
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      overflow: hidden;
-      font-family: "Inter Var", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-      -webkit-tap-highlight-color: transparent;
-      overscroll-behavior: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    /* 3% film grain over obsidian ground */
-    .grain {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-      pointer-events: none;
-      opacity: 0.03;
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-      background-size: 180px 180px;
-      mix-blend-mode: screen;
-    }
-
-    .site-bar {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      z-index: 30;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 20px 24px 0;
-      pointer-events: none;
-    }
-    .piece-mark {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      font-size: 13px;
-      line-height: 1;
-      letter-spacing: -0.01em;
-    }
-    .piece-mark .no { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 500; }
-    .piece-mark .name { color: #C9C6C0; font-weight: 500; }
-    .links {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 13px;
-      line-height: 1;
-      pointer-events: auto;
-    }
-    .links a {
-      color: #8A8782;
-      text-decoration: none;
-      transition: color 0.15s ease;
-    }
-    .links a:hover, .links a:focus-visible { color: var(--text); }
-    .links a:focus-visible {
-      outline: 2px solid rgba(236, 232, 225, 0.55);
-      outline-offset: 4px;
-      border-radius: 6px;
-    }
-
-    #app {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      display: grid;
-      place-items: center;
-      background: radial-gradient(95% 80% at 50% 42%, #131211 0%, #0B0B0C 66%, #080809 100%);
-    }
-
-    /* 390x844 phone frame on desktop, full-bleed on narrow screens */
-    .phone {
-      position: relative;
-      width: 390px;
-      height: 844px;
-      max-height: calc(100vh - 56px);
-      aspect-ratio: 390 / 844;
-      border-radius: 44px;
-      overflow: hidden;
-      background: var(--table);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow:
-        0 34px 90px rgba(0, 0, 0, 0.72),
-        0 1px 0 rgba(255, 255, 255, 0.06) inset;
-      touch-action: none;
-      outline: none;
-    }
-    .phone:focus-visible {
-      box-shadow:
-        0 34px 90px rgba(0, 0, 0, 0.72),
-        0 0 0 2px rgba(236, 232, 225, 0.45);
-    }
-
-    @media (max-width: 440px), (max-height: 700px) {
-      .site-bar { display: none; }
-      .phone {
-        width: 100vw;
-        height: 100dvh;
-        max-height: 100dvh;
-        aspect-ratio: auto;
-        border-radius: 0;
-        border: 0;
-        box-shadow: none;
-      }
-    }
-
-    canvas#stage {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    /* Minimal wallet chrome */
-    .wallet-top {
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: max(22px, env(safe-area-inset-top)) 24px 0;
-      pointer-events: none;
-    }
-    .wallet-title {
-      font-size: 13px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: rgba(236, 232, 225, 0.62);
-    }
-    .wallet-count {
-      font-size: 12px;
-      font-weight: 500;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.04em;
-      color: rgba(236, 232, 225, 0.44);
-    }
-
-    /* Single amber element on the entire screen: active card's Default payment dot */
-    .default-badge {
-      position: absolute;
-      left: 50%;
-      bottom: 84px;
-      transform: translateX(-50%);
-      z-index: 12;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 13px 6px 10px;
-      border-radius: 999px;
-      background: rgba(20, 18, 16, 0.62);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      color: rgba(236, 232, 225, 0.78);
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: 0.02em;
-      pointer-events: auto;
-      appearance: none;
-      transition: opacity 0.25s ease, border-color 0.25s ease;
-    }
-    .default-badge .dot-wrap {
-      position: relative;
-      width: 14px;
-      height: 14px;
-      display: grid;
-      place-items: center;
-    }
-    .default-badge .dot-glow {
-      position: absolute;
-      inset: -6px;
-      border-radius: 50%;
-      z-index: 0;
-      background: radial-gradient(circle, rgba(255, 181, 71, 0.22) 0%, rgba(255, 181, 71, 0.08) 60%, rgba(255, 181, 71, 0) 100%);
-      transition: opacity 0.25s ease;
-    }
-    .default-badge .dot {
-      position: relative;
-      z-index: 1;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--amber);
-      transition: transform 0.25s ease;
-    }
-    .default-badge.is-other .dot-glow { opacity: 0; }
-    .default-badge.is-other .dot { background: rgba(236, 232, 225, 0.25); transform: scale(0.85); }
-    .default-badge.is-other { color: rgba(236, 232, 225, 0.45); }
-
-    /* Bottom pagination & hint */
-    .wallet-bottom {
-      position: absolute;
-      left: 0; right: 0;
-      bottom: max(22px, env(safe-area-inset-bottom));
-      z-index: 12;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      pointer-events: none;
-    }
-    .dots {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      pointer-events: auto;
-    }
-    .dots button {
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      display: grid;
-      place-items: center;
-    }
-    .dots button span {
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: rgba(236, 232, 225, 0.24);
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s ease;
-    }
-    .dots button[aria-current="true"] span {
-      background: rgba(236, 232, 225, 0.88);
-      transform: scale(1.45);
-    }
-    .dots button:focus-visible {
-      outline: 2px solid rgba(236, 232, 225, 0.5);
-      border-radius: 50%;
-    }
-    .hint {
-      font-size: 11.5px;
-      letter-spacing: 0.03em;
-      color: rgba(236, 232, 225, 0.38);
-      transition: opacity 0.4s ease;
-    }
-
-    .fallback {
-      position: absolute;
-      inset: 0;
-      display: none;
-      place-items: center;
-      padding: 32px;
-      text-align: center;
-      color: var(--text-2);
-      font-size: 14px;
-    }
-    .fallback.show { display: grid; }
-  </style>
-</head>
-<body>
-  <div class="grain" aria-hidden="true"></div>
-
-  <header class="site-bar">
-    <div class="piece-mark">
-      <span class="no">031</span>
-      <span class="name">Caustic</span>
-    </div>
-    <nav class="links" aria-label="Piece navigation">
-      <a href="/">Index</a>
-    </nav>
-  </header>
-
-  <main id="app">
-    <section
-      class="phone"
-      id="phone"
-      tabindex="0"
-      role="region"
-      aria-label="Glass wallet cards — drag sideways to switch, tilt vertically to refract"
-    >
-      <canvas id="stage"></canvas>
-      <div class="fallback" id="fallback">WebGL2 is required to render live optical caustics.</div>
-
-      <div class="wallet-top">
-        <span class="wallet-title">Wallet</span>
-        <span class="wallet-count" id="counter">01 / 05</span>
-      </div>
-
-      <button type="button" class="default-badge" id="defaultBadge" aria-label="Default payment card">
-        <span class="dot-wrap">
-          <span class="dot-glow" aria-hidden="true"></span>
-          <span class="dot" aria-hidden="true"></span>
-        </span>
-        <span id="defaultLabel">Default card</span>
-      </button>
-
-      <div class="wallet-bottom">
-        <div class="dots" id="dots" role="tablist" aria-label="Select membership card"></div>
-        <div class="hint" id="hint">Drag sideways to switch · Tilt to refract</div>
-      </div>
-    </section>
-  </main>
-
-  <script>
-  (() => {
     // ========================
     // Centralized parameters
     // ========================
     const PARAMS = {
       cards: [
-        { id: 'card0', digits: '4821', tier: 'OBSIDIAN', map: 'maps/card0.png' },
-        { id: 'card1', digits: '7390', tier: 'ATELIER',  map: 'maps/card1.png' },
-        { id: 'card2', digits: '2046', tier: 'SOLSTICE', map: 'maps/card2.png' },
-        { id: 'card3', digits: '9154', tier: 'MERIDIAN', map: 'maps/card3.png' },
-        { id: 'card4', digits: '6408', tier: 'NOCTURNE', map: 'maps/card4.png' },
+        { id: 'card0', digits: '4821', tier: 'OBSIDIAN', map: mapsBase + '/card0.png' },
+        { id: 'card1', digits: '7390', tier: 'ATELIER',  map: mapsBase + '/card1.png' },
+        { id: 'card2', digits: '2046', tier: 'SOLSTICE', map: mapsBase + '/card2.png' },
+        { id: 'card3', digits: '9154', tier: 'MERIDIAN', map: mapsBase + '/card3.png' },
+        { id: 'card4', digits: '6408', tier: 'NOCTURNE', map: mapsBase + '/card4.png' },
       ],
       // Must match gen_caustics.py unified MAX_DISP = 59.0 over 384x240
       dispScaleU: 59.0 / 384.0,
       dispScaleV: 59.0 / 240.0,
       // Caustic mesh & FBO resolution
-      meshCols: 385,
-      meshRows: 241,
+      meshCols: 300,
+      meshRows: 188,
       fboWidth: 1024,
       fboHeight: 640,
       // Springs
@@ -373,14 +46,21 @@
     };
 
     const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const query = new URLSearchParams(options.query || '');
+    const isRec = query.has('rec');
+    const isCard = query.has('card');
+    const isOg = query.has('og');
+    if (isRec) root.classList.add('rec');
+    if (isCard) root.classList.add('poster');
+    if (isOg) root.classList.add('ogframe');
 
-    const phone = document.getElementById('phone');
-    const canvas = document.getElementById('stage');
-    const counterEl = document.getElementById('counter');
-    const dotsEl = document.getElementById('dots');
-    const defaultBadge = document.getElementById('defaultBadge');
-    const defaultLabel = document.getElementById('defaultLabel');
-    const fallbackEl = document.getElementById('fallback');
+    const phone = root.querySelector('.phone');
+    const canvas = root.querySelector('canvas.stage');
+    const counterEl = root.querySelector('.wallet-count');
+    const dotsEl = root.querySelector('.dots');
+    const defaultBadge = root.querySelector('.default-badge');
+    const defaultLabel = root.querySelector('.default-label');
+    const fallbackEl = root.querySelector('.fallback');
 
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -404,7 +84,7 @@
       btn.setAttribute('aria-current', idx === 0 ? 'true' : 'false');
       const sp = document.createElement('span');
       btn.appendChild(sp);
-      btn.addEventListener('click', () => goTo(idx));
+      on(btn, 'click', () => goTo(idx));
       dotsEl.appendChild(btn);
       return btn;
     });
@@ -594,6 +274,8 @@
     uniform float uLift;       // 0..1 card lift during switch
     uniform float uBeamDim;    // subtle beam modulation during drag
     uniform float uReduced;    // 1.0 if prefers-reduced-motion
+    uniform float uDpr;        // device pixel ratio (capped at 2)
+    uniform float uRecLoop;    // >0 when in ?rec periodic loop (7.5s)
 
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -645,29 +327,54 @@
     }
 
     // Glass slab hovering low above its own projected footprint.
-    const vec2 CARD_HALF = vec2(0.190, 0.151);
-    const vec2 PROJ_HALF = vec2(0.174, 0.122);
+    const vec2 CARD_HALF = vec2(0.210, 0.158);
+    const vec2 PROJ_HALF = vec2(0.207, 0.143);
     const float SLAB_DEPTH = 0.028;
 
+    float viewFit(float aspect) {
+      return aspect <= 0.72
+        ? min(1.0, aspect / 0.486)
+        : mix(1.16, 1.48, smoothstep(0.75, 1.65, aspect));
+    }
+
     float baseAngle() {
-      return -0.045 - uTilt.x * 0.025;
+      return -0.032 - uTilt.x * 0.020;
     }
 
     vec2 cardLocal(vec2 p, vec2 center, float angle, float scale) {
       vec2 q = rotation(-angle) * (p - center) / scale;
-      float persp = 1.0 + q.y * (0.55 + uTilt.y * 0.16) + q.x * (0.04 + uTilt.x * 0.12);
+      float persp = 1.0 + q.y * (0.40 + uTilt.y * 0.12) + q.x * (0.03 + uTilt.x * 0.09);
       q *= persp;
-      q.y /= 1.0 - uTilt.y * 0.055;
+      q.y /= 1.0 - uTilt.y * 0.045;
       return q;
     }
 
-    vec2 projectionCenter() {
-      return vec2(0.001, 0.012 - 0.095 * PROJ_HALF.y + uLift * 0.012)
-           + vec2(uTilt.x * 0.005, uTilt.y * 0.003);
+    vec2 beamCardCenter() {
+      return vec2(0.005, 0.016 + uLift * 0.012);
     }
 
-    vec2 beamCardCenter() {
-      return vec2(0.001, 0.018 + uLift * 0.012);
+    vec2 projectionCenter() {
+      return beamCardCenter() + vec2(0.0, -0.015)
+           + vec2(uTilt.x * 0.004, uTilt.y * 0.0025);
+    }
+
+    float activeSlabFootprint(vec2 p) {
+      float aspect = uResolution.x / uResolution.y;
+      float fit = viewFit(aspect);
+      float spacing = max(0.54, 0.5 * aspect / fit + CARD_HALF.x + 0.055);
+      vec2 cc = beamCardCenter();
+      float angle = baseAngle();
+      float dMin = 1e5;
+      for (int k = 0; k < 5; k++) {
+        float rel = float(k) - uPos;
+        float ar = abs(rel);
+        if (ar >= 1.0) continue;
+        float liftY = sin(ar * 3.14159265) * 0.012;
+        vec2 center = cc + vec2(rel * spacing, liftY);
+        float dk = sdRoundedBox(cardLocal(p, center, angle, 1.0), CARD_HALF, 0.026);
+        dMin = min(dMin, dk);
+      }
+      return dMin;
     }
 
     float causticAt(vec2 f) {
@@ -716,35 +423,44 @@
       // Smooth radial illumination; no rectangular background plate.
       col += warmWhite * exp(-dot(pool, pool) * 12.0) * 0.040 * uBeamDim;
 
+      vec2 cc = beamCardCenter();
       vec2 q = rotation(-baseAngle()) * (p - pc) / (1.0 + uLift * 0.025);
       // The projected pattern lies on the table, with the same perspective as its surface.
-      float tablePersp = 1.0 + (p.y - beamCardCenter().y) * (0.55 + uTilt.y * 0.12)
-                             + (p.x - beamCardCenter().x) * (0.04 + uTilt.x * 0.08);
-      q.y /= 1.0 - uTilt.y * 0.055;
+      float tablePersp = 1.0 + (p.y - cc.y) * (0.40 + uTilt.y * 0.10)
+                             + (p.x - cc.x) * (0.03 + uTilt.x * 0.07);
+      q.y /= 1.0 - uTilt.y * 0.045;
       q *= tablePersp;
-      q.x += uTilt.y * q.y * 0.04;
+      q.x += uTilt.y * q.y * 0.035;
       vec2 projUv = q / PROJ_HALF * 0.5 + 0.5;
       vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
 
       float light = toneCaustic(causticAt(fboUv));
       vec3 lightCol = vec3(light);
 
+      vec3 causticRgb = lightCol * warmWhite;
       float tiltAmount = clamp(length(uTilt), 0.0, 1.0);
       if (tiltAmount > 0.001) {
-        // Half-strength color separation, only at light contours while tilted.
+        // Half-strength color separation, only at light contours while tilted (zero green cast).
         vec2 dir = normalize(uTilt + vec2(0.0001));
         vec2 off = dir * vec2(0.0024, 0.0030) * tiltAmount;
         float lr = toneCaustic(causticAt(fboUv - off));
         float lb = toneCaustic(causticAt(fboUv + off));
-        lightCol = vec3(lr, light, lb);
+        float disp = clamp((lr - lb) * 0.65, -0.5, 0.5);
+        float baseL = light * 0.60 + 0.5 * (lr + lb) * 0.40;
+        causticRgb = baseL * warmWhite + disp * vec3(0.36, 0.03, -0.38) * baseL;
       }
 
-      float footprint = sdRoundedBox(q, PROJ_HALF + vec2(0.008), 0.030);
-      float mask = 1.0 - smoothstep(0.0, 0.012, footprint);
-      // Preserve the flowing outer silhouette of the transition web.
-      mask = mix(mask, 1.0, smoothstep(0.1, 0.8, uRipple));
+      // Mask the caustic and transition ripple strictly to the glass slab's projected footprint
+      // with a 24 CSS px feathered edge so nothing ever spills onto the open table.
+      float aspect = uResolution.x / uResolution.y;
+      float fit = viewFit(aspect);
+      float feather = (24.0 * uDpr) / max(uResolution.y * fit, 1.0);
+      float dSlab = activeSlabFootprint(p);
+      float focusedMask = 1.0 - smoothstep(-0.004, 0.001, dSlab);
+      float rippleMask = 1.0 - smoothstep(-feather, 0.0, dSlab);
+      float mask = mix(focusedMask, rippleMask, smoothstep(0.0, 0.12, uRipple));
 
-      col += lightCol * warmWhite * (0.88 + textureValue * 2.2) * uBeamDim * mask;
+      col += causticRgb * (0.88 + textureValue * 2.2) * uBeamDim * mask;
       return col;
     }
 
@@ -760,8 +476,8 @@
 
       float bottomD = slabDistance(p, center, angle, scale, 1.0);
       float sideD = min(d, bottomD);
-      for (int j = 1; j < 6; j++) {
-        sideD = min(sideD, slabDistance(p, center, angle, scale, float(j) / 6.0));
+      for (int j = 1; j < 4; j++) {
+        sideD = min(sideD, slabDistance(p, center, angle, scale, float(j) / 4.0));
       }
       float aa = 0.85 / uResolution.y;
       float top = 1.0 - smoothstep(-aa, aa, d);
@@ -778,52 +494,60 @@
       else outward = vec2(0.0, sign(q.y));
       vec2 worldOut = rotation(angle) * outward;
 
-      float bevel = exp(min(d, 0.0) / 0.0090);
-      // The table and its caustic are viewed through a clear lens-like slab.
-      vec2 lens = q / CARD_HALF;
-      vec2 bend = vec2(
-        sin(lens.y * 2.4 + 0.35) * 0.0015,
-        sin(lens.x * 2.8 - 0.25) * 0.0018
-      );
-      vec2 refr = (p - center) * -0.045
-                + bend
-                + vec2(0.0008, -0.0018)
-                + uTilt * vec2(0.003, 0.003)
-                - worldOut * bevel * 0.006;
-      vec3 face = tableSurface(p + refr);
-
-      // Absorption through the glass darkens the transmitted light toward the bevel.
-      float absorption = exp(min(d, 0.0) / 0.018);
-      face *= 0.94 - 0.57 * absorption;
-
-      // Narrow reflected strips on otherwise clear glass.
-      float stripeCoord = uv.x * 0.72 + (1.0 - uv.y) * 0.48 - 0.30 - uTilt.x * 0.10 + uTilt.y * 0.06;
-      float stripe = 1.0 - smoothstep(0.018, 0.023, abs(stripeCoord));
-      float stripe2 = 1.0 - smoothstep(0.004, 0.008, abs(stripeCoord - 0.047));
-      face += warmWhite * (stripe * 0.035 + stripe2 * 0.028) * (0.45 + 0.55 * inBeam);
-
       float lighting = 0.42 + 0.58 * inBeam;
-      float upper = 0.5 + 0.5 * outward.y;
-      float outerLine = exp(-abs(d) / (aa * 1.35));
-      float innerLine = exp(-abs(d + 0.0080) / (aa * 1.05));
-      face += warmWhite * (outerLine * (0.10 + 0.20 * upper)
-                         + innerLine * (0.025 + 0.035 * (1.0 - upper))) * lighting;
+      vec3 face = vec3(0.0);
+      if (top > 0.001) {
+        float bevel = exp(min(d, 0.0) / 0.0090);
+        // The table and its caustic are viewed through a clear lens-like slab.
+        vec2 lens = q / CARD_HALF;
+        vec2 bend = vec2(
+          sin(lens.y * 2.4 + 0.35) * 0.0015,
+          sin(lens.x * 2.8 - 0.25) * 0.0018
+        );
+        vec2 refr = (p - center) * -0.042
+                  + bend
+                  + vec2(0.0008, -0.0018)
+                  + uTilt * vec2(0.0025, 0.0025)
+                  - worldOut * bevel * 0.0055;
+        face = tableSurface(p + refr);
 
-      float backLine = exp(-abs(bottomD) / (aa * 1.1));
-      face += warmWhite * backLine * 0.07 * lighting;
+        // Absorption through the glass darkens the transmitted light toward the bevel.
+        float absorption = exp(min(d, 0.0) / 0.018);
+        face *= 0.94 - 0.57 * absorption;
 
-      // Transparent polished side wall.
-      vec3 side = tableSurface(p + vec2(-0.002, 0.006) - worldOut * 0.006);
-      side = side * 0.48 + warmWhite * 0.025 * lighting;
-      float bottomLine = exp(-abs(bottomD) / (aa * 1.25));
-      side += warmWhite * bottomLine * 0.25 * lighting;
-      float facet = exp(-pow((uv.x - 0.13 - uTilt.x * 0.05) / 0.035, 2.0))
-                  + exp(-pow((uv.x - 0.88 - uTilt.x * 0.05) / 0.025, 2.0));
-      side += warmWhite * facet * 0.22 * lighting;
+        // Narrow reflected strips on otherwise clear glass.
+        float stripeCoord = uv.x * 0.72 + (1.0 - uv.y) * 0.48 - 0.30 - uTilt.x * 0.10 + uTilt.y * 0.06;
+        float stripe = 1.0 - smoothstep(0.018, 0.023, abs(stripeCoord));
+        float stripe2 = 1.0 - smoothstep(0.004, 0.008, abs(stripeCoord - 0.047));
+        face += warmWhite * (stripe * 0.035 + stripe2 * 0.028) * (0.45 + 0.55 * inBeam);
 
-      float tiltAmount = clamp(length(uTilt), 0.0, 1.0);
-      face += vec3(0.055, 0.005, -0.015) * outerLine * tiltAmount * 0.5;
-      face += vec3(-0.015, 0.015, 0.065) * innerLine * tiltAmount * 0.5;
+        float upper = 0.5 + 0.5 * outward.y;
+        float outerLine = exp(-abs(d) / (aa * 1.35));
+        float innerLine = exp(-abs(d + 0.0080) / (aa * 1.05));
+        face += warmWhite * (outerLine * (0.10 + 0.20 * upper)
+                           + innerLine * (0.025 + 0.035 * (1.0 - upper))) * lighting;
+
+        float backLine = exp(-abs(bottomD) / (aa * 1.1));
+        face += warmWhite * backLine * 0.07 * lighting;
+
+        float tiltAmount = clamp(length(uTilt), 0.0, 1.0);
+        face += vec3(0.050, 0.008, -0.010) * outerLine * tiltAmount * 0.45;
+        face += vec3(-0.010, 0.006, 0.055) * innerLine * tiltAmount * 0.45;
+        face.g = min(face.g, max(face.r, face.b));
+      }
+
+      vec3 side = vec3(0.0);
+      if (top < 0.999) {
+        // Transparent polished side wall.
+        side = tableSurface(p + vec2(-0.002, 0.006) - worldOut * 0.006);
+        side = side * 0.48 + warmWhite * 0.025 * lighting;
+        float bottomLine = exp(-abs(bottomD) / (aa * 1.25));
+        side += warmWhite * bottomLine * 0.25 * lighting;
+        float facet = exp(-pow((uv.x - 0.13 - uTilt.x * 0.05) / 0.035, 2.0))
+                    + exp(-pow((uv.x - 0.88 - uTilt.x * 0.05) / 0.025, 2.0));
+        side += warmWhite * facet * 0.22 * lighting;
+        side.g = min(side.g, max(side.r, side.b));
+      }
 
       return mix(beneath, mix(side, face, top), whole);
     }
@@ -831,7 +555,7 @@
     void main() {
       vec2 uv = vScreenUv;
       float aspect = uResolution.x / uResolution.y;
-      float fit = min(1.0, aspect / 0.462);
+      float fit = viewFit(aspect);
       vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5) / fit;
       vec3 warmWhite = vec3(0.96, 0.905, 0.815);
       vec3 col = tableSurface(p);
@@ -853,8 +577,12 @@
       float rays = 0.72 + 0.28 * noise2(vec2((p.x-beamCenter)/max(halfW,0.01)*7.0 + 4.0, 1.7));
       float dust = 0.0;
       if (uReduced < 0.5) {
-        vec2 dp = p * vec2(18.0,14.0) + vec2(uTime*0.12,-uTime*0.22);
-        dust = pow(max(noise2(dp)*noise2(dp*2.3-vec2(uTime*0.18,uTime*0.09)),0.0),3.2)*0.22;
+        float ang = uRecLoop > 0.5 ? (uTime / uRecLoop) * 6.2831853 : uTime * 0.45;
+        vec2 drift = uRecLoop > 0.5
+          ? vec2(sin(ang) * 0.24, cos(ang) * 0.24)
+          : vec2(uTime * 0.12, -uTime * 0.22);
+        vec2 dp = p * vec2(18.0, 14.0) + drift;
+        dust = pow(max(noise2(dp) * noise2(dp * 2.3 - drift * 0.75), 0.0), 3.2) * 0.22;
       }
       col += warmWhite * cone * (0.085 * rays + dust) * uBeamDim;
       vec2 sd = (p-source)*vec2(1.0,2.5);
@@ -868,7 +596,7 @@
       col *= 1.0 - 0.30 * shadow;
 
       // At rest only one slab is visible. Neighbours enter from beyond the screen edges.
-      float spacing = max(0.51, 0.5*aspect/fit + CARD_HALF.x + 0.055);
+      float spacing = max(0.54, 0.5 * aspect / fit + CARD_HALF.x + 0.055);
       for(int k=0;k<5;k++){
         float rel=float(k)-uPos;
         float ar=abs(rel);
@@ -981,6 +709,7 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         texturesReady++;
+        fboDirty = true;
       };
       img.src = card.map;
     });
@@ -1009,6 +738,8 @@
       uLift: gl.getUniformLocation(sceneProg, 'uLift'),
       uBeamDim: gl.getUniformLocation(sceneProg, 'uBeamDim'),
       uReduced: gl.getUniformLocation(sceneProg, 'uReduced'),
+      uDpr: gl.getUniformLocation(sceneProg, 'uDpr'),
+      uRecLoop: gl.getUniformLocation(sceneProg, 'uRecLoop'),
     };
 
     // ========================
@@ -1048,7 +779,7 @@
       defaultLabel.textContent = isDef ? 'Default card' : 'Set as default';
     }
 
-    defaultBadge.addEventListener('click', () => {
+    on(defaultBadge, 'click', () => {
       state.defaultIdx = state.activeIdx;
       updateChrome(state.activeIdx);
     });
@@ -1064,7 +795,7 @@
     }
 
     // Pointer interaction: horizontal drag switches cards, vertical drag tilts the light/card
-    phone.addEventListener('pointerdown', (e) => {
+    on(phone, 'pointerdown', (e) => {
       if (e.target.closest('button')) return;
       state.dragging = true;
       state.pointerId = e.pointerId;
@@ -1078,7 +809,7 @@
       phone.setPointerCapture(e.pointerId);
     });
 
-    phone.addEventListener('pointermove', (e) => {
+    on(phone, 'pointermove', (e) => {
       const rect = phone.getBoundingClientRect();
       if (!state.dragging) {
         // Subtle desktop hover tilt (light follows pointer gently)
@@ -1141,9 +872,9 @@
       updateChrome(snap);
     }
 
-    phone.addEventListener('pointerup', endDrag);
-    phone.addEventListener('pointercancel', endDrag);
-    phone.addEventListener('pointerleave', () => {
+    on(phone, 'pointerup', endDrag);
+    on(phone, 'pointercancel', endDrag);
+    on(phone, 'pointerleave', () => {
       if (!state.dragging) {
         state.targetTiltX = 0;
         state.targetTiltY = 0;
@@ -1151,7 +882,7 @@
     });
 
     // Keyboard navigation
-    phone.addEventListener('keydown', (e) => {
+    on(phone, 'keydown', (e) => {
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         goTo(state.target + 1);
@@ -1161,15 +892,37 @@
       }
     });
 
-    // Mobile device orientation tilt (if available without permission prompt)
-    window.addEventListener('deviceorientation', (e) => {
+    // Mobile device orientation tilt (iOS permission requested on first tap)
+    let orientationAttached = false;
+    let orientationRequested = false;
+    function onDeviceOrientation(e) {
       if (state.dragging || reducedMotion) return;
       if (e.gamma == null || e.beta == null) return;
       const gx = Math.max(-1, Math.min(1, e.gamma / 28));
       const gy = Math.max(-1, Math.min(1, (e.beta - 42) / 28));
       state.targetTiltX = gx * 0.65;
       state.targetTiltY = -gy * 0.65;
-    });
+    }
+    function attachOrientation() {
+      if (orientationAttached) return;
+      orientationAttached = true;
+      on(window, 'deviceorientation', onDeviceOrientation);
+    }
+    function requestOrientationOnTap() {
+      if (orientationRequested) return;
+      orientationRequested = true;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then((res) => { if (res === 'granted') attachOrientation(); })
+          .catch(() => {});
+      } else {
+        attachOrientation();
+      }
+    }
+    if (typeof DeviceOrientationEvent === 'undefined' || typeof DeviceOrientationEvent.requestPermission !== 'function') {
+      attachOrientation();
+    }
+    on(phone, 'pointerdown', requestOrientationOnTap, { passive: true });
 
     // Resize canvas cleanly (DPR capped at 2)
     function resize() {
@@ -1182,17 +935,181 @@
         canvas.height = h;
       }
     }
-    window.addEventListener('resize', resize);
+    on(window, 'resize', resize); const ro = new ResizeObserver(resize); ro.observe(phone); offs.push(() => ro.disconnect());
     resize();
 
     // ========================
     // Render Loop
     // ========================
+    const REC_LOOP = 7.5;
+    let recManual = false;
+    let recClock = 0;
+    let fboDirty = true;
+    let lastFboKey = '';
+
+    function smoother01(x) {
+      const k = Math.max(0, Math.min(1, x));
+      return k * k * k * (k * (k * 6 - 15) + 10);
+    }
+
+    // Seamless 7.5s recording timeline: frame 0 is freshly focused Card 0 (•••• 4821 OBSIDIAN),
+    // gentle tilt, switch to Card 1 (7390 ATELIER) through masked ripple, opposite tilt,
+    // switch back to Card 0, settling to exact frame-0 state at t = 7.5.
+    function applyRecTimeline(tRaw) {
+      const t = ((tRaw % REC_LOOP) + REC_LOOP) % REC_LOOP;
+      let pos = 0;
+      let tx = 0;
+      let ty = 0;
+
+      if (t < 0.55) {
+        pos = 0;
+      } else if (t < 2.15) {
+        const u = (t - 0.55) / 1.60;
+        const env = Math.sin(u * Math.PI);
+        tx = Math.sin(u * Math.PI * 2.0) * 0.58 * env;
+        ty = Math.sin(u * Math.PI) * 0.44;
+      } else if (t < 3.55) {
+        pos = smoother01((t - 2.15) / 1.40);
+        const u = (t - 2.15) / 1.40;
+        tx = Math.sin(u * Math.PI) * 0.22;
+        ty = Math.sin(u * Math.PI) * 0.10;
+      } else if (t < 4.95) {
+        pos = 1;
+        const u = (t - 3.55) / 1.40;
+        const env = Math.sin(u * Math.PI);
+        tx = -Math.sin(u * Math.PI * 2.0) * 0.52 * env;
+        ty = Math.sin(u * Math.PI) * 0.36;
+      } else if (t < 6.45) {
+        pos = 1 - smoother01((t - 4.95) / 1.50);
+        const u = (t - 4.95) / 1.50;
+        tx = -Math.sin(u * Math.PI) * 0.20;
+        ty = Math.sin(u * Math.PI) * 0.08;
+      } else {
+        pos = 0;
+      }
+
+      state.pos = pos;
+      state.target = Math.round(pos);
+      state.vel = 0;
+      state.tiltX = tx;
+      state.targetTiltX = tx;
+      state.tiltVX = 0;
+      state.tiltY = ty;
+      state.targetTiltY = ty;
+      state.tiltVY = 0;
+      state.manualIntro = 1.0;
+      state.introProgress = 1.0;
+      state.simTime = t;
+      updateChrome(state.target);
+    }
+
+    if (isRec || isCard || isOg) {
+      applyRecTimeline(0);
+    }
+
     let prevNow = performance.now();
 
-    function renderFrame(now) {
+    function drawScene() {
+
+      // Compute active card pair & optical transition ripple
+      const maxIdx = PARAMS.cards.length - 1;
+      const clampedPos = Math.max(0, Math.min(maxIdx, state.pos));
+      const idxA = Math.floor(clampedPos);
+      const idxB = Math.min(maxIdx, idxA + 1);
+      const frac = clampedPos - idxA;
+
+      // Smooth S-curve for card blend, sine bell for water-ripple dissolution
+      const blend = frac * frac * (3.0 - 2.0 * frac);
+      const switchRipple = Math.sin(frac * Math.PI);
+      const introEase = 1.0 - Math.pow(1.0 - state.introProgress, 3.0);
+      const introRipple = 1.0 - introEase;
+      const ripple = Math.max(switchRipple, introRipple);
+      const lift = switchRipple * 0.85 + introRipple * 0.45;
+      const beamDim = 1.0 - switchRipple * 0.08;
+
+      // ---- Pass 1: Render Real-Time Refracted Caustics into FBO (cached when settled) ----
+      const fboKey = ripple > 0.0005
+        ? 'dyn'
+        : idxA + ':' + idxB + ':' + blend.toFixed(4) + ':' + lift.toFixed(4);
+      if (fboDirty || fboKey === 'dyn' || fboKey !== lastFboKey) {
+        fboDirty = false;
+        lastFboKey = fboKey;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, causticFbo);
+        gl.viewport(0, 0, PARAMS.fboWidth, PARAMS.fboHeight);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE);
+
+        gl.useProgram(causticProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
+        gl.uniform1i(cLoc.uMapA, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
+        gl.uniform1i(cLoc.uMapB, 1);
+
+        gl.uniform1f(cLoc.uBlend, blend);
+        gl.uniform1f(cLoc.uRipple, ripple);
+        gl.uniform1f(cLoc.uTime, state.simTime);
+        gl.uniform2f(cLoc.uDispScale, PARAMS.dispScaleU, PARAMS.dispScaleV);
+        gl.uniform2f(cLoc.uTilt, state.tiltX, state.tiltY);
+        gl.uniform1f(cLoc.uFocusLift, lift);
+
+        gl.bindVertexArray(meshVao);
+        gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0, 1);
+      }
+
+      // ---- Pass 2: Composite Full Scene ----
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.disable(gl.BLEND);
+
+      gl.useProgram(sceneProg);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, causticTex);
+      gl.uniform1i(sLoc.uCausticTex, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
+      gl.uniform1i(sLoc.uMapA, 1);
+
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
+      gl.uniform1i(sLoc.uMapB, 2);
+
+      gl.uniform2f(sLoc.uResolution, canvas.width, canvas.height);
+      gl.uniform1f(sLoc.uTime, state.simTime);
+      gl.uniform1f(sLoc.uPos, state.pos);
+      gl.uniform1f(sLoc.uBlend, blend);
+      gl.uniform1f(sLoc.uRipple, ripple);
+      gl.uniform2f(sLoc.uTilt, state.tiltX, state.tiltY);
+      gl.uniform1f(sLoc.uLift, lift);
+      gl.uniform1f(sLoc.uBeamDim, beamDim);
+      gl.uniform1f(sLoc.uReduced, reducedMotion ? 1.0 : 0.0);
+      gl.uniform1f(sLoc.uDpr, Math.min(window.devicePixelRatio || 1, PARAMS.maxDpr));
+      gl.uniform1f(sLoc.uRecLoop, isRec ? REC_LOOP : 0.0);
+
+      gl.bindVertexArray(emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    function renderFrame(now) { if (disposed) return;
       const dt = Math.min(0.033, Math.max(0.001, (now - prevNow) / 1000));
       prevNow = now;
+
+      if (isRec) {
+        if (!recManual) {
+          recClock = (recClock + dt) % REC_LOOP;
+          applyRecTimeline(recClock);
+        }
+        drawScene();
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+
       if (!reducedMotion) state.simTime += dt;
 
       // First-second intro: chaotic water caustics converge into crisp •••• 4821
@@ -1224,89 +1141,15 @@
         state.tiltY += state.tiltVY * dt;
       }
 
-      // Compute active card pair & optical transition ripple
-      const maxIdx = PARAMS.cards.length - 1;
-      const clampedPos = Math.max(0, Math.min(maxIdx, state.pos));
-      const idxA = Math.floor(clampedPos);
-      const idxB = Math.min(maxIdx, idxA + 1);
-      const frac = clampedPos - idxA;
-
-      // Smooth S-curve for card blend, sine bell for water-ripple dissolution
-      const blend = frac * frac * (3.0 - 2.0 * frac);
-      const switchRipple = Math.sin(frac * Math.PI);
-      const introEase = 1.0 - Math.pow(1.0 - state.introProgress, 3.0);
-      const introRipple = 1.0 - introEase;
-      const ripple = Math.max(switchRipple, introRipple);
-      const lift = switchRipple * 0.85 + introRipple * 0.45;
-      const beamDim = 1.0 - switchRipple * 0.08;
-
-      // ---- Pass 1: Render Real-Time Refracted Caustics into FBO ----
-      gl.bindFramebuffer(gl.FRAMEBUFFER, causticFbo);
-      gl.viewport(0, 0, PARAMS.fboWidth, PARAMS.fboHeight);
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.disable(gl.CULL_FACE);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
-
-      gl.useProgram(causticProg);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
-      gl.uniform1i(cLoc.uMapA, 0);
-
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
-      gl.uniform1i(cLoc.uMapB, 1);
-
-      gl.uniform1f(cLoc.uBlend, blend);
-      gl.uniform1f(cLoc.uRipple, ripple);
-      gl.uniform1f(cLoc.uTime, state.simTime);
-      gl.uniform2f(cLoc.uDispScale, PARAMS.dispScaleU, PARAMS.dispScaleV);
-      gl.uniform2f(cLoc.uTilt, state.tiltX, state.tiltY);
-      gl.uniform1f(cLoc.uFocusLift, lift);
-
-      gl.bindVertexArray(meshVao);
-      gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0, 1);
-
-      // ---- Pass 2: Composite Full Scene ----
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.disable(gl.BLEND);
-
-      gl.useProgram(sceneProg);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, causticTex);
-      gl.uniform1i(sLoc.uCausticTex, 0);
-
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
-      gl.uniform1i(sLoc.uMapA, 1);
-
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
-      gl.uniform1i(sLoc.uMapB, 2);
-
-      gl.uniform2f(sLoc.uResolution, canvas.width, canvas.height);
-      gl.uniform1f(sLoc.uTime, state.simTime);
-      gl.uniform1f(sLoc.uPos, state.pos);
-      gl.uniform1f(sLoc.uBlend, blend);
-      gl.uniform1f(sLoc.uRipple, ripple);
-      gl.uniform2f(sLoc.uTilt, state.tiltX, state.tiltY);
-      gl.uniform1f(sLoc.uLift, lift);
-      gl.uniform1f(sLoc.uBeamDim, beamDim);
-      gl.uniform1f(sLoc.uReduced, reducedMotion ? 1.0 : 0.0);
-
-      gl.bindVertexArray(emptyVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-      requestAnimationFrame(renderFrame);
+      drawScene();
+      rafId = requestAnimationFrame(renderFrame);
     }
 
     updateChrome(0);
-    requestAnimationFrame(renderFrame);
+    rafId = requestAnimationFrame(renderFrame);
 
     // Deterministic QA handle
-    window.__caustic = {
+    const api = {
       getState: () => ({
         pos: state.pos,
         target: state.target,
@@ -1334,9 +1177,85 @@
         state.introProgress = v;
       },
       goTo,
+      setRecTime: (t) => {
+        recManual = true;
+        recClock = Math.max(0, Number(t) || 0);
+        applyRecTimeline(recClock);
+        fboDirty = true;
+        drawScene();
+      },
+      setDemoTime: (t) => {
+        recManual = true;
+        recClock = Math.max(0, Number(t) || 0);
+        applyRecTimeline(recClock);
+        fboDirty = true;
+        drawScene();
+      },
     };
-  })();
-  </script>
-  <script defer src="/_vercel/insights/script.js"></script>
-</body>
-</html>
+    if (options.exposeGlobals) { window.setRecTime = api.setRecTime; window.setDemoTime = api.setDemoTime; window.__caustic = api; }
+  
+  return () => {
+    disposed = true;
+    cancelAnimationFrame(rafId);
+    offs.forEach((fn) => fn());
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  };
+}
+
+export default function Caustic({ mapsBase = '/032-caustic/maps', rec = false } = {}) {
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const cleanup = mountCaustic(root, { mapsBase, query: rec ? '?rec' : '', exposeGlobals: true });
+    return () => { if (cleanup) cleanup(); };
+  }, [mapsBase, rec]);
+
+  return (
+    <div ref={rootRef} className="cs-root">
+      <style>{CSS}</style>
+      <div className="grain" aria-hidden="true" />
+      <header className="site-bar">
+        <div className="piece-mark">
+          <span className="no">032</span>
+          <span className="name">Caustic</span>
+        </div>
+        <nav className="links" aria-label="Piece navigation">
+          <a href="/">Index</a>
+        </nav>
+      </header>
+      <main id="app">
+        <section
+          className="phone"
+          tabIndex={0}
+          role="region"
+          aria-label="Glass wallet cards — drag to switch, tilt to focus"
+        >
+          <canvas className="stage" />
+          <div className="wallet-top">
+            <span className="wallet-title">Wallet</span>
+            <span className="wallet-count">01 / 05</span>
+          </div>
+          <button className="default-badge" type="button" aria-label="Set active card as default payment method">
+            <span className="dot-wrap" aria-hidden="true">
+              <span className="dot-glow" />
+              <span className="dot" />
+            </span>
+            <span className="default-label">Default card</span>
+          </button>
+          <div className="wallet-bottom">
+            <div className="dots" role="tablist" aria-label="Cards">
+              <button type="button" aria-label="Card 1: 4821 Obsidian" aria-current="true" />
+              <button type="button" aria-label="Card 2: 7390 Atelier" />
+              <button type="button" aria-label="Card 3: 2046 Solstice" />
+              <button type="button" aria-label="Card 4: 9154 Meridian" />
+              <button type="button" aria-label="Card 5: 6408 Nocturne" />
+            </div>
+            <div className="hint">Drag to switch · tilt to focus</div>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,15 @@
+{
+  "id": "032-caustic",
+  "number": "032",
+  "title": "Caustic",
+  "subtitle": "A glass card that writes its number in light.",
+  "subtitle_zh": "用光在桌上聚出卡号的玻璃卡。",
+  "date": "2027-01-05",
+  "tags": [
+    "caustics",
+    "optics",
+    "glass",
+    "wallet",
+    "webgl2"
+  ]
+}
