@@ -284,6 +284,7 @@ function mountCaustic(root, options = {}) {
     uniform float uRecLoop;    // >0 when in ?rec periodic loop (7.5s)
     uniform float uCardX[5];   // horizontal offset of each slab from the beam centre
     uniform float uParallax;   // table-pattern shift relative to the glass, scene units
+    uniform vec2 uDotLayout;   // x: boundary before digits, y: rightmost original dot center
 
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -402,6 +403,90 @@ function mountCaustic(root, options = {}) {
       return mix(focusedTone(irr), rippleTone(irr), smoothstep(0.05, 0.85, uRipple));
     }
 
+    float digitTone(float irr) {
+      float focused = focusedTone(irr);
+      float cover = smoothstep(0.85, 1.85, irr);
+      // Clean, even fill with brighter contour and filament light.
+      float filament = smoothstep(3.35, 5.65, irr);
+      float digit = cover * mix(0.613, 1.028, filament);
+      return mix(digit, rippleTone(irr), smoothstep(0.05, 0.85, uRipple));
+    }
+
+    float dotCoverage = 0.0;
+
+    vec2 dotAnchorFromProjection(vec2 imageUv) {
+      vec2 t = (vec2(imageUv.x, 1.0 - imageUv.y) - 0.5) * 2.0 * PROJ_HALF;
+      t.x -= uTilt.y * t.y * 0.035;
+      t.y *= 1.0 - uTilt.y * 0.045;
+      vec2 cc = beamCardCenter();
+      vec2 pc = projectionCenter();
+      vec2 pt = pc;
+      for (int i = 0; i < 6; i++) {
+        float tp = 1.0 + (pt.y - cc.y) * (0.40 + uTilt.y * 0.10)
+                       + (pt.x - cc.x) * (0.03 + uTilt.x * 0.07);
+        pt = pc + rotation(baseAngle()) * (t / tp) * (1.0 + uLift * 0.025);
+      }
+      return pt + uTilt * uParallax;
+    }
+
+    float computeDotCoverage(vec2 screenP) {
+      // 10 px diameter and 6 px clear spacing at the 1920x1080 reference scale.
+      float unit = 1.0 / (1080.0 * 1.48);
+      vec2 target = dotAnchorFromProjection(vec2(uDotLayout.y, 0.621875));
+      vec2 cc = beamCardCenter();
+      float nearest = 10.0;
+      vec2 center = cc;
+      for (int k = 0; k < 5; k++) {
+        float ox = uCardX[k];
+        if (abs(ox) < nearest) {
+          nearest = abs(ox);
+          float liftY = sin(clamp(abs(ox) / 0.55, 0.0, 1.0) * 3.14159265) * 0.010;
+          center = cc + vec2(ox, liftY);
+        }
+      }
+
+      vec2 anchor = target;
+      for (int i = 0; i < 5; i++) {
+        vec2 lens = cardLocal(anchor, center, baseAngle(), 1.0) / CARD_HALF;
+        vec2 bend = vec2(sin(lens.y * 2.4 + 0.35) * 0.0015,
+                         sin(lens.x * 2.8 - 0.25) * 0.0018);
+        vec2 refr = (anchor - center) * -0.042 + bend
+                  + vec2(0.0008, -0.0018) + uTilt * vec2(0.0025, 0.0025);
+        anchor = target - refr;
+      }
+      if (distance(screenP, anchor) > 90.0 * unit) return 0.0;
+
+      vec2 direction = rotation(baseAngle()) * vec2(1.0, 0.0);
+      float fit = viewFit(uResolution.x / uResolution.y);
+      float pixel = 1.0 / max(uResolution.y * fit, 1.0);
+      float coverage = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 c = anchor - direction * float(i) * 16.0 * unit;
+        float dist = distance(screenP, c);
+        coverage = max(coverage, clamp((5.0 * unit - dist) / pixel + 0.5, 0.0, 1.0));
+      }
+      return coverage;
+    }
+
+    vec3 focusedComposite(vec2 f) {
+      if (f.x <= 0.0 || f.x >= 1.0 || f.y <= 0.0 || f.y >= 1.0) return vec3(0.0);
+      float irr = texture(uCausticTex, f).g * 6.2;
+      vec2 uv = (f - 0.5) / 0.92 + 0.5;
+      uv.y = 1.0 - uv.y;
+      float digits = smoothstep(uDotLayout.x - 0.003, uDotLayout.x + 0.003, uv.x)
+                   * smoothstep(0.43, 0.46, uv.y)
+                   * (1.0 - smoothstep(0.79, 0.82, uv.y));
+      float oldDots = (1.0 - smoothstep(uDotLayout.x - 0.003, uDotLayout.x + 0.003, uv.x))
+                    * smoothstep(0.52, 0.55, uv.y)
+                    * (1.0 - smoothstep(0.695, 0.725, uv.y));
+      float rippleWeight = smoothstep(0.05, 0.85, uRipple);
+      float original = toneCaustic(irr);
+      float value = mix(original, digitTone(irr), digits);
+      value = mix(value, value * rippleWeight, oldDots);
+      value = mix(value, max(value, 0.86 * dotCoverage), (1.0 - rippleWeight));
+      return vec3(value);
+    }
+
     vec3 tableSurface(vec2 p) {
       vec3 warmWhite = vec3(0.96, 0.905, 0.815);
       vec3 tableBase = vec3(0.078, 0.071, 0.063);
@@ -427,7 +512,7 @@ function mountCaustic(root, options = {}) {
       vec2 projUv = q / PROJ_HALF * 0.5 + 0.5;
       vec2 fboUv = (projUv - 0.5) * 0.92 + 0.5;
 
-      float light = toneCaustic(causticAt(fboUv));
+      float light = focusedComposite(fboUv).x;
       vec3 lightCol = vec3(light);
 
       vec3 causticRgb = lightCol * warmWhite;
@@ -436,8 +521,8 @@ function mountCaustic(root, options = {}) {
         // Half-strength color separation, only at light contours while tilted (zero green cast).
         vec2 dir = normalize(uTilt + vec2(0.0001));
         vec2 off = dir * vec2(0.0024, 0.0030) * tiltAmount;
-        float lr = toneCaustic(causticAt(fboUv - off));
-        float lb = toneCaustic(causticAt(fboUv + off));
+        float lr = focusedComposite(fboUv - off).x;
+        float lb = focusedComposite(fboUv + off).x;
         float disp = clamp((lr - lb) * 0.65, -0.5, 0.5);
         float baseL = light * 0.60 + 0.5 * (lr + lb) * 0.40;
         causticRgb = baseL * warmWhite + disp * vec3(0.36, 0.03, -0.38) * baseL;
@@ -560,6 +645,7 @@ function mountCaustic(root, options = {}) {
       float fit = viewFit(aspect);
       vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5) / fit;
       vec3 warmWhite = vec3(0.96, 0.905, 0.815);
+      dotCoverage = computeDotCoverage(p);
       vec3 col = tableSurface(p);
 
       vec2 cc = beamCardCenter();
@@ -746,6 +832,7 @@ function mountCaustic(root, options = {}) {
       uRecLoop: gl.getUniformLocation(sceneProg, 'uRecLoop'),
       uCardX: gl.getUniformLocation(sceneProg, 'uCardX[0]'),
       uParallax: gl.getUniformLocation(sceneProg, 'uParallax'),
+      uDotLayout: gl.getUniformLocation(sceneProg, 'uDotLayout'),
     };
 
     // ========================
@@ -1209,6 +1296,20 @@ function mountCaustic(root, options = {}) {
       gl.uniform1f(sLoc.uDpr, Math.min(window.devicePixelRatio || 1, PARAMS.maxDpr));
       gl.uniform1f(sLoc.uRecLoop, isRec ? REC_LOOP : 0.0);
       gl.uniform1fv(sLoc.uCardX, visual.xs);
+      {
+        const layouts = [
+          [0.24963, 0.21447],
+          [0.24163, 0.20647],
+          [0.23598, 0.20082],
+          [0.25209, 0.21693],
+          [0.23522, 0.20006]
+        ];
+        const la = layouts[visual.from];
+        const lb = layouts[visual.to];
+        gl.uniform2f(sLoc.uDotLayout,
+          la[0] + (lb[0] - la[0]) * blend,
+          la[1] + (lb[1] - la[1]) * blend);
+      }
       {
         const dpr = Math.min(window.devicePixelRatio || 1, PARAMS.maxDpr);
         const aspect = canvas.width / Math.max(1, canvas.height);
