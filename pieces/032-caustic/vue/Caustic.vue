@@ -1645,7 +1645,7 @@ onUnmounted(() => {
     .cs-root.ogframe .default-badge { display: none; }
 
     .cs-root.poster .hint { display: none; }
-    .cs-root.rec .hint { opacity: 0.72; }
+    .cs-root.rec .hint { display: none; }
     .cs-root.rec .default-badge { bottom: clamp(54px, 11.5vh, 132px); }
     .cs-root.rec .wallet-bottom { bottom: clamp(14px, 3.6vh, 42px); gap: clamp(6px, 1.6vh, 18px); }
     @media (min-width: 900px) and (min-height: 800px) {
