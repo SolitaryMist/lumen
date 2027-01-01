@@ -143,6 +143,37 @@
       }
     }
 
+    body.rec .site-bar,
+    body.card .site-bar,
+    body.og .site-bar,
+    body.rec .hint,
+    body.card .hint,
+    body.og .hint { display: none; }
+
+    body.rec .phone-frame,
+    body.card .phone-frame,
+    body.og .phone-frame {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+      border: 0;
+      box-shadow: none;
+    }
+
+    body.og .app-head,
+    body.og .bottom-ui { display: none; }
+    body.og .shadow-meta { right: 44px; bottom: 56px; }
+    body.card .shadow-meta { right: 32px; bottom: 170px; }
+    @media (min-width: 900px) {
+      body.rec .app-head { padding: 34px 44px 0; }
+      body.rec .app-label, body.rec .app-count { font-size: 16px; }
+      body.rec .shadow-meta { right: 48px; bottom: 92px; transform-origin: right bottom; transform: scale(1.22); }
+      body.rec .bottom-ui { padding-bottom: 36px; gap: 14px; }
+      body.rec .artist-caption { font-size: 16px; height: 22px; }
+      body.rec .dot-pip { width: 8px; height: 8px; }
+      body.rec .dot-btn.is-active .dot-pip { width: 24px; }
+    }
+
     #gl {
       position: absolute;
       inset: 0;
@@ -344,7 +375,7 @@
       <div class="bottom-ui">
         <div class="artist-caption" id="artistCaption">Halden Grey</div>
         <div class="dots" id="dots" role="tablist" aria-label="Select artist"></div>
-        <div class="hint" id="hint">Drag horizontally to orbit the lamp</div>
+        <div class="hint" id="hint">Drag to rotate the lamp · aim to read the name</div>
       </div>
 
       <div class="sr-only" aria-live="polite" id="liveRegion"></div>
@@ -364,6 +395,7 @@
       { id: "kite",    lines: ["KITE &", "LUMEN"],   name: "Kite & Lumen", tracks: 11, portrait: 4, chord: [261.63, 329.63, 392] }
     ];
 
+    const isNarrow = Math.min(window.innerWidth || 390, window.innerHeight || 844) <= 500;
     const CFG = {
       wallZ: -3.0,
       tableY: -1.26,
@@ -374,8 +406,13 @@
       stepAngleDeg: 16.5,
       springK: 260,
       springC: 26,
+      camSpringK: 180,
+      camSpringC: 24,
+      camPosFollow: 0.62,
+      camTargetFollow: 0.35,
+      focusMs: 80,
       detentMs: 120,
-      shadowMapSize: 2048,
+      shadowMapSize: isNarrow ? 1536 : 2048,
       maxDpr: 2,
       plateGauge: 0.0075
     };
@@ -1040,12 +1077,14 @@
         // Wide bent ribbons, built along this sculpture's design-lamp rays.
         // Their aligned shadows sit outside the light pool; between snaps they
         // sweep across the pool. They cast, unlike the earlier support strips.
-        const ribbonDepth = 0.112;
+        const ribbonDepth = 0.110;
         const ribbonSpecs = [
-          [-2.35, -0.15, 2.15, 0.95, 0.10],
-          [ 2.35, -0.10, 2.10, 1.00, -0.08],
-                    [-2.28, 0.20, 1.90, 0.85, 0.14],
-          [ 2.75, 0.25, 1.85, 0.88, -0.12]
+          [-2.36, -0.70, 2.95, 1.16,  0.06],
+          [ 2.36, -0.70, 2.95, 1.16, -0.06],
+          [-2.42, -0.55, 2.75, 1.12,  0.09],
+          [ 2.42, -0.55, 2.75, 1.12, -0.09],
+          [-2.28, -0.74, 1.55, 0.98,  0.05],
+          [ 2.28, -0.74, 1.55, 0.98, -0.05]
         ];
         ribbonSpecs.forEach((spec, ri) => {
           const [cx, y0, len, wid, lean] = spec;
@@ -1055,8 +1094,8 @@
           for (let k = 0; k <= segs; k++) {
             const u = k / segs;
             const y = y0 + len * u;
-            const x = cx + lean * Math.sin(u * Math.PI) + 0.08 * Math.sin(u * Math.PI * 2 + ri);
-            const hw = wid * 0.5 * (0.72 + 0.28 * Math.sin(u * Math.PI));
+            const x = cx + lean * Math.sin(u * Math.PI) + 0.06 * Math.sin(u * Math.PI * 2 + ri);
+            const hw = wid * 0.5 * (0.86 + 0.14 * Math.sin(u * Math.PI));
             ptsL.push([x - hw, y]);
             ptsR.push([x + hw, y]);
           }
@@ -1065,7 +1104,7 @@
             tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
             tris.push([a[0], a[1], c[0], c[1], d[0], d[1]]);
           }
-          const anchor = extrudeDecorRibbon(casters, tris, L, ribbonDepth + (ri % 3) * 0.006, idx * 11 + ri);
+          const anchor = extrudeDecorRibbon(casters, tris, L, ribbonDepth, idx * 11 + ri);
           if (anchor) anchors.push(anchor);
         });
 
@@ -1329,11 +1368,12 @@
       "  float rot = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;",
       "  float cr = cos(rot), sr = sin(rot);",
       "  mat2 rotM = mat2(cr, -sr, sr, cr);",
-      "  float searchRadius = mix(0.0075, 0.0038, alignFactor);",
+      "  float focus = smoothstep(0.0, 1.0, alignFactor);",
+      "  float searchRadius = mix(0.0082, 0.0036, focus);",
       "  float blockerSum = 0.0;",
       "  float blockerCount = 0.0;",
-      "  for (int i = 0; i < 12; i++) {",
-      "    vec2 off = (rotM * POISSON[i]) * searchRadius;",
+      "  for (int i = 0; i < 8; i++) {",
+      "    vec2 off = (rotM * POISSON[i * 2]) * searchRadius;",
       "    float d = texture(uShadowMap, proj.xy + off).r;",
       "    if (d < currentDepth) {",
       "      blockerSum += d;",
@@ -1343,16 +1383,16 @@
       "  if (blockerCount < 0.5) return 1.0;",
       "  float avgBlocker = blockerSum / blockerCount;",
       "  float ratio = clamp((currentDepth - avgBlocker) / max(avgBlocker, 0.05), 0.0, 1.0);",
-      "  float minR = mix(0.0024, 0.00125, alignFactor);",
-      "  float maxR = mix(0.0078, 0.00320, alignFactor);",
+      "  float minR = mix(0.0028, 0.00125, focus);",
+      "  float maxR = mix(0.0084, 0.00320, focus);",
       "  float filterRadius = mix(minR, maxR, smoothstep(0.02, 0.35, ratio));",
       "  float lit = 0.0;",
-      "  for (int i = 0; i < 16; i++) {",
+      "  for (int i = 0; i < 12; i++) {",
       "    vec2 off = (rotM * POISSON[i]) * filterRadius;",
       "    float d = texture(uShadowMap, proj.xy + off).r;",
       "    lit += step(currentDepth, d);",
       "  }",
-      "  return lit / 16.0;",
+      "  return lit / 12.0;",
       "}",
       "void main() {",
       "  vec3 N = normalize(vNorm);",
@@ -1377,7 +1417,7 @@
       "    vec2 rel = vWorldPos.xy - vec2(0.0, 0.96);",
       "    float ovalD = length(vec2(rel.x / 1.42, rel.y / 1.10));",
       "    float softOval = 1.0 - smoothstep(0.62, 1.08, ovalD);",
-      "    float pool = spot * mix(0.45, 1.0, softOval);",
+      "    float pool = spot * mix(0.18, 1.0, softOval);",
       "    float shadow = pcssShadow(vLightSpace, uAlignment);",
       "    float ndl = max(dot(N, L), 0.0);",
       "    // Luminous warm plaster pool vs deep velvety shadow",
@@ -1614,6 +1654,13 @@
     let audioCtx = null;
     let lockedParamPos = false;
 
+    const isRec = params.has("rec");
+    const isCard = params.has("card");
+    const isOg = params.has("og");
+    if (isRec) document.body.classList.add("rec");
+    if (isCard) document.body.classList.add("card");
+    if (isOg) document.body.classList.add("og");
+
     if (paramPos !== null && !Number.isNaN(paramPos)) {
       lampPosVal = Math.max(-0.4, Math.min(4.4, paramPos));
       targetIdx = Math.max(0, Math.min(4, Math.round(lampPosVal)));
@@ -1621,6 +1668,10 @@
     } else if (paramIdx !== null && !Number.isNaN(paramIdx)) {
       targetIdx = Math.max(0, Math.min(4, paramIdx));
       lampPosVal = targetIdx;
+    } else if (isRec || isCard || isOg) {
+      targetIdx = isOg ? 2 : 0;
+      lampPosVal = targetIdx;
+      lampVel = 0;
     } else if (!REDUCED) {
       lampPosVal = -0.16;
       lampVel = 0.85;
@@ -1763,6 +1814,59 @@
     window.addEventListener("resize", resize);
     resize();
 
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function quintic(u) {
+      const t = Math.max(0, Math.min(1, u));
+      return t * t * t * (t * (t * 6 - 15) + 10);
+    }
+
+    // Camera horizontal spring (stiffness 180, damping 24) tracking lamp X
+    let camSpringX = lampPosForPos(lampPosVal)[0];
+    let camSpringV = 0;
+    // Focus sharpness (0 = soft penumbra, 1 = crisp resolved shadow) ramps over 80ms before alignment
+    let focusVal = (lockedParamPos || paramIdx !== null || isRec || isCard || isOg || REDUCED)
+      ? smoothstep(0.22, 0.0, Math.abs(lampPosVal - Math.max(0, Math.min(4, Math.round(lampPosVal)))))
+      : 0.0;
+    let lastShadowPos = NaN;
+
+    // Seamless 7.5s recording loop (?rec)
+    // Frame 0 (t = 0): Halden Grey resolved and sharp (never mid-fade or mid-switch).
+    const REC_LOOP = 7.5;
+    let manualRec = false;
+    let recClockStart = performance.now();
+
+    function evalRecPosOnly(tRaw) {
+      const t = ((tRaw % REC_LOOP) + REC_LOOP) % REC_LOOP;
+      if (t < 0.90) return 0;
+      if (t < 2.15) return quintic((t - 0.90) / 1.25);
+      if (t < 2.95) return 1;
+      if (t < 4.20) return 1 + quintic((t - 2.95) / 1.25);
+      if (t < 5.05) return 2;
+      if (t < 6.85) return 2 * (1 - quintic((t - 5.05) / 1.80));
+      return 0;
+    }
+
+    function evalRecState(tRaw) {
+      const t = ((tRaw % REC_LOOP) + REC_LOOP) % REC_LOOP;
+      const pos = evalRecPosOnly(t);
+      const nearest = Math.max(0, Math.min(4, Math.round(pos)));
+      const err = Math.abs(pos - nearest);
+      let focus = smoothstep(0.20, 0.0, err);
+      const arrivals = [2.15, 4.20, 6.85];
+      for (const arr of arrivals) {
+        if (t >= arr - 0.08 && t <= arr) {
+          focus = Math.min(focus, smoothstep(arr - 0.08, arr, t));
+        }
+      }
+      const lagPos = (t < 0.90 || t >= 6.95) ? pos : evalRecPosOnly(t - 0.045);
+      const camX = lampPosForPos(lagPos)[0];
+      return { pos, focus, camX };
+    }
+
     function syncUI(nearestIdx, alignment) {
       if (nearestIdx !== lastActiveIdx) {
         lastActiveIdx = nearestIdx;
@@ -1788,28 +1892,7 @@
       artistCaptionEl.style.opacity = String(0.32 + 0.56 * alignment);
     }
 
-    let lastTime = performance.now();
-
-    function render(now) {
-      const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
-
-      if (!dragging && !lockedParamPos && !REDUCED) {
-        const force = -CFG.springK * (lampPosVal - targetIdx) - CFG.springC * lampVel;
-        lampVel += force * dt;
-        lampPosVal += lampVel * dt;
-        if (Math.abs(lampPosVal - targetIdx) < 0.0005 && Math.abs(lampVel) < 0.001) {
-          lampPosVal = targetIdx;
-          lampVel = 0;
-        }
-      }
-
-      const nearestIdx = Math.max(0, Math.min(4, Math.round(lampPosVal)));
-      const err = Math.abs(lampPosVal - nearestIdx);
-      const alignment = Math.max(0, Math.min(1, 1 - err / 0.18));
-
-      syncUI(nearestIdx, alignment);
-
+    function drawScene(alignment) {
       const lp = lampPosForPos(lampPosVal);
       const lDir = v3norm(v3sub(targetWall, lp));
 
@@ -1821,26 +1904,31 @@
       const lightVP = mat4Mul(lightProj, lightView);
 
       const aspect = viewW / viewH;
-      const snapEdge = 2 * CFG.railSpan;
-      const over = Math.max(0, Math.abs(lp[0]) - snapEdge) / (0.4 * CFG.railSpan);
-      const follow = 0.78 + Math.min(1, over) * 0.14;
-      const camPos = [lp[0] * follow, 0.42, 4.85];
-      const camTarget = [lp[0] * (0.34 + Math.min(1, over) * 0.10), 0.12, -2.5];
+      const narrowBlend = smoothstep(0.95, 0.52, aspect);
+      const posFollow = 0.35 + (CFG.camPosFollow - 0.35) * narrowBlend;
+      const targetFollow = CFG.camTargetFollow;
+      const wideBlend = smoothstep(1.15, 1.65, aspect);
+      const camZ = 4.85 - 0.65 * wideBlend;
+      const camPos = [camSpringX * posFollow, 0.42 - 0.06 * wideBlend, camZ];
+      const camTarget = [camSpringX * targetFollow, 0.12, -2.5];
       const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
-      gl.viewport(0, 0, CFG.shadowMapSize, CFG.shadowMapSize);
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(shadowProg);
-      gl.uniformMatrix4fv(uShadowLightVP, false, lightVP);
-      gl.bindVertexArray(casterMesh.vao);
-      gl.drawArrays(gl.TRIANGLES, 0, casterMesh.count);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (Number.isNaN(lastShadowPos) || Math.abs(lampPosVal - lastShadowPos) > 1e-5) {
+        lastShadowPos = lampPosVal;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+        gl.viewport(0, 0, CFG.shadowMapSize, CFG.shadowMapSize);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(shadowProg);
+        gl.uniformMatrix4fv(uShadowLightVP, false, lightVP);
+        gl.bindVertexArray(casterMesh.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, casterMesh.count);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      }
 
       gl.viewport(0, 0, viewW, viewH);
       gl.clearColor(0.043, 0.043, 0.047, 1.0);
@@ -1872,6 +1960,87 @@
       gl.drawArrays(gl.TRIANGLES, 0, beamMesh.count);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+
+    function setDemoTime(t) {
+      manualRec = true;
+      const st = evalRecState(t);
+      lampPosVal = st.pos;
+      lampVel = 0;
+      targetIdx = Math.max(0, Math.min(4, Math.round(st.pos)));
+      camSpringX = st.camX;
+      camSpringV = 0;
+      focusVal = st.focus;
+      syncUI(targetIdx, focusVal);
+      drawScene(focusVal);
+    }
+    window.setDemoTime = setDemoTime;
+    window.setRecTime = setDemoTime;
+
+    let lastTime = performance.now();
+
+    function render(now) {
+      const dt = Math.min(0.04, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (manualRec) {
+        requestAnimationFrame(render);
+        return;
+      }
+
+      if (isRec) {
+        const t = (now - recClockStart) / 1000;
+        const st = evalRecState(t);
+        lampPosVal = st.pos;
+        targetIdx = Math.max(0, Math.min(4, Math.round(st.pos)));
+        camSpringX = st.camX;
+        focusVal = st.focus;
+        syncUI(targetIdx, focusVal);
+        drawScene(focusVal);
+        requestAnimationFrame(render);
+        return;
+      }
+
+      if (!dragging && !lockedParamPos && !REDUCED) {
+        const force = -CFG.springK * (lampPosVal - targetIdx) - CFG.springC * lampVel;
+        lampVel += force * dt;
+        lampPosVal += lampVel * dt;
+        if (Math.abs(lampPosVal - targetIdx) < 0.0005 && Math.abs(lampVel) < 0.001) {
+          lampPosVal = targetIdx;
+          lampVel = 0;
+        }
+      }
+
+      const targetCamX = lampPosForPos(lampPosVal)[0];
+      if (REDUCED || lockedParamPos) {
+        camSpringX = targetCamX;
+        camSpringV = 0;
+      } else {
+        const cf = -CFG.camSpringK * (camSpringX - targetCamX) - CFG.camSpringC * camSpringV;
+        camSpringV += cf * dt;
+        camSpringX += camSpringV * dt;
+        if (Math.abs(camSpringX - targetCamX) < 0.0003 && Math.abs(camSpringV) < 0.0005) {
+          camSpringX = targetCamX;
+          camSpringV = 0;
+        }
+      }
+
+      const nearestIdx = Math.max(0, Math.min(4, Math.round(lampPosVal)));
+      const err = Math.abs(lampPosVal - nearestIdx);
+      const rawAlign = smoothstep(0.22, 0.0, err);
+      if (REDUCED || lockedParamPos) {
+        focusVal = rawAlign;
+      } else {
+        const maxStep = dt / (CFG.focusMs / 1000);
+        if (rawAlign > focusVal) {
+          focusVal = Math.min(rawAlign, focusVal + maxStep);
+        } else {
+          focusVal = Math.max(rawAlign, focusVal - maxStep * 1.4);
+        }
+      }
+
+      syncUI(nearestIdx, focusVal);
+      drawScene(focusVal);
 
       requestAnimationFrame(render);
     }
