@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 // 80 ms soft-to-sharp focus ramp before alignment; 120 ms detent; single #FFB547 amber Play dot.
 // Cleans up rAF, listeners, ResizeObserver and audio on unmount; respects prefers-reduced-motion.
 
-const CSS = ":root {\n      --bg: #0B0B0C;\n      --surface: #121110;\n      --wall: #1A1816;\n      --text: #ECE8E1;\n      --text-2: #9A968E;\n      --text-3: #5E5C58;\n      --amber: #FFB547;\n      --warm: #FFE9C7;\n      --hairline: rgba(255, 255, 255, 0.08);\n    }\n\n    .sh-root, .sh-root *, .sh-root *::before, .sh-root *::after { box-sizing: border-box; }\n\n    .sh-root { position: relative; width: 100%;\n      height: 100%;\n      margin: 0;\n      background: var(--bg);\n      color: var(--text);\n      overflow: hidden;\n      font-family: \"Geist\", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;\n      -webkit-font-smoothing: antialiased;\n      -moz-osx-font-smoothing: grayscale;\n      -webkit-tap-highlight-color: transparent;\n      overscroll-behavior: none;\n      user-select: none;\n      -webkit-user-select: none;\n    }\n\n    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }\n\n    /* 3% film grain over obsidian ground */\n    .grain {\n      position: fixed;\n      inset: 0;\n      z-index: 40;\n      pointer-events: none;\n      opacity: 0.03;\n      background-image: url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\");\n      background-size: 180px 180px;\n      mix-blend-mode: screen;\n    }\n\n    \n    .links a:focus-visible, .dot-btn:focus-visible, .play-btn:focus-visible {\n      outline: 2px solid rgba(236, 232, 225, 0.55);\n      outline-offset: 4px;\n      border-radius: 999px;\n    }\n\n    .sh-app {\n      position: relative;\n      height: 100%;\n      width: 100%;\n      display: grid;\n      place-items: center;\n      background:\n        radial-gradient(620px 520px at 50% 48%, rgba(255, 233, 199, 0.032) 0%, transparent 70%),\n        var(--bg);\n    }\n\n    .phone-frame {\n      position: relative;\n      width: min(390px, calc(100vw - 32px));\n      height: min(844px, calc(100dvh - 64px));\n      border-radius: 42px;\n      overflow: hidden;\n      background: var(--wall);\n      border: 1px solid var(--hairline);\n      box-shadow:\n        0 32px 90px rgba(0, 0, 0, 0.72),\n        inset 0 1px 0 rgba(255, 255, 255, 0.05);\n      touch-action: none;\n    }\n\n    @media (max-width: 480px) {\n      .site-bar { display: none; }\n      .phone-frame {\n        width: 100vw;\n        height: 100dvh;\n        border-radius: 0;\n        border: 0;\n        box-shadow: none;\n      }\n    }\n\n    .sh-root.rec .site-bar,\n    .sh-root.card .site-bar,\n    .sh-root.og .site-bar,\n    .sh-root.rec .hint,\n    .sh-root.card .hint,\n    .sh-root.og .hint { display: none; }\n\n    .sh-root.rec .phone-frame,\n    .sh-root.card .phone-frame,\n    .sh-root.og .phone-frame {\n      width: 100vw;\n      height: 100dvh;\n      border-radius: 0;\n      border: 0;\n      box-shadow: none;\n    }\n\n    .sh-root.og .app-head,\n    .sh-root.og .bottom-ui { display: none; }\n    .sh-root.og .shadow-meta { right: 44px; bottom: 56px; }\n    .sh-root.card .shadow-meta { right: 32px; bottom: 170px; }\n    @media (min-width: 900px) {\n      .sh-root.rec .app-head { padding: 34px 44px 0; }\n      .sh-root.rec .app-label, .sh-root.rec .app-count { font-size: 16px; }\n      .sh-root.rec .shadow-meta { right: 48px; bottom: 92px; transform-origin: right bottom; transform: scale(1.22); }\n      .sh-root.rec .bottom-ui { padding-bottom: 36px; gap: 14px; }\n      .sh-root.rec .artist-caption { font-size: 16px; height: 22px; }\n      .sh-root.rec .dot-pip { width: 8px; height: 8px; }\n      .sh-root.rec .dot-btn.is-active .dot-pip { width: 24px; }\n    }\n\n    .sh-gl {\n      position: absolute;\n      inset: 0;\n      width: 100%;\n      height: 100%;\n      display: block;\n    }\n\n    /* Top app chrome inside phone */\n    .app-head {\n      position: absolute;\n      top: 0; left: 0; right: 0;\n      z-index: 10;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      padding: max(20px, env(safe-area-inset-top)) 24px 0;\n      pointer-events: none;\n    }\n    .app-label {\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.08em;\n      text-transform: uppercase;\n      color: rgba(236, 232, 225, 0.56);\n    }\n    .app-count {\n      font-size: 12px;\n      font-weight: 500;\n      font-variant-numeric: tabular-nums;\n      letter-spacing: 0.04em;\n      color: rgba(236, 232, 225, 0.42);\n    }\n\n    /* Resolved artist info anchored at lower-right of the wall shadow */\n    .shadow-meta {\n      position: absolute;\n      right: 22px;\n      bottom: 148px;\n      top: auto;\n      z-index: 12;\n      display: flex;\n      align-items: center;\n      gap: 10px;\n      opacity: 0;\n      transform: translate3d(0, 6px, 0);\n      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);\n      pointer-events: none;\n    }\n    .shadow-meta.is-visible {\n      opacity: 1;\n      transform: translate3d(0, 0, 0);\n      pointer-events: auto;\n    }\n    .track-count {\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.01em;\n      color: rgba(236, 232, 225, 0.78);\n      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);\n      font-variant-numeric: tabular-nums;\n    }\n    .meta-sep {\n      width: 2px;\n      height: 2px;\n      border-radius: 50%;\n      background: rgba(26, 24, 22, 0.45);\n    }\n    .play-btn {\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      padding: 5px 10px 5px 8px;\n      border-radius: 999px;\n      background: rgba(18, 17, 16, 0.78);\n      border: 1px solid rgba(255, 233, 199, 0.14);\n      backdrop-filter: blur(8px);\n      -webkit-backdrop-filter: blur(8px);\n      font-size: 11px;\n      font-weight: 500;\n      letter-spacing: 0.02em;\n      color: var(--text);\n      transition: transform 0.16s ease, background 0.16s ease;\n    }\n    .play-btn:active { transform: scale(0.95); }\n    /* The single amber element in the entire piece */\n    .amber-dot {\n      width: 7px;\n      height: 7px;\n      border-radius: 50%;\n      background: var(--amber);\n      box-shadow: 0 0 10px rgba(255, 181, 71, 0.55);\n      transition: transform 0.25s ease, box-shadow 0.25s ease;\n    }\n    .play-btn.is-playing .amber-dot {\n      animation: pulse-dot 1.4s ease-in-out infinite;\n    }\n    @keyframes pulse-dot {\n      0%, 100% { transform: scale(1); box-shadow: 0 0 10px rgba(255, 181, 71, 0.55); }\n      50% { transform: scale(1.26); box-shadow: 0 0 16px rgba(255, 181, 71, 0.85); }\n    }\n\n    /* Bottom controls over table foreground */\n    .bottom-ui {\n      position: absolute;\n      left: 0; right: 0;\n      bottom: 0;\n      z-index: 12;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      gap: 10px;\n      padding: 0 24px max(24px, env(safe-area-inset-bottom));\n      pointer-events: none;\n    }\n    .artist-caption {\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.02em;\n      color: rgba(236, 232, 225, 0.72);\n      height: 16px;\n      transition: opacity 0.2s ease;\n    }\n    .dots {\n      display: flex;\n      align-items: center;\n      gap: 8px;\n      pointer-events: auto;\n    }\n    .dot-btn {\n      width: 24px;\n      height: 24px;\n      display: grid;\n      place-items: center;\n    }\n    .dot-pip {\n      width: 6px;\n      height: 6px;\n      border-radius: 999px;\n      background: rgba(236, 232, 225, 0.22);\n      transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;\n    }\n    .dot-btn.is-active .dot-pip {\n      width: 18px;\n      background: rgba(236, 232, 225, 0.86);\n    }\n    .hint {\n      font-size: 11px;\n      letter-spacing: 0.02em;\n      color: rgba(154, 150, 142, 0.62);\n    }\n\n    .sr-only {\n      position: absolute;\n      width: 1px; height: 1px;\n      margin: -1px; padding: 0; border: 0;\n      overflow: hidden;\n      clip: rect(0 0 0 0);\n      white-space: nowrap;\n    }\n\n    @media (prefers-reduced-motion: reduce) {\n      .shadow-meta, .dot-pip, .play-btn { transition: none; }\n      .play-btn.is-playing .amber-dot { animation: none; }\n    }";
+const CSS = ":root {\n      --bg: #0B0B0C;\n      --surface: #121110;\n      --wall: #1A1816;\n      --text: #ECE8E1;\n      --text-2: #9A968E;\n      --text-3: #5E5C58;\n      --amber: #FFB547;\n      --warm: #FFE9C7;\n      --hairline: rgba(255, 255, 255, 0.08);\n    }\n\n    .sh-root, .sh-root *, .sh-root *::before, .sh-root *::after { box-sizing: border-box; }\n\n    .sh-root { position: relative; width: 100%;\n      height: 100%;\n      margin: 0;\n      background: var(--bg);\n      color: var(--text);\n      overflow: hidden;\n      font-family: \"Geist\", ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;\n      -webkit-font-smoothing: antialiased;\n      -moz-osx-font-smoothing: grayscale;\n      -webkit-tap-highlight-color: transparent;\n      overscroll-behavior: none;\n      user-select: none;\n      -webkit-user-select: none;\n    }\n\n    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }\n\n    /* 3% film grain over obsidian ground */\n    .grain {\n      position: fixed;\n      inset: 0;\n      z-index: 40;\n      pointer-events: none;\n      opacity: 0.03;\n      background-image: url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\");\n      background-size: 180px 180px;\n      mix-blend-mode: screen;\n    }\n\n    \n    .links a:focus-visible, .dot-btn:focus-visible, .play-btn:focus-visible {\n      outline: 2px solid rgba(236, 232, 225, 0.55);\n      outline-offset: 4px;\n      border-radius: 999px;\n    }\n\n    .sh-app {\n      position: relative;\n      height: 100%;\n      width: 100%;\n      display: grid;\n      place-items: center;\n      background:\n        radial-gradient(620px 520px at 50% 48%, rgba(255, 233, 199, 0.032) 0%, transparent 70%),\n        var(--bg);\n    }\n\n    .phone-frame {\n      position: relative;\n      width: min(390px, calc(100vw - 32px));\n      height: min(844px, calc(100dvh - 64px));\n      border-radius: 42px;\n      overflow: hidden;\n      background: var(--wall);\n      border: 1px solid var(--hairline);\n      box-shadow:\n        0 32px 90px rgba(0, 0, 0, 0.72),\n        inset 0 1px 0 rgba(255, 255, 255, 0.05);\n      touch-action: none;\n    }\n\n    @media (max-width: 480px) {\n      .site-bar { display: none; }\n      .phone-frame {\n        width: 100vw;\n        height: 100dvh;\n        border-radius: 0;\n        border: 0;\n        box-shadow: none;\n      }\n    }\n\n    .sh-root.rec .site-bar,\n    .sh-root.card .site-bar,\n    .sh-root.og .site-bar,\n    .sh-root.rec .hint,\n    .sh-root.card .hint,\n    .sh-root.og .hint { display: none; }\n\n    .sh-root.rec .phone-frame,\n    .sh-root.card .phone-frame,\n    .sh-root.og .phone-frame {\n      width: 100vw;\n      height: 100dvh;\n      border-radius: 0;\n      border: 0;\n      box-shadow: none;\n    }\n\n    .sh-root.og .app-head,\n    .sh-root.og .bottom-ui { display: none; }\n    @media (min-width: 900px) {\n      .sh-root.rec .app-head { padding: 34px 44px 0; }\n      .sh-root.rec .app-label, .sh-root.rec .app-count { font-size: 16px; }\n      .sh-root.rec .bottom-ui { padding-bottom: 36px; gap: 14px; }\n      .sh-root.rec .info-line { font-size: 18px; }\n      .sh-root.rec .dot-pip { width: 8px; height: 8px; }\n      .sh-root.rec .dot-btn.is-active .dot-pip { width: 24px; }\n    }\n\n    .sh-gl {\n      position: absolute;\n      inset: 0;\n      width: 100%;\n      height: 100%;\n      display: block;\n    }\n\n    /* Top app chrome inside phone */\n    .app-head {\n      position: absolute;\n      top: 0; left: 0; right: 0;\n      z-index: 10;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      padding: max(20px, env(safe-area-inset-top)) 24px 0;\n      pointer-events: none;\n    }\n    .app-label {\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.08em;\n      text-transform: uppercase;\n      color: rgba(236, 232, 225, 0.56);\n    }\n    .app-count {\n      font-size: 12px;\n      font-weight: 500;\n      font-variant-numeric: tabular-nums;\n      letter-spacing: 0.04em;\n      color: rgba(236, 232, 225, 0.42);\n    }\n\n    .info-line {\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      gap: 8px;\n      pointer-events: auto;\n      white-space: nowrap;\n      font-size: 13px;\n      font-weight: 500;\n      letter-spacing: 0.01em;\n      color: rgba(236, 232, 225, 0.82);\n    }\n    .info-sep { color: rgba(236, 232, 225, 0.42); }\n    .track-count {\n      font-size: 12px;\n      font-weight: 500;\n      letter-spacing: 0.01em;\n      color: rgba(236, 232, 225, 0.78);\n      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);\n      font-variant-numeric: tabular-nums;\n    }\n    .meta-sep {\n      width: 2px;\n      height: 2px;\n      border-radius: 50%;\n      background: rgba(26, 24, 22, 0.45);\n    }\n    .play-btn {\n      display: inline-flex;\n      align-items: center;\n      gap: 6px;\n      padding: 5px 10px 5px 8px;\n      border-radius: 999px;\n      background: rgba(18, 17, 16, 0.78);\n      border: 1px solid rgba(255, 233, 199, 0.14);\n      backdrop-filter: blur(8px);\n      -webkit-backdrop-filter: blur(8px);\n      font-size: 11px;\n      font-weight: 500;\n      letter-spacing: 0.02em;\n      color: var(--text);\n      transition: transform 0.16s ease, background 0.16s ease;\n    }\n    .play-btn:active { transform: scale(0.95); }\n    /* The single amber element in the entire piece */\n    .amber-dot {\n      width: 7px;\n      height: 7px;\n      border-radius: 50%;\n      background: var(--amber);\n      box-shadow: 0 0 10px rgba(255, 181, 71, 0.55);\n      transition: transform 0.25s ease, box-shadow 0.25s ease;\n    }\n    .play-btn.is-playing .amber-dot {\n      animation: pulse-dot 1.4s ease-in-out infinite;\n    }\n    @keyframes pulse-dot {\n      0%, 100% { transform: scale(1); box-shadow: 0 0 10px rgba(255, 181, 71, 0.55); }\n      50% { transform: scale(1.26); box-shadow: 0 0 16px rgba(255, 181, 71, 0.85); }\n    }\n\n    /* Bottom controls over table foreground */\n    .bottom-ui {\n      position: absolute;\n      left: 0; right: 0;\n      bottom: 0;\n      z-index: 12;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      gap: 10px;\n      padding: 0 24px max(24px, env(safe-area-inset-bottom));\n      pointer-events: none;\n    }\n    .artist-name {\n      font-size: 13px;\n      font-weight: 500;\n      letter-spacing: 0.01em;\n      color: rgba(236, 232, 225, 0.86);\n      transition: opacity 0.2s ease;\n    }\n    .dots {\n      display: flex;\n      align-items: center;\n      gap: 8px;\n      pointer-events: auto;\n    }\n    .dot-btn {\n      width: 24px;\n      height: 24px;\n      display: grid;\n      place-items: center;\n    }\n    .dot-pip {\n      width: 6px;\n      height: 6px;\n      border-radius: 999px;\n      background: rgba(236, 232, 225, 0.22);\n      transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;\n    }\n    .dot-btn.is-active .dot-pip {\n      width: 18px;\n      background: rgba(236, 232, 225, 0.86);\n    }\n    .hint {\n      font-size: 11px;\n      letter-spacing: 0.02em;\n      color: rgba(154, 150, 142, 0.62);\n    }\n\n    .sr-only {\n      position: absolute;\n      width: 1px; height: 1px;\n      margin: -1px; padding: 0; border: 0;\n      overflow: hidden;\n      clip: rect(0 0 0 0);\n      white-space: nowrap;\n    }\n\n    @media (prefers-reduced-motion: reduce) {\n      .artist-name, .dot-pip, .play-btn { transition: none; }\n      .play-btn.is-playing .amber-dot { animation: none; }\n    }";
 
 function mountShadow(root, options = {}) {
   const offs = [];
@@ -714,12 +714,7 @@ function mountShadow(root, options = {}) {
         // sweep across the pool. They cast, unlike the earlier support strips.
         const ribbonDepth = 0.110;
         const ribbonSpecs = [
-          [-2.36, -0.70, 2.95, 1.16,  0.06],
-          [ 2.36, -0.70, 2.95, 1.16, -0.06],
-          [-2.42, -0.55, 2.75, 1.12,  0.09],
-          [ 2.42, -0.55, 2.75, 1.12, -0.09],
-          [-2.28, -0.74, 1.55, 0.98,  0.05],
-          [ 2.28, -0.74, 1.55, 0.98, -0.05]
+          [-2.36, -0.05, 1.55, 0.055, 0.06]
         ];
         ribbonSpecs.forEach((spec, ri) => {
           const [cx, y0, len, wid, lean] = spec;
@@ -742,6 +737,32 @@ function mountShadow(root, options = {}) {
           const anchor = extrudeDecorRibbon(casters, tris, L, ribbonDepth, idx * 11 + ri);
           if (anchor) anchors.push(anchor);
         });
+
+
+        // Edge fillers: aligned shadows sit far outside the pool, and only
+        // slide onto the far side of the pool at the drag limits.
+        if (idx === 0 || idx === 4) {
+          const fx = idx === 0 ? -3.09 : 3.09;
+          const fy0 = -0.35, flen = 2.35, fwid = 2.90;
+          const segs = 6;
+          const tris = [];
+          const ptsL = [], ptsR = [];
+          for (let k = 0; k <= segs; k++) {
+            const u = k / segs;
+            const y = fy0 + flen * u;
+            const x = fx + 0.05 * Math.sin(u * Math.PI);
+            const hw = fwid * 0.5 * (0.9 + 0.1 * Math.sin(u * Math.PI));
+            ptsL.push([x - hw, y]);
+            ptsR.push([x + hw, y]);
+          }
+          for (let k = 0; k < segs; k++) {
+            const a = ptsL[k], b = ptsR[k], c = ptsR[k + 1], d = ptsL[k + 1];
+            tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+            tris.push([a[0], a[1], c[0], c[1], d[0], d[1]]);
+          }
+          const anchor = extrudeDecorRibbon(casters, tris, L, 0.080, idx * 17 + 3);
+          if (anchor) anchors.push(anchor);
+        }
 
         // Bent metal ribbons that do not cast: broad folded sheets so the
         // sculpture reads as bent plate and wire, without adding letter shapes.
@@ -1052,8 +1073,9 @@ function mountShadow(root, options = {}) {
       "    vec2 rel = vWorldPos.xy - vec2(0.0, 0.96);",
       "    float ovalD = length(vec2(rel.x / 1.42, rel.y / 1.10));",
       "    float softOval = 1.0 - smoothstep(0.62, 1.08, ovalD);",
-      "    float pool = spot * mix(0.18, 1.0, softOval);",
+      "    float pool = spot * softOval;",
       "    float shadow = pcssShadow(vLightSpace, uAlignment);",
+      "    shadow = mix(1.0, shadow, smoothstep(0.02, 0.28, softOval));",
       "    float ndl = max(dot(N, L), 0.0);",
       "    // Luminous warm plaster pool vs deep velvety shadow",
       "    vec3 litWall = plasterBase + warmLight * (0.88 * pool * ndl * atten * (0.93 + 0.14 * stucco));",
@@ -1245,7 +1267,6 @@ function mountShadow(root, options = {}) {
     // =========================================================================
     const stageEl = root.querySelector(".phone-frame");
     const counterEl = root.querySelector(".app-count");
-    const shadowMetaEl = root.querySelector(".shadow-meta");
     const trackCountEl = root.querySelector(".track-count");
     const artistCaptionEl = root.querySelector(".artist-caption");
     const dotsEl = root.querySelector(".dots");
@@ -1522,9 +1543,7 @@ function mountShadow(root, options = {}) {
           playLabel.textContent = "Playing";
         }
       }
-      const showMeta = alignment > 0.84;
-      shadowMetaEl.classList.toggle("is-visible", showMeta);
-      artistCaptionEl.style.opacity = String(0.32 + 0.56 * alignment);
+      artistCaptionEl.style.opacity = String(0.55 + 0.45 * alignment);
     }
 
     function drawScene(alignment) {
@@ -1542,11 +1561,12 @@ function mountShadow(root, options = {}) {
       const narrowBlend = smoothstep(0.95, 0.52, aspect);
       const posFollow = 0.35 + (CFG.camPosFollow - 0.35) * narrowBlend;
       const targetFollow = CFG.camTargetFollow;
-      const wideBlend = smoothstep(1.15, 1.65, aspect);
-      const camZ = 4.85 - 0.65 * wideBlend;
-      const camPos = [camSpringX * posFollow, 0.42 - 0.06 * wideBlend, camZ];
-      const camTarget = [camSpringX * targetFollow, 0.12, -2.5];
-      const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
+      const wideBlend = smoothstep(1.05, 1.45, aspect);
+      const camZ = 4.85 - 0.55 * wideBlend;
+      const camPos = [camSpringX * posFollow, 0.42 - 0.04 * wideBlend, camZ];
+      const camTarget = [camSpringX * targetFollow, 0.12 + 0.26 * wideBlend, -2.5];
+      const fovDeg = 48 - 9.2 * wideBlend;
+      const camProj = mat4Perspective(fovDeg * Math.PI / 180, aspect, 0.15, 25.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
 
@@ -1708,16 +1728,17 @@ export default function Shadow({ demo = false, className = '', style }) {
             <span className="app-label">Artists</span>
             <span className="app-count">01 / 05</span>
           </div>
-          <div className="shadow-meta">
-            <span className="track-count">14 tracks</span>
-            <span className="meta-sep" aria-hidden="true" />
-            <button className="play-btn" type="button" aria-label="Play artist tracks">
-              <span className="amber-dot" aria-hidden="true" />
-              <span className="play-label">Play</span>
-            </button>
-          </div>
           <div className="bottom-ui">
-            <div className="artist-caption">Halden Grey</div>
+            <div className="info-line">
+              <span className="artist-name artist-caption">Halden Grey</span>
+              <span className="info-sep" aria-hidden="true">·</span>
+              <span className="track-count">14 tracks</span>
+              <span className="info-sep" aria-hidden="true">·</span>
+              <button className="play-btn" type="button" aria-label="Play artist tracks">
+                <span className="amber-dot" aria-hidden="true" />
+                <span className="play-label">Play</span>
+              </button>
+            </div>
             <div className="dots" role="tablist" aria-label="Select artist" />
             <div className="hint">Drag to rotate the lamp · aim to read the name</div>
           </div>

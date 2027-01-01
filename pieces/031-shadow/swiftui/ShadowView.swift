@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Lumen 031 · Shadow — SwiftUI port
-// Source only: not compiled, not run on a device or simulator.
+// Source only: this SwiftUI version has not been compiled yet (not built in Xcode).
 //
 // Five perforated metal sculptures sit on a dark satin table (#121110) before a warm plaster
 // wall (#1A1816) on an obsidian ground (#0B0B0C). Dragging moves a desk lamp (#FFE9C7) along
@@ -259,12 +259,20 @@ public struct ShadowView: View {
 
                     Spacer()
 
-                    HStack {
-                        Spacer()
-                        HStack(spacing: 10) {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 8) {
+                            Text(artist.name)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.55 + 0.45 * model.focus))
+                            Text("·")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
                             Text("\(artist.tracks) tracks")
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .font(.system(size: 13, weight: .medium).monospacedDigit())
                                 .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.78))
+                            Text("·")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.42))
                             Button {
                                 model.playingIndex = model.playingIndex == model.nearestIndex ? nil : model.nearestIndex
                             } label: {
@@ -273,7 +281,7 @@ public struct ShadowView: View {
                                         .fill(Color(red: 1.0, green: 0.710, blue: 0.278))
                                         .frame(width: 7, height: 7)
                                     Text(model.playingIndex == model.nearestIndex ? "Playing" : "Play")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 13, weight: .medium))
                                         .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882))
                                 }
                                 .padding(.horizontal, 10)
@@ -283,16 +291,6 @@ public struct ShadowView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .opacity(model.focus > 0.84 ? 1 : 0)
-                        .animation(.easeOut(duration: 0.22), value: model.focus > 0.84)
-                    }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, 26)
-
-                    VStack(spacing: 10) {
-                        Text(artist.name)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color(red: 0.925, green: 0.910, blue: 0.882).opacity(0.32 + 0.56 * model.focus))
                         HStack(spacing: 8) {
                             ForEach(0..<model.artists.count, id: \.self) { i in
                                 Capsule()

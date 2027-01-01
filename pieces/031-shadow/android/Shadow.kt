@@ -48,7 +48,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // Lumen 031 · Shadow — Jetpack Compose port
-// Source only: not compiled, not run on a device or emulator.
+// Source only: this Compose version has not been compiled yet (not built in Android Studio).
 //
 // Five perforated metal sculptures sit on a dark satin table (#121110) before a warm plaster
 // wall (#1A1816) on an obsidian ground (#0B0B0C). Dragging moves a desk lamp (#FFE9C7) along
@@ -248,15 +248,13 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 18.dp)
-                    .alpha(if (focus > 0.84f) 1f else 0f),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${artist.tracks} tracks", color = TextIvory.copy(alpha = 0.78f), fontSize = 12.sp)
-                Spacer(Modifier.width(10.dp))
+                Text(artist.name, color = TextIvory.copy(alpha = 0.55f + 0.45f * focus), fontSize = 13.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = 13.sp)
+                Text("${artist.tracks} tracks", color = TextIvory.copy(alpha = 0.78f), fontSize = 13.sp)
+                Text(" · ", color = TextIvory.copy(alpha = 0.42f), fontSize = 13.sp)
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -268,11 +266,10 @@ fun ShadowCarousel(modifier: Modifier = Modifier) {
                 ) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(AmberDot))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (playingIdx == nearestIdx) "Playing" else "Play", color = TextIvory, fontSize = 11.sp)
+                    Text(if (playingIdx == nearestIdx) "Playing" else "Play", color = TextIvory, fontSize = 13.sp)
                 }
             }
 
-            Text(artist.name, color = TextIvory.copy(alpha = 0.32f + 0.56f * focus), fontSize = 12.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ARTISTS.indices.forEach { i ->

@@ -2,4 +2,4 @@ Shadow — SwiftUI
 
 Lumen piece 031 · Shadow
 
-Source only: not compiled, not run on a device or simulator.
+The SwiftUI version is source code that has not been compiled yet (not built in Xcode).

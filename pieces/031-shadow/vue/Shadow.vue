@@ -716,12 +716,7 @@ function mountShadow(root, options = {}) {
         // sweep across the pool. They cast, unlike the earlier support strips.
         const ribbonDepth = 0.110;
         const ribbonSpecs = [
-          [-2.36, -0.70, 2.95, 1.16,  0.06],
-          [ 2.36, -0.70, 2.95, 1.16, -0.06],
-          [-2.42, -0.55, 2.75, 1.12,  0.09],
-          [ 2.42, -0.55, 2.75, 1.12, -0.09],
-          [-2.28, -0.74, 1.55, 0.98,  0.05],
-          [ 2.28, -0.74, 1.55, 0.98, -0.05]
+          [-2.36, -0.05, 1.55, 0.055, 0.06]
         ];
         ribbonSpecs.forEach((spec, ri) => {
           const [cx, y0, len, wid, lean] = spec;
@@ -744,6 +739,32 @@ function mountShadow(root, options = {}) {
           const anchor = extrudeDecorRibbon(casters, tris, L, ribbonDepth, idx * 11 + ri);
           if (anchor) anchors.push(anchor);
         });
+
+
+        // Edge fillers: aligned shadows sit far outside the pool, and only
+        // slide onto the far side of the pool at the drag limits.
+        if (idx === 0 || idx === 4) {
+          const fx = idx === 0 ? -3.09 : 3.09;
+          const fy0 = -0.35, flen = 2.35, fwid = 2.90;
+          const segs = 6;
+          const tris = [];
+          const ptsL = [], ptsR = [];
+          for (let k = 0; k <= segs; k++) {
+            const u = k / segs;
+            const y = fy0 + flen * u;
+            const x = fx + 0.05 * Math.sin(u * Math.PI);
+            const hw = fwid * 0.5 * (0.9 + 0.1 * Math.sin(u * Math.PI));
+            ptsL.push([x - hw, y]);
+            ptsR.push([x + hw, y]);
+          }
+          for (let k = 0; k < segs; k++) {
+            const a = ptsL[k], b = ptsR[k], c = ptsR[k + 1], d = ptsL[k + 1];
+            tris.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+            tris.push([a[0], a[1], c[0], c[1], d[0], d[1]]);
+          }
+          const anchor = extrudeDecorRibbon(casters, tris, L, 0.080, idx * 17 + 3);
+          if (anchor) anchors.push(anchor);
+        }
 
         // Bent metal ribbons that do not cast: broad folded sheets so the
         // sculpture reads as bent plate and wire, without adding letter shapes.
@@ -1054,8 +1075,9 @@ function mountShadow(root, options = {}) {
       "    vec2 rel = vWorldPos.xy - vec2(0.0, 0.96);",
       "    float ovalD = length(vec2(rel.x / 1.42, rel.y / 1.10));",
       "    float softOval = 1.0 - smoothstep(0.62, 1.08, ovalD);",
-      "    float pool = spot * mix(0.18, 1.0, softOval);",
+      "    float pool = spot * softOval;",
       "    float shadow = pcssShadow(vLightSpace, uAlignment);",
+      "    shadow = mix(1.0, shadow, smoothstep(0.02, 0.28, softOval));",
       "    float ndl = max(dot(N, L), 0.0);",
       "    // Luminous warm plaster pool vs deep velvety shadow",
       "    vec3 litWall = plasterBase + warmLight * (0.88 * pool * ndl * atten * (0.93 + 0.14 * stucco));",
@@ -1247,7 +1269,6 @@ function mountShadow(root, options = {}) {
     // =========================================================================
     const stageEl = root.querySelector(".phone-frame");
     const counterEl = root.querySelector(".app-count");
-    const shadowMetaEl = root.querySelector(".shadow-meta");
     const trackCountEl = root.querySelector(".track-count");
     const artistCaptionEl = root.querySelector(".artist-caption");
     const dotsEl = root.querySelector(".dots");
@@ -1524,9 +1545,7 @@ function mountShadow(root, options = {}) {
           playLabel.textContent = "Playing";
         }
       }
-      const showMeta = alignment > 0.84;
-      shadowMetaEl.classList.toggle("is-visible", showMeta);
-      artistCaptionEl.style.opacity = String(0.32 + 0.56 * alignment);
+      artistCaptionEl.style.opacity = String(0.55 + 0.45 * alignment);
     }
 
     function drawScene(alignment) {
@@ -1544,11 +1563,12 @@ function mountShadow(root, options = {}) {
       const narrowBlend = smoothstep(0.95, 0.52, aspect);
       const posFollow = 0.35 + (CFG.camPosFollow - 0.35) * narrowBlend;
       const targetFollow = CFG.camTargetFollow;
-      const wideBlend = smoothstep(1.15, 1.65, aspect);
-      const camZ = 4.85 - 0.65 * wideBlend;
-      const camPos = [camSpringX * posFollow, 0.42 - 0.06 * wideBlend, camZ];
-      const camTarget = [camSpringX * targetFollow, 0.12, -2.5];
-      const camProj = mat4Perspective(48 * Math.PI / 180, aspect, 0.15, 25.0);
+      const wideBlend = smoothstep(1.05, 1.45, aspect);
+      const camZ = 4.85 - 0.55 * wideBlend;
+      const camPos = [camSpringX * posFollow, 0.42 - 0.04 * wideBlend, camZ];
+      const camTarget = [camSpringX * targetFollow, 0.12 + 0.26 * wideBlend, -2.5];
+      const fovDeg = 48 - 9.2 * wideBlend;
+      const camProj = mat4Perspective(fovDeg * Math.PI / 180, aspect, 0.15, 25.0);
       const camView = mat4LookAt(camPos, camTarget, [0, 1, 0]);
       const camVP = mat4Mul(camProj, camView);
 
@@ -1710,16 +1730,17 @@ onUnmounted(() => {
           <span class="app-label">Artists</span>
           <span class="app-count">01 / 05</span>
         </div>
-        <div class="shadow-meta">
-          <span class="track-count">14 tracks</span>
-          <span class="meta-sep" aria-hidden="true" />
-          <button class="play-btn" type="button" aria-label="Play artist tracks">
-            <span class="amber-dot" aria-hidden="true" />
-            <span class="play-label">Play</span>
-          </button>
-        </div>
         <div class="bottom-ui">
-          <div class="artist-caption">Halden Grey</div>
+          <div class="info-line">
+            <span class="artist-name artist-caption">Halden Grey</span>
+            <span class="info-sep" aria-hidden="true">·</span>
+            <span class="track-count">14 tracks</span>
+            <span class="info-sep" aria-hidden="true">·</span>
+            <button class="play-btn" type="button" aria-label="Play artist tracks">
+              <span class="amber-dot" aria-hidden="true" />
+              <span class="play-label">Play</span>
+            </button>
+          </div>
           <div class="dots" role="tablist" aria-label="Select artist" />
           <div class="hint">Drag to rotate the lamp · aim to read the name</div>
         </div>
@@ -1835,14 +1856,11 @@ onUnmounted(() => {
 
     .sh-root.og .app-head,
     .sh-root.og .bottom-ui { display: none; }
-    .sh-root.og .shadow-meta { right: 44px; bottom: 56px; }
-    .sh-root.card .shadow-meta { right: 32px; bottom: 170px; }
     @media (min-width: 900px) {
       .sh-root.rec .app-head { padding: 34px 44px 0; }
       .sh-root.rec .app-label, .sh-root.rec .app-count { font-size: 16px; }
-      .sh-root.rec .shadow-meta { right: 48px; bottom: 92px; transform-origin: right bottom; transform: scale(1.22); }
       .sh-root.rec .bottom-ui { padding-bottom: 36px; gap: 14px; }
-      .sh-root.rec .artist-caption { font-size: 16px; height: 22px; }
+      .sh-root.rec .info-line { font-size: 18px; }
       .sh-root.rec .dot-pip { width: 8px; height: 8px; }
       .sh-root.rec .dot-btn.is-active .dot-pip { width: 24px; }
     }
@@ -1881,26 +1899,19 @@ onUnmounted(() => {
       color: rgba(236, 232, 225, 0.42);
     }
 
-    /* Resolved artist info anchored at lower-right of the wall shadow */
-    .shadow-meta {
-      position: absolute;
-      right: 22px;
-      bottom: 148px;
-      top: auto;
-      z-index: 12;
+    .info-line {
       display: flex;
       align-items: center;
-      gap: 10px;
-      opacity: 0;
-      transform: translate3d(0, 6px, 0);
-      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-      pointer-events: none;
-    }
-    .shadow-meta.is-visible {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
+      justify-content: center;
+      gap: 8px;
       pointer-events: auto;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: rgba(236, 232, 225, 0.82);
     }
+    .info-sep { color: rgba(236, 232, 225, 0.42); }
     .track-count {
       font-size: 12px;
       font-weight: 500;
@@ -1962,12 +1973,11 @@ onUnmounted(() => {
       padding: 0 24px max(24px, env(safe-area-inset-bottom));
       pointer-events: none;
     }
-    .artist-caption {
-      font-size: 12px;
+    .artist-name {
+      font-size: 13px;
       font-weight: 500;
-      letter-spacing: 0.02em;
-      color: rgba(236, 232, 225, 0.72);
-      height: 16px;
+      letter-spacing: 0.01em;
+      color: rgba(236, 232, 225, 0.86);
       transition: opacity 0.2s ease;
     }
     .dots {
@@ -2009,7 +2019,7 @@ onUnmounted(() => {
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .shadow-meta, .dot-pip, .play-btn { transition: none; }
+      .artist-name, .dot-pip, .play-btn { transition: none; }
       .play-btn.is-playing .amber-dot { animation: none; }
     }
 </style>
