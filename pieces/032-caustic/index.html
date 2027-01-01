@@ -712,6 +712,9 @@
     }
 
     float baseAngle() {
+      if (uRecLoop > 0.5) {
+        return -0.032 - (uTilt.x / 0.25) * radians(3.0);
+      }
       return -0.032 - uTilt.x * 0.020;
     }
 
@@ -1438,25 +1441,16 @@
       let ty = 0;
 
       recSwitch = null;
-      const sw0 = 2.15;
-      const sw1 = 4.85;
-      if (t < 0.55) {
+      const sw0 = 0.70;
+      const sw1 = 3.40;
+      if (t < sw0) {
         pos = 0;
-      } else if (t < sw0) {
-        const u = (t - 0.55) / (sw0 - 0.55);
-        const env = Math.sin(u * Math.PI);
-        tx = Math.sin(u * Math.PI * 2.0) * 0.58 * env;
-        ty = Math.sin(u * Math.PI) * 0.44;
       } else if (t < sw0 + SWITCH_DUR) {
         const p = (t - sw0) / SWITCH_DUR;
         pos = p;
         recSwitch = { progress: p, from: 0, to: 1 };
       } else if (t < sw1) {
         pos = 1;
-        const u = (t - (sw0 + SWITCH_DUR)) / Math.max(0.001, sw1 - (sw0 + SWITCH_DUR));
-        const env = Math.sin(Math.max(0, Math.min(1, u)) * Math.PI);
-        tx = -Math.sin(u * Math.PI * 2.0) * 0.52 * env;
-        ty = Math.sin(u * Math.PI) * 0.36;
       } else if (t < sw1 + SWITCH_DUR) {
         const p = (t - sw1) / SWITCH_DUR;
         pos = 1 - p;
@@ -1464,6 +1458,10 @@
       } else {
         pos = 0;
       }
+      // Continuous slow drift through holds and switches, with matching velocity at the loop seam.
+      // Four cycles over 7.5 s; 0.25 tilt units correspond to 3 degrees in ?rec.
+      tx = 0.25 * Math.sin(2.0 * Math.PI * 4.0 * t / REC_LOOP);
+      ty = tx * 0.35;
 
       state.pos = pos;
       state.target = Math.round(pos);
