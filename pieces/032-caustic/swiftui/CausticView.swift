@@ -11,6 +11,12 @@ import CoreMotion
 // the mid-switch ripple web, and a single #FFB547 amber dot on the Default card badge.
 // Note: Approximates the WebGL2 inverse-caustic solver using a Metal stitchable shader
 // (CausticTable.metal, or Canvas fallback below) and procedural filament modulation.
+// Review fixes: card switch scatters the number into the ripple web for 0-250 ms while the old card
+// stays under the beam, slides the next card in from 250-650 ms on a 260/26 spring, then focuses the
+// ripple into the new number from 650-1150 ms, so glass and caustic lines stay under the beam.
+// Caustics stay within the beam's lit area; the open table is flat and shows only the 3% grain.
+// The glass is clearer so the table shows through, tilt adds about 8-12 px of parallax between the
+// number on the table and the glass, and stroke fills use a few bright caustic filaments.
 // Respects accessibilityReduceMotion.
 
 public struct CausticCard: Identifiable, Equatable {

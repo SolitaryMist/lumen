@@ -72,6 +72,12 @@ import kotlin.math.sin
 // the mid-switch ripple web, and a single #FFB547 amber dot on the Default card badge.
 // Note: Uses an AGSL RuntimeShader on Android 13+ (API 33+) for the stone table and glass
 // ripple approximation, with a clean Canvas fallback on older API levels.
+// Review fixes: card switch scatters the number into the ripple web for 0-250 ms while the old card
+// stays under the beam, slides the next card in from 250-650 ms on a 260/26 spring, then focuses the
+// ripple into the new number from 650-1150 ms, so glass and caustic lines stay under the beam.
+// Caustics stay within the beam's lit area; the open table is flat and shows only the 3% grain.
+// The glass is clearer so the table shows through, tilt adds about 8-12 px of parallax between the
+// number on the table and the glass, and stroke fills use a few bright caustic filaments.
 // Respects Settings.Global.ANIMATOR_DURATION_SCALE == 0f for reduced motion.
 
 data class CausticCard(
@@ -238,7 +244,7 @@ fun CausticScreen(modifier: Modifier = Modifier) {
                     addRoundRect(RoundRect(rect, CornerRadius(24.dp.toPx(), 24.dp.toPx())))
                 }
 
-                // Mask caustic & transition ripple strictly inside the glass slab footprint (24 dp feather)
+                // Mask caustic & transition ripple strictly within the glass slab footprint (24 dp feather)
                 clipPath(slabPath) {
                     val focusAlpha = (1f - ripple * 1.25f).coerceIn(0f, 1f)
                     if (focusAlpha > 0.01f) {

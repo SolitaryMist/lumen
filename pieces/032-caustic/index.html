@@ -397,9 +397,9 @@
         { id: 'card3', digits: '9154', tier: 'MERIDIAN', map: 'maps/card3.png' },
         { id: 'card4', digits: '6408', tier: 'NOCTURNE', map: 'maps/card4.png' },
       ],
-      // Must match gen_caustics.py unified MAX_DISP = 59.0 over 384x240
-      dispScaleU: 59.0 / 384.0,
-      dispScaleV: 59.0 / 240.0,
+      // Must match gen_caustics.py unified MAX_DISP = 57.0 over 384x240
+      dispScaleU: 57.0 / 384.0,
+      dispScaleV: 57.0 / 240.0,
       // Caustic mesh & FBO resolution
       meshCols: 300,
       meshRows: 188,
@@ -647,6 +647,8 @@
     uniform float uReduced;    // 1.0 if prefers-reduced-motion
     uniform float uDpr;        // device pixel ratio (capped at 2)
     uniform float uRecLoop;    // >0 when in ?rec periodic loop (7.5s)
+    uniform float uCardX[5];   // horizontal offset of each slab from the beam centre
+    uniform float uParallax;   // table-pattern shift relative to the glass, scene units
 
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -730,18 +732,14 @@
     }
 
     float activeSlabFootprint(vec2 p) {
-      float aspect = uResolution.x / uResolution.y;
-      float fit = viewFit(aspect);
-      float spacing = max(0.54, 0.5 * aspect / fit + CARD_HALF.x + 0.055);
       vec2 cc = beamCardCenter();
       float angle = baseAngle();
       float dMin = 1e5;
       for (int k = 0; k < 5; k++) {
-        float rel = float(k) - uPos;
-        float ar = abs(rel);
-        if (ar >= 1.0) continue;
-        float liftY = sin(ar * 3.14159265) * 0.012;
-        vec2 center = cc + vec2(rel * spacing, liftY);
+        float ox = uCardX[k];
+        if (abs(ox) > 1.6) continue;
+        float liftY = sin(clamp(abs(ox) / 0.55, 0.0, 1.0) * 3.14159265) * 0.010;
+        vec2 center = cc + vec2(ox, liftY);
         float dk = sdRoundedBox(cardLocal(p, center, angle, 1.0), CARD_HALF, 0.026);
         dMin = min(dMin, dk);
       }
@@ -775,30 +773,19 @@
       float n = noise2(p * vec2(150.0, 230.0));
       float broad = noise2(p * vec2(18.0, 28.0));
 
-      // Perspective stone grain covers the table and continues beneath the glass.
-      float depth = 1.0 / max(0.20, 0.95 - p.y * 0.65);
-      vec2 tp = vec2(p.x * depth, depth);
-      float stone = noise2(tp * vec2(35.0, 95.0));
-      float fineStone = noise2(tp * vec2(130.0, 310.0));
-      float vein = sin(tp.x * 15.0 + tp.y * 27.0 + 3.5 * noise2(tp * vec2(5.0, 9.0)));
-      float textureValue = (stone - 0.5) * 0.022 + (fineStone - 0.5) * 0.016
-                         + pow(0.5 + 0.5 * vein, 12.0) * 0.012;
-      float veinField = tp.x * 1.0 - tp.y * 0.22 + 0.045 * sin(tp.y * 8.0)
-                    + 0.025 * noise2(tp * vec2(7.0, 11.0));
-      float veinDist = abs(fract((veinField + 0.11) * 5.0) - 0.5);
-      float stoneVeins = (1.0 - smoothstep(0.008, 0.035, veinDist)) * 0.026;
-      vec3 col = tableBase + vec3(textureValue + stoneVeins + (n - 0.5) * 0.008 + (broad - 0.5) * 0.010);
+      // Flat stone table. The only surface texture is the 3% film grain overlay.
+      float textureValue = 0.0;
+      vec3 col = tableBase;
 
       vec2 pc = projectionCenter();
-      vec2 pool = p - pc;
-      // Smooth radial illumination; no rectangular background plate.
-      col += warmWhite * exp(-dot(pool, pool) * 12.0) * 0.040 * uBeamDim;
 
       vec2 cc = beamCardCenter();
-      vec2 q = rotation(-baseAngle()) * (p - pc) / (1.0 + uLift * 0.025);
+      // Parallax: the table pattern shifts relative to the glass when tilted.
+      vec2 pTable = p - uTilt * uParallax;
+      vec2 q = rotation(-baseAngle()) * (pTable - pc) / (1.0 + uLift * 0.025);
       // The projected pattern lies on the table, with the same perspective as its surface.
-      float tablePersp = 1.0 + (p.y - cc.y) * (0.40 + uTilt.y * 0.10)
-                             + (p.x - cc.x) * (0.03 + uTilt.x * 0.07);
+      float tablePersp = 1.0 + (pTable.y - cc.y) * (0.40 + uTilt.y * 0.10)
+                             + (pTable.x - cc.x) * (0.03 + uTilt.x * 0.07);
       q.y /= 1.0 - uTilt.y * 0.045;
       q *= tablePersp;
       q.x += uTilt.y * q.y * 0.035;
@@ -831,7 +818,16 @@
       float rippleMask = 1.0 - smoothstep(-feather, 0.0, dSlab);
       float mask = mix(focusedMask, rippleMask, smoothstep(0.0, 0.12, uRipple));
 
-      col += causticRgb * (0.88 + textureValue * 2.2) * uBeamDim * mask;
+      // Caustics only within the beam's lit area.
+      vec2 source = vec2(-0.025 - uTilt.x * 0.025, 0.47);
+      float bt = clamp((source.y - p.y) / max(source.y - cc.y, 0.001), 0.0, 1.0);
+      float beamCenter = mix(source.x, cc.x, bt);
+      float halfW = mix(0.035, CARD_HALF.x * 1.08, bt);
+      float beamLit = 1.0 - smoothstep(0.72, 1.02, abs(p.x - beamCenter) / max(halfW, 0.001));
+      float underGlass = 1.0 - smoothstep(-0.01, 0.05, activeSlabFootprint(p));
+      beamLit = max(beamLit * smoothstep(cc.y - 0.22, cc.y + 0.02, p.y), underGlass);
+
+      col += causticRgb * 0.92 * uBeamDim * mask * beamLit;
       return col;
     }
 
@@ -884,13 +880,13 @@
 
         // Absorption through the glass darkens the transmitted light toward the bevel.
         float absorption = exp(min(d, 0.0) / 0.018);
-        face *= 0.94 - 0.57 * absorption;
+        face *= 0.995 - 0.16 * absorption;
 
         // Narrow reflected strips on otherwise clear glass.
         float stripeCoord = uv.x * 0.72 + (1.0 - uv.y) * 0.48 - 0.30 - uTilt.x * 0.10 + uTilt.y * 0.06;
         float stripe = 1.0 - smoothstep(0.018, 0.023, abs(stripeCoord));
         float stripe2 = 1.0 - smoothstep(0.004, 0.008, abs(stripeCoord - 0.047));
-        face += warmWhite * (stripe * 0.035 + stripe2 * 0.028) * (0.45 + 0.55 * inBeam);
+        face += warmWhite * (stripe * 0.016 + stripe2 * 0.012) * (0.45 + 0.55 * inBeam);
 
         float upper = 0.5 + 0.5 * outward.y;
         float outerLine = exp(-abs(d) / (aa * 1.35));
@@ -966,16 +962,18 @@
       float shadow = 1.0 - smoothstep(-0.004, 0.018, shadowD);
       col *= 1.0 - 0.30 * shadow;
 
-      // At rest only one slab is visible. Neighbours enter from beyond the screen edges.
-      float spacing = max(0.54, 0.5 * aspect / fit + CARD_HALF.x + 0.055);
-      for(int k=0;k<5;k++){
-        float rel=float(k)-uPos;
-        float ar=abs(rel);
-        if(ar>=1.0) continue;
-        float inBeam=exp(-rel*rel*4.2);
-        float liftY=sin(ar*3.14159265)*0.012;
-        vec2 center=cc+vec2(rel*spacing,liftY);
-        col=glassCard(col,p,center,angle,1.0,inBeam);
+      // Slabs use choreographed offsets so the beam always keeps glass under it.
+      for (int pass = 0; pass < 2; pass++) {
+        for (int k = 0; k < 5; k++) {
+          float ox = uCardX[k];
+          if (abs(ox) > 1.6) continue;
+          bool near = abs(ox) < 0.28;
+          if ((pass == 0 && near) || (pass == 1 && !near)) continue;
+          float inBeam = exp(-ox * ox * 8.0);
+          float liftY = sin(clamp(abs(ox) / 0.55, 0.0, 1.0) * 3.14159265) * 0.010;
+          vec2 center = cc + vec2(ox, liftY);
+          col = glassCard(col, p, center, angle, 1.0, inBeam);
+        }
       }
 
             float vig=1.0-smoothstep(0.45,0.92,length(uv-0.5)*1.15);
@@ -1111,6 +1109,8 @@
       uReduced: gl.getUniformLocation(sceneProg, 'uReduced'),
       uDpr: gl.getUniformLocation(sceneProg, 'uDpr'),
       uRecLoop: gl.getUniformLocation(sceneProg, 'uRecLoop'),
+      uCardX: gl.getUniformLocation(sceneProg, 'uCardX[0]'),
+      uParallax: gl.getUniformLocation(sceneProg, 'uParallax'),
     };
 
     // ========================
@@ -1157,9 +1157,15 @@
 
     function goTo(idx) {
       const clamped = Math.max(0, Math.min(PARAMS.cards.length - 1, idx));
+      const from = Math.max(0, Math.min(PARAMS.cards.length - 1, Math.round(state.pos)));
       state.target = clamped;
       if (reducedMotion) {
         state.pos = clamped;
+        state.vel = 0;
+        switchAnim.active = false;
+      } else if (clamped !== from) {
+        beginTimedSwitch(from, clamped);
+        state.pos = from;
         state.vel = 0;
       }
       updateChrome(clamped);
@@ -1233,7 +1239,16 @@
       const maxIdx = PARAMS.cards.length - 1;
       const snap = Math.max(0, Math.min(maxIdx, Math.round(projected)));
       state.target = snap;
-      state.vel = vCards * 0.45;
+      state.vel = 0;
+      const fromIdx = Math.max(0, Math.min(PARAMS.cards.length - 1, Math.round(state.startPos)));
+      if (!reducedMotion && snap !== fromIdx) {
+        beginTimedSwitch(fromIdx, snap);
+        const dragged = Math.min(0.98, Math.abs(state.pos - fromIdx));
+        switchAnim.clock = dragged * SWITCH_DUR;
+      } else if (!reducedMotion) {
+        switchAnim.active = false;
+        state.pos = snap;
+      }
       state.targetTiltX = 0;
       state.targetTiltY = 0;
       if (reducedMotion) {
@@ -1326,35 +1341,39 @@
     // Seamless 7.5s recording timeline: frame 0 is freshly focused Card 0 (•••• 4821 OBSIDIAN),
     // gentle tilt, switch to Card 1 (7390 ATELIER) through masked ripple, opposite tilt,
     // switch back to Card 0, settling to exact frame-0 state at t = 7.5.
+    const SWITCH_DUR = 1.15;
+    let recSwitch = null;
+    const switchAnim = { active: false, from: 0, to: 0, clock: 0, mode: 'idle' };
     function applyRecTimeline(tRaw) {
       const t = ((tRaw % REC_LOOP) + REC_LOOP) % REC_LOOP;
       let pos = 0;
       let tx = 0;
       let ty = 0;
 
+      recSwitch = null;
+      const sw0 = 2.15;
+      const sw1 = 4.85;
       if (t < 0.55) {
         pos = 0;
-      } else if (t < 2.15) {
-        const u = (t - 0.55) / 1.60;
+      } else if (t < sw0) {
+        const u = (t - 0.55) / (sw0 - 0.55);
         const env = Math.sin(u * Math.PI);
         tx = Math.sin(u * Math.PI * 2.0) * 0.58 * env;
         ty = Math.sin(u * Math.PI) * 0.44;
-      } else if (t < 3.55) {
-        pos = smoother01((t - 2.15) / 1.40);
-        const u = (t - 2.15) / 1.40;
-        tx = Math.sin(u * Math.PI) * 0.22;
-        ty = Math.sin(u * Math.PI) * 0.10;
-      } else if (t < 4.95) {
+      } else if (t < sw0 + SWITCH_DUR) {
+        const p = (t - sw0) / SWITCH_DUR;
+        pos = p;
+        recSwitch = { progress: p, from: 0, to: 1 };
+      } else if (t < sw1) {
         pos = 1;
-        const u = (t - 3.55) / 1.40;
-        const env = Math.sin(u * Math.PI);
+        const u = (t - (sw0 + SWITCH_DUR)) / Math.max(0.001, sw1 - (sw0 + SWITCH_DUR));
+        const env = Math.sin(Math.max(0, Math.min(1, u)) * Math.PI);
         tx = -Math.sin(u * Math.PI * 2.0) * 0.52 * env;
         ty = Math.sin(u * Math.PI) * 0.36;
-      } else if (t < 6.45) {
-        pos = 1 - smoother01((t - 4.95) / 1.50);
-        const u = (t - 4.95) / 1.50;
-        tx = -Math.sin(u * Math.PI) * 0.20;
-        ty = Math.sin(u * Math.PI) * 0.08;
+      } else if (t < sw1 + SWITCH_DUR) {
+        const p = (t - sw1) / SWITCH_DUR;
+        pos = 1 - p;
+        recSwitch = { progress: p, from: 1, to: 0 };
       } else {
         pos = 0;
       }
@@ -1380,6 +1399,98 @@
 
     let prevNow = performance.now();
 
+
+    function smooth01js(x) {
+      const k = Math.max(0, Math.min(1, x));
+      return k * k * (3 - 2 * k);
+    }
+    function springSlide(t) {
+      if (t <= 0) return 0;
+      const w = Math.sqrt(260);
+      const z = 26 / (2 * w);
+      const wd = w * Math.sqrt(1 - z * z);
+      return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+    }
+    function viewFitJs(aspect) {
+      if (aspect <= 0.72) return Math.min(1, aspect / 0.486);
+      const u = Math.max(0, Math.min(1, (aspect - 0.75) / (1.65 - 0.75)));
+      const sm = u * u * (3 - 2 * u);
+      return 1.16 + (1.48 - 1.16) * sm;
+    }
+    function restSpacingJs() {
+      const aspect = canvas.width / Math.max(1, canvas.height);
+      const fit = viewFitJs(aspect);
+      return Math.max(0.54, 0.5 * aspect / fit + 0.210 + 0.08);
+    }
+
+    function switchLayout(progress, from, to) {
+      const dir = to >= from ? 1 : -1;
+      const D = restSpacingJs();
+      const half = 0.210;
+      const C = 2 * half + 0.012;
+      const time = Math.max(0, Math.min(1, progress)) * SWITCH_DUR;
+      let outX = 0;
+      let inX = dir * D;
+      let ripple = 0;
+      let blend = 0;
+      if (time <= 0.25) {
+        ripple = smooth01js(time / 0.25);
+        blend = 0;
+      } else if (time <= 0.65) {
+        ripple = 1;
+        blend = 0;
+        const spr = springSlide(time - 0.25);
+        inX = dir * D * (1 - spr);
+        if (Math.abs(inX) > half) outX = 0;
+        else outX = inX - dir * C;
+      } else {
+        const u = smooth01js((time - 0.65) / 0.50);
+        ripple = 1 - u;
+        blend = u;
+        inX = 0;
+        const sprEnd = springSlide(0.40);
+        const inEnd = dir * D * (1 - sprEnd);
+        const outEnd = Math.abs(inEnd) > half ? 0 : inEnd - dir * C;
+        outX = outEnd + (-dir * D - outEnd) * u;
+      }
+      const xs = new Float32Array(5);
+      for (let k = 0; k < 5; k++) xs[k] = 3.0;
+      xs[from] = outX;
+      if (to !== from) xs[to] = inX;
+      return { xs, ripple, blend, from, to };
+    }
+
+    function settledLayout() {
+      const idx = Math.max(0, Math.min(PARAMS.cards.length - 1, Math.round(state.pos)));
+      const xs = new Float32Array(5);
+      const D = restSpacingJs();
+      for (let k = 0; k < 5; k++) xs[k] = (k - idx) * D;
+      return { xs, ripple: 0, blend: 0, from: idx, to: idx };
+    }
+
+    function currentSwitchVisual() {
+      if (recSwitch) return switchLayout(recSwitch.progress, recSwitch.from, recSwitch.to);
+      if (switchAnim.active) return switchLayout(Math.min(1, switchAnim.clock / SWITCH_DUR), switchAnim.from, switchAnim.to);
+      if (state.dragging || Math.abs(state.pos - Math.round(state.pos)) > 0.001) {
+        const dir = state.pos >= Math.floor(state.pos) ? 1 : -1;
+        let from = Math.floor(state.pos + 1e-6);
+        from = Math.max(0, Math.min(PARAMS.cards.length - 1, from));
+        let to = Math.max(0, Math.min(PARAMS.cards.length - 1, from + 1));
+        const progress = Math.max(0, Math.min(1, state.pos - from));
+        if (progress < 0.001 || to === from) return settledLayout();
+        return switchLayout(progress, from, to);
+      }
+      return settledLayout();
+    }
+
+    function beginTimedSwitch(from, to) {
+      if (from === to) { switchAnim.active = false; return; }
+      switchAnim.active = true;
+      switchAnim.from = from;
+      switchAnim.to = to;
+      switchAnim.clock = 0;
+    }
+
     function drawScene() {
 
       // Compute active card pair & optical transition ripple
@@ -1389,14 +1500,14 @@
       const idxB = Math.min(maxIdx, idxA + 1);
       const frac = clampedPos - idxA;
 
-      // Smooth S-curve for card blend, sine bell for water-ripple dissolution
-      const blend = frac * frac * (3.0 - 2.0 * frac);
-      const switchRipple = Math.sin(frac * Math.PI);
+      const visual = currentSwitchVisual();
+      const blend = visual.blend;
+      const switchRipple = visual.ripple;
       const introEase = 1.0 - Math.pow(1.0 - state.introProgress, 3.0);
       const introRipple = 1.0 - introEase;
       const ripple = Math.max(switchRipple, introRipple);
-      const lift = switchRipple * 0.85 + introRipple * 0.45;
-      const beamDim = 1.0 - switchRipple * 0.08;
+      const lift = switchRipple * 0.55 + introRipple * 0.45;
+      const beamDim = 1.0 - switchRipple * 0.06;
 
       // ---- Pass 1: Render Real-Time Refracted Caustics into FBO (cached when settled) ----
       const fboKey = ripple > 0.0005
@@ -1415,11 +1526,11 @@
 
         gl.useProgram(causticProg);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
+        gl.bindTexture(gl.TEXTURE_2D, cardTextures[visual.from]);
         gl.uniform1i(cLoc.uMapA, 0);
 
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
+        gl.bindTexture(gl.TEXTURE_2D, cardTextures[visual.to]);
         gl.uniform1i(cLoc.uMapB, 1);
 
         gl.uniform1f(cLoc.uBlend, blend);
@@ -1444,11 +1555,11 @@
       gl.uniform1i(sLoc.uCausticTex, 0);
 
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxA]);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[visual.from]);
       gl.uniform1i(sLoc.uMapA, 1);
 
       gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, cardTextures[idxB]);
+      gl.bindTexture(gl.TEXTURE_2D, cardTextures[visual.to]);
       gl.uniform1i(sLoc.uMapB, 2);
 
       gl.uniform2f(sLoc.uResolution, canvas.width, canvas.height);
@@ -1462,6 +1573,14 @@
       gl.uniform1f(sLoc.uReduced, reducedMotion ? 1.0 : 0.0);
       gl.uniform1f(sLoc.uDpr, Math.min(window.devicePixelRatio || 1, PARAMS.maxDpr));
       gl.uniform1f(sLoc.uRecLoop, isRec ? REC_LOOP : 0.0);
+      gl.uniform1fv(sLoc.uCardX, visual.xs);
+      {
+        const dpr = Math.min(window.devicePixelRatio || 1, PARAMS.maxDpr);
+        const aspect = canvas.width / Math.max(1, canvas.height);
+        const fit = viewFitJs(aspect);
+        const tenPx = 22.0 * dpr / Math.max(canvas.height * fit, 1.0);
+        gl.uniform1f(sLoc.uParallax, tenPx);
+      }
 
       gl.bindVertexArray(emptyVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1490,8 +1609,17 @@
         state.introProgress = Math.min(1.0, state.introProgress + dt / PARAMS.introDuration);
       }
 
-      // Position spring
-      if (!state.dragging) {
+      // Timed switch: 0-250 ms scatter, 250-650 ms slide, 650-1150 ms focus.
+      if (switchAnim.active && !state.dragging) {
+        switchAnim.clock += dt;
+        const p = Math.min(1, switchAnim.clock / SWITCH_DUR);
+        state.pos = switchAnim.from + (switchAnim.to - switchAnim.from) * p;
+        if (switchAnim.clock >= SWITCH_DUR) {
+          switchAnim.active = false;
+          state.pos = switchAnim.to;
+          state.vel = 0;
+        }
+      } else if (!state.dragging) {
         const force = (state.target - state.pos) * PARAMS.posStiffness;
         const damp = -state.vel * PARAMS.posDamping;
         state.vel += (force + damp) * dt;
@@ -1535,6 +1663,8 @@
         state.pos = p;
         state.target = Math.max(0, Math.min(PARAMS.cards.length - 1, Math.round(p)));
         state.vel = 0;
+        switchAnim.active = false;
+        recSwitch = null;
         state.manualIntro = 1.0;
         state.introProgress = 1.0;
         updateChrome(state.target);
