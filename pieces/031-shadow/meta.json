@@ -2,9 +2,9 @@
   "id": "031-shadow",
   "number": "031",
   "title": "Shadow",
-  "subtitle": "Perforated sculptures whose shadows resolve into artist names only at the right lamp angle.",
-  "subtitle_zh": "只有台灯转到正确角度，镂空雕塑的影子才会拼成艺人名字。",
-  "date": "2026-12-31",
+  "subtitle": "A lamp that turns scattered shadows into a name.",
+  "subtitle_zh": "转对角度才读得出名字的影子。",
+  "date": "2027-01-03",
   "tags": [
     "light",
     "shadow",
